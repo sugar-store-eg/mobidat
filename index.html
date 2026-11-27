@@ -51,6 +51,17 @@ tr:last-child td{border-bottom:0}
 .stat{background:#fff;border:1px solid var(--line);border-radius:18px;padding:16px 10px;text-align:center;box-shadow:0 2px 8px rgba(20,35,26,.05)}
 .stat .v{font-size:21px;font-weight:900;color:var(--gd)}
 .stat .l{font-size:12.5px;color:var(--gray);margin-top:4px;font-weight:700}
+.stats3{grid-template-columns:repeat(3,1fr)}
+.stats3 .stat{padding:12px 6px}
+.stats3 .stat .v{font-size:16px}
+.tabs{display:flex;gap:8px;margin-bottom:12px}
+.tab{flex:1;padding:11px 6px;border-radius:99px;border:1.5px solid var(--line);background:#fff;font-weight:800;font-size:14.5px;cursor:pointer;font-family:inherit;color:var(--gray)}
+.tab.sel{background:var(--gl);border-color:var(--g);color:var(--gd)}
+.crow{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;padding:13px 10px;border:0;border-bottom:1px solid var(--line);background:none;font-family:inherit;font-size:15.5px;font-weight:700;color:var(--ink);cursor:pointer;text-align:right}
+.crow:active{background:var(--gl)}
+.crow .cph{font-size:12.5px;color:var(--gray);font-weight:600;margin-top:2px}
+.crow .camt{color:var(--red);font-weight:900;white-space:nowrap}
+.crow:last-child{border-bottom:0}
 .small{font-size:13px;color:var(--gray)}
 .item{background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:12px;margin-bottom:10px}
 .item .del{background:none;border:0;color:var(--red);font-size:13.5px;font-weight:700;cursor:pointer;font-family:inherit}
@@ -212,6 +223,7 @@ function saleNew(){
     <details style="margin-top:8px"><summary class="small">+ عميل جديد</summary>
       <label>اسم العميل</label><input id="nc-name">
       <label>موبايله (مش شرط)</label><input id="nc-phone" inputmode="tel">
+      <label>المنطقة / العنوان (مش شرط)</label><input id="nc-area">
       <button class="big" id="nc-btn" style="padding:12px;font-size:15px">✔ إضافة العميل</button>
     </details>
     <label style="margin-top:14px">الأصناف</label>
@@ -258,7 +270,7 @@ function saleNew(){
   });
   document.getElementById('nc-btn').onclick=async()=>{
     const name=document.getElementById('nc-name').value.trim(); if(!name)return;
-    const {data,error}=await sb.from('pest_customers').insert({name,phone:document.getElementById('nc-phone').value.trim(),created_by:me.id}).select().single();
+    const {data,error}=await sb.from('pest_customers').insert({name,phone:document.getElementById('nc-phone').value.trim(),area:document.getElementById('nc-area').value.trim(),created_by:me.id}).select().single();
     if(error){document.getElementById('fm').innerHTML='<div class="msg err">العميل ما اتضافش: '+esc(error.message)+'</div>';return;}
     await reloadRefs();
     copts.push({v:data.id,label:data.name,sub:data.phone||''});
@@ -361,7 +373,7 @@ function storeHome(){
   hm.appendChild(d);
   const m=d.querySelector('#more');
   m.appendChild(homeBtn('📥','توريد للمخزن','بضاعة جديدة داخلة المخزن',()=>moveStock('win',storeHome)));
-  m.appendChild(homeBtn('📊','الأرصدة','رصيد المخزن والعربيات',()=>storeStocks(storeHome)));
+  m.appendChild(homeBtn('📊','الأرصدة','المخزن وكل عربية لوحدها',()=>storeStocks(storeHome)));
   m.appendChild(homeBtn('➕','إضافة منتج','منتج جديد بالسعر',()=>addProd(storeHome)));
 }
 
@@ -429,17 +441,47 @@ async function moveStock(kind,back){
 }
 
 async function storeStocks(back){
-  const [{data:ws},{data:ts}]=await Promise.all([
+  const [{data:ws},{data:ts},{data:ps}]=await Promise.all([
     sb.from('pest_v_warehouse_stock').select('*').order('name'),
-    sb.from('pest_v_truck_stock').select('*').gt('qty',0).order('truck_name').order('name')]);
-  let cur=null,th='';
-  (ts||[]).forEach(r=>{if(r.truck_name!==cur){if(cur)th+='</table>';cur=r.truck_name;th+=`<h2 style="margin-top:14px">${esc(cur)}</h2><table><tr><th>الصنف</th><th>الكمية</th></tr>`;}th+=`<tr><td>${esc(r.name)}</td><td><b>${fmt(r.qty)}</b> ${esc(r.unit)}</td></tr>`;});
-  if(cur)th+='</table>';
-  shell('المخزن',`<button class="back" id="bk">→ رجوع</button>
-  <div class="card"><h2>رصيد المخزن</h2>
-    ${ws&&ws.length?`<table><tr><th>الصنف</th><th>الرصيد</th></tr>`+ws.map(r=>`<tr><td>${esc(r.name)}</td><td><b>${fmt(r.qty)}</b> ${esc(r.unit)}</td></tr>`).join('')+`</table>`:'<p class="small">فارغ.</p>'}
-  </div><div class="card"><h2>أرصدة العربيات</h2>${th||'<p class="small">فاضية.</p>'}</div>`);
+    sb.from('pest_v_truck_stock').select('*').order('name'),
+    sb.from('pest_products').select('id,price')]);
+  const price={};(ps||[]).forEach(p=>price[p.id]=+p.price||0);
+  const seen={},tl=[];
+  (ts||[]).forEach(r=>{if(!seen[r.truck_id]){seen[r.truck_id]=1;tl.push({id:r.truck_id,name:r.truck_name});}});
+  tl.sort((a,b)=>String(a.name).localeCompare(String(b.name),'ar'));
+  const tabs=[{id:'',name:'🏭 المخزن'}].concat(tl.map(t=>({id:t.id,name:'🚚 '+t.name})));
+  let cur='';
+  shell('الأرصدة',`<button class="back" id="bk">→ رجوع</button>
+  <div class="card">
+    <div class="tabs" id="tabs">${tabs.map((t,i)=>`<button class="tab${i===0?' sel':''}" data-t="${t.id}">${esc(t.name)}</button>`).join('')}</div>
+    <input id="ss-q" placeholder="🔍 ابحث عن منتج بالاسم..." style="margin-bottom:12px">
+    <div class="stats stats3">
+      <div class="stat"><div class="v" id="st-n">0</div><div class="l">صنف موجود</div></div>
+      <div class="stat"><div class="v" id="st-q">0</div><div class="l">إجمالي الكمية</div></div>
+      <div class="stat"><div class="v" id="st-v">0</div><div class="l">القيمة (ج.م)</div></div>
+    </div>
+    <div id="ss-t"></div>
+  </div>`);
+  const norm=s=>String(s||'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي');
+  const q=document.getElementById('ss-q');
+  const draw=()=>{
+    const rows=(cur===''?(ws||[]):(ts||[]).filter(r=>r.truck_id===cur));
+    const t=norm(q.value.trim());
+    const list=rows.filter(r=>t?norm(r.name).includes(t):+r.qty>0);
+    let n=0,tq=0,tv=0;
+    list.forEach(r=>{const qty=+r.qty||0;if(qty>0){n++;tq+=qty;tv+=qty*(price[r.product_id]||0);}});
+    document.getElementById('st-n').textContent=fmt(n);
+    document.getElementById('st-q').textContent=fmt(tq);
+    document.getElementById('st-v').textContent=fmt(tv);
+    document.getElementById('ss-t').innerHTML=list.length?`<table><tr><th>الصنف</th><th>الرصيد</th><th>القيمة</th></tr>`+list.map(r=>{const qty=+r.qty||0;return `<tr><td>${esc(r.name)}</td><td><b>${fmt(qty)}</b> ${esc(r.unit)}</td><td>${qty>0?fmt(qty*(price[r.product_id]||0)):'—'}</td></tr>`;}).join('')+`</table>`:'<p class="small" style="text-align:center;padding:14px">مفيش أصناف هنا.</p>';
+  };
+  document.getElementById('tabs').querySelectorAll('.tab').forEach(b=>b.onclick=()=>{
+    document.getElementById('tabs').querySelectorAll('.tab').forEach(x=>x.classList.remove('sel'));
+    b.classList.add('sel'); cur=b.dataset.t; draw();
+  });
+  q.oninput=draw;
   document.getElementById('bk').onclick=back;
+  draw();
 }
 
 async function addProd(back){
@@ -484,7 +526,7 @@ async function ownerHome(){
   document.getElementById('out').onclick=async e=>{e.preventDefault();await sb.auth.signOut();location.reload();};
   const hm=document.getElementById('hm');
   hm.appendChild(homeBtn('🧾','فواتير النهاردة','كل الفواتير بالتفصيل',()=>ownerToday(ownerHome),true));
-  hm.appendChild(homeBtn('📊','الأرصدة','المخزن والعربيات',()=>storeStocks(ownerHome)));
+  hm.appendChild(homeBtn('📊','الأرصدة','المخزن وكل عربية لوحدها',()=>storeStocks(ownerHome)));
   hm.appendChild(homeBtn('💰','المديونية','اللي على كل عميل',()=>ownerCredit(ownerHome)));
   hm.appendChild(homeBtn('🗓️','تقرير يوم تاني','اختار اليوم',()=>ownerReport(ownerHome)));
 }
@@ -505,10 +547,48 @@ async function ownerCredit(back){
   const tot=(cb||[]).reduce((t,c)=>t+ +c.balance,0);
   shell('المالك',`<button class="back" id="bk">→ رجوع</button>
   <div class="card"><h2>مديونية العملاء</h2>
-    <p style="font-weight:800;margin-bottom:10px">الإجمالي: ${money(tot)}</p>
-    ${cb&&cb.length?`<table><tr><th>العميل</th><th>موبايل</th><th>المتبقي</th></tr>`+cb.map(c=>`<tr><td>${esc(c.name)}</td><td class="small">${esc(c.phone)}</td><td><b>${fmt(c.balance)}</b></td></tr>`).join('')+`</table>`:'<p class="small">مفيش مديونية 🎉</p>'}
+    <div class="stats" style="margin-bottom:12px">
+      <div class="stat"><div class="v">${money(tot)}</div><div class="l">إجمالي المديونية</div></div>
+      <div class="stat"><div class="v">${(cb||[]).length}</div><div class="l">عميل عليه فلوس</div></div>
+    </div>
+    <input id="dc-q" placeholder="🔍 ابحث عن عميل بالاسم..." style="margin-bottom:8px">
+    <div id="dc-l"></div>
   </div>`);
+  const norm=s=>String(s||'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي');
+  const q=document.getElementById('dc-q');
+  const draw=()=>{
+    const t=norm(q.value.trim());
+    const list=(cb||[]).filter(c=>!t||norm(c.name).includes(t)||norm(c.phone).includes(t));
+    const el=document.getElementById('dc-l');
+    el.innerHTML=list.length?list.map(c=>`<button class="crow" data-i="${cb.indexOf(c)}">
+      <span>${esc(c.name)}<div class="cph">${c.phone?'📞 '+esc(c.phone):'بدون موبايل'}${c.area?' · 📍 '+esc(c.area):''}</div></span>
+      <span class="camt">${money(c.balance)}</span></button>`).join(''):'<p class="small" style="text-align:center;padding:12px">مفيش مديونية 🎉</p>';
+    el.querySelectorAll('.crow').forEach(b=>b.onclick=()=>custDetail(cb[+b.dataset.i],back));
+  };
+  q.oninput=draw; draw();
   document.getElementById('bk').onclick=back;
+}
+
+async function custDetail(c,back){
+  const [{data:invs},{data:pys}] =await Promise.all([
+    sb.from('pest_invoices').select('*,pest_trucks(name)').eq('customer_id',c.customer_id).order('created_at',{ascending:false}),
+    sb.from('pest_payments').select('*').eq('customer_id',c.customer_id).order('created_at',{ascending:false})]);
+  const rows=[];
+  (invs||[]).forEach(i=>rows.push({ts:i.created_at,h:`<tr><td>فاتورة #${i.invoice_no}</td><td class="small">${esc(i.pest_trucks?.name||'')}<br>${cairoDay(new Date(i.created_at))}</td><td><b>${fmt(i.total)}</b></td></tr>`}));
+  (pys||[]).forEach(p=>rows.push({ts:p.created_at,h:`<tr><td>تحصيل ✔</td><td class="small">${cairoDay(new Date(p.created_at))}</td><td style="color:var(--gd)"><b>− ${fmt(p.amount)}</b></td></tr>`}));
+  rows.sort((a,b)=>new Date(b.ts)-new Date(a.ts));
+  shell('بطاقة عميل',`<button class="back" id="bk">→ رجوع</button>
+  <div class="card"><h2>${esc(c.name)}</h2>
+    <p class="small" style="margin-bottom:12px">${c.phone?'📞 '+esc(c.phone):'بدون موبايل'}${c.area?' · 📍 '+esc(c.area):''}</p>
+    <div class="stats" style="margin-bottom:0">
+      <div class="stat"><div class="v" style="color:var(--red)">${money(c.balance)}</div><div class="l">المتبقي عليه</div></div>
+      <div class="stat"><div class="v">${(invs||[]).length}</div><div class="l">فاتورة</div></div>
+    </div>
+  </div>
+  <div class="card"><h2>حركة الحساب</h2>
+    ${rows.length?`<table><tr><th>الحركة</th><th>التاريخ</th><th>المبلغ</th></tr>`+rows.map(r=>r.h).join('')+`</table>`:'<p class="small">مفيش حركة لسه.</p>'}
+  </div>`);
+  document.getElementById('bk').onclick=()=>ownerCredit(back);
 }
 
 async function ownerReport(back){
