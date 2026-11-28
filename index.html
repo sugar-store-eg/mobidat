@@ -404,7 +404,8 @@ async function saleNew(preset){
       document.getElementById('fm').innerHTML='<div class="msg err">مش هينفع البيع، الكمية أكتر من اللي على العربية:<br>'+lines.join('<br>')+'<br>حمّل العربية من المخزن الأول.</div>';
       document.getElementById('save').disabled=false;return;
     }
-    const {data:inv,error:e1}=await sb.from('pest_invoices').insert({truck_id:profile.truck_id,customer_id:cid,payment_type:ptype,pay_method:pmethod,paid_amount:paid,total,created_by:me.id,delivered:true}).select().single();
+    const prevBal=await custBal(cid);
+    const {data:inv,error:e1}=await sb.from('pest_invoices').insert({truck_id:profile.truck_id,customer_id:cid,payment_type:ptype,pay_method:pmethod,paid_amount:paid,total,created_by:me.id,delivered:true,prev_balance:prevBal}).select().single();
     if(e1){document.getElementById('fm').innerHTML='<div class="msg err">الفاتورة ما اتسجلتش: '+esc(e1.message)+'</div>';document.getElementById('save').disabled=false;return;}
     const {error:e2}=await sb.from('pest_invoice_items').insert(rows.map(r=>({...r,invoice_id:inv.id})));
     if(ptype==='credit'&&paid>0)await sb.from('pest_payments').insert({customer_id:cid,amount:paid,method:pmethod,created_by:me.id,invoice_id:inv.id});
@@ -427,6 +428,39 @@ function waOpen(inv,its){
   const pd=inv.payment_type==='cash'?+inv.total:+(inv.paid_amount||0), rm=+inv.total-pd;
   const txt=[COMPANY,'فاتورة رقم '+inv.invoice_no+' — '+fmtDT(inv.created_at),'العميل: '+inv.pest_customers.name,'--------------',...lines,'--------------','الإجمالي: '+money(inv.total),'المدفوع: '+money(pd)+' ('+(PAY[inv.pay_method]||'كاش')+')',rm>0.001?('الباقي آجل: '+money(rm)):'خالص ✅','شكراً لتعاملكم معنا'].join('\n');
   window.open('https://wa.me/'+ph+'?text='+encodeURIComponent(txt),'_blank');
+}
+async function custBal(cid){try{const {data}=await sb.from('pest_v_customer_balance').select('balance').eq('customer_id',cid).maybeSingle();return data?+data.balance:0;}catch(e){return 0;}}
+async function sharePrintRoot(fname,title){
+  invBar('⏳ بيجهز الـ PDF… استنى ثواني');
+  let file=null,blobUrl=null;
+  try{
+    if(typeof html2canvas!=='function'||!window.jspdf||!window.jspdf.jsPDF)throw new Error('مكتبات PDF محملتش، ممكن النت ضعيف');
+    const el=document.getElementById('print-root');
+    el.style.cssText='display:block;position:fixed;left:-10000px;top:0;width:760px;background:#fff;z-index:-1';
+    const canvas=await html2canvas(el,{scale:2,backgroundColor:'#ffffff'});
+    el.style.cssText='';
+    const pdf=new jspdf.jsPDF({unit:'mm',format:'a4'});
+    const pw=190, phh=canvas.height*pw/canvas.width;
+    pdf.addImage(canvas.toDataURL('image/jpeg',0.92),'JPEG',10,8,pw,Math.min(phh,281));
+    file=new File([pdf.output('blob')],fname,{type:'application/pdf'});
+    blobUrl=URL.createObjectURL(file);
+  }catch(e){invBar(null);alert('مشكلة في تجهيز الـ PDF: '+(e&&e.message?e.message:e));return;}
+  if(navigator.canShare&&navigator.canShare({files:[file]})){
+    try{await navigator.share({files:[file],title});invBar(null);return;}catch(e){if(e&&e.name==='AbortError'){invBar(null);return;}}
+  }
+  invBar('✅ جاهز<div style="display:flex;gap:8px;margin-top:8px"><a href="'+blobUrl+'" download="'+fname+'" style="flex:1;background:#2563eb;color:#fff;border-radius:10px;padding:13px 12px;font-size:15px;font-weight:700;text-decoration:none;font-family:inherit">⬇️ تحميل</a><button id="ib-x" style="background:#334155;border:0;color:#fff;border-radius:10px;padding:12px 14px;font-size:15px;font-family:inherit">✖</button></div>');
+  const x=document.getElementById('ib-x'); if(x)x.onclick=()=>invBar(null);
+}
+function renderReceipt(cust,pay,bal){
+  document.getElementById('print-root').innerHTML=`
+    <div class="ph2"><div><div class="cname">${COMPANY}</div><div class="csub">إيصال تحصيل</div></div><div class="invno">إيصال</div></div>
+    <p style="font-size:12px;color:#333">التاريخ: ${fmtDT(pay.created_at||new Date().toISOString())} &nbsp;·&nbsp; الدفع: ${PAY[pay.method]||'كاش'}</p>
+    <p style="font-size:13px;margin-top:6px">العميل: <b>${esc(cust.name)}</b>${cust.phone?' &nbsp;·&nbsp; '+esc(cust.phone):''}</p>
+    <table style="margin-top:10px"><tr><th>البيان</th><th>المبلغ</th></tr><tr><td>تحصيل من العميل</td><td>${money(pay.amount)}</td></tr></table>
+    <div class="tot"><span>المدفوع</span><span>${money(pay.amount)}</span></div>
+    ${bal!=null?`<p style="font-size:13px;margin-top:6px">الرصيد المتبقي على العميل بعد الدفعة: <b>${money(bal)}</b></p>`:''}
+    <div class="sig"><span>توقيع المستلم: ＿＿＿＿＿＿</span><span>توقيع العميل: ＿＿＿＿＿＿</span></div>
+    <div class="foot">شكراً لتعاملكم معنا &nbsp;—&nbsp; ${COMPANY}</div>`;
 }
 function invBar(html){
   let bar=document.getElementById('inv-bar');
@@ -490,6 +524,12 @@ function renderPrint(inv,its){
     <table style="margin-top:10px"><tr><th>م</th><th>الصنف</th><th>الكمية</th><th>السعر</th><th>القيمة</th></tr>${rows}</table>
     <div class="tot"><span>الإجمالي</span><span>${money(inv.total)}</span></div>
     ${inv.payment_type==='credit'?`<p style="font-size:13px;margin-top:6px">اتدفع: ${money(inv.paid_amount)} (${PAY[inv.pay_method]||'كاش'}) &nbsp;·&nbsp; <b>الباقي آجل: ${money(inv.total-inv.paid_amount)}</b></p>`:''}
+    ${(inv.prev_balance!==null&&inv.prev_balance!==undefined)?(()=>{const pn=inv.payment_type==='cash'?+inv.total:+(inv.paid_amount||0);const nb=+inv.prev_balance+ +inv.total-pn;return `<div style="margin-top:10px;border-top:1px dashed #888;padding-top:6px;font-size:13px">
+      <div style="display:flex;justify-content:space-between"><span>الرصيد السابق</span><span>${money(inv.prev_balance)}</span></div>
+      <div style="display:flex;justify-content:space-between"><span>قيمة الفاتورة</span><span>${money(inv.total)}</span></div>
+      <div style="display:flex;justify-content:space-between"><span>المدفوع الآن</span><span>${money(pn)}</span></div>
+      <div style="display:flex;justify-content:space-between;font-weight:800"><span>الرصيد بعد الفاتورة</span><span>${money(nb)}</span></div>
+    </div>`;})():''}
     <div class="sig"><span>توقيع البائع: ＿＿＿＿＿＿</span><span>توقيع العميل: ＿＿＿＿＿＿</span></div>
     <div class="foot">شكراً لتعاملكم معنا &nbsp;—&nbsp; ${COMPANY}</div>`;
 }
@@ -539,7 +579,14 @@ async function collect(back){
     const amt=+document.getElementById('c-a').value||0;
     if(amt<=0){document.getElementById('cm').innerHTML='<div class="msg err">اكتب المبلغ.</div>';return;}
     const {error}=await sb.from('pest_payments').insert({customer_id:document.getElementById('c-c').value,amount:amt,method:document.querySelector('#c-pays .sel').dataset.v,created_by:me.id});
-    document.getElementById('cm').innerHTML=error?'<div class="msg err">ما اتسجلش: '+esc(error.message)+'</div>':'<div class="msg ok">اتسجل تحصيل '+money(amt)+' ✅</div>';
+    document.getElementById('cm').innerHTML=error?'<div class="msg err">ما اتسجلش: '+esc(error.message)+'</div>':'<div class="msg ok">اتسجل تحصيل '+money(amt)+' ✅<div style="margin-top:8px"><button id="rcpt" style="background:#fff;color:var(--g);border:1.5px solid var(--g);border-radius:12px;padding:10px 14px;font-family:inherit;font-size:15px;font-weight:800;cursor:pointer">🧾 إيصال تحصيل PDF</button></div></div>';
+    if(!error){document.getElementById('rcpt').onclick=async()=>{
+      const cid=document.getElementById('c-c').value;
+      const cc=(bals||[]).find(x=>x.customer_id===cid)||{name:'عميل',phone:''};
+      const bal2=await custBal(cid);
+      renderReceipt(cc,{amount:amt,method:document.querySelector('#c-pays .sel').dataset.v,created_at:new Date().toISOString()},bal2);
+      sharePrintRoot('ايصال-تحصيل.pdf','إيصال تحصيل');
+    };}
     if(!error){try{const __cid=document.getElementById('c-c').value;const __c=(bals||[]).find(c=>c.customer_id===__cid);await notify(await roleUids('owner'),'payment','تحصيل '+money(amt)+' 💰','من '+(__c?__c.name:'عميل')+' · بواسطة '+(profile.display_name||''),null,null);}catch(e){}}
     if(!error)document.getElementById('c-a').value='';
   };
@@ -728,7 +775,8 @@ function orderNew(back){
     if(e1){om.innerHTML='<div class="msg err">الطلب ما اتسجلش: '+esc(e1.message)+'</div>';document.getElementById('o-save').disabled=false;return;}
     const {error:e2}=await sb.from('pest_order_items').insert(rows.map(r=>({product_id:r.product_id,qty:r.qty,order_id:ord.id})));
     if(e2){om.innerHTML='<div class="msg err">الطلب اتسجل بدون أصناف. افتحه من قايمة الطلبات.</div>';document.getElementById('o-save').disabled=false;return;}
-    const {data:inv,error:e3}=await sb.from('pest_invoices').insert({truck_id:tid,customer_id:cid,payment_type:ptype,pay_method:pmethod,paid_amount:paid,total,created_by:me.id,delivered:false}).select().single();
+    const prevBal=await custBal(cid);
+    const {data:inv,error:e3}=await sb.from('pest_invoices').insert({truck_id:tid,customer_id:cid,payment_type:ptype,pay_method:pmethod,paid_amount:paid,total,created_by:me.id,delivered:false,prev_balance:prevBal}).select().single();
     if(e3){om.innerHTML='<div class="msg err">الطلب اتسجل بس الفاتورة ما اتعملتش ('+esc(e3.message)+'). اعملها من قايمة الطلبات بزرار 🧾.</div>';document.getElementById('o-save').disabled=false;return;}
     const {error:e4}=await sb.from('pest_invoice_items').insert(rows.map(r=>({...r,invoice_id:inv.id})));
     if(ptype==='credit'&&paid>0)await sb.from('pest_payments').insert({customer_id:cid,amount:paid,method:pmethod,created_by:me.id,invoice_id:inv.id});
@@ -1766,25 +1814,50 @@ async function ownerCredit(back){
 }
 
 async function custDetail(c,back){
-  const [{data:invs},{data:pys}] =await Promise.all([
-    sb.from('pest_invoices').select('*,pest_trucks(name)').eq('customer_id',c.customer_id).order('created_at',{ascending:false}),
-    sb.from('pest_payments').select('*').eq('customer_id',c.customer_id).order('created_at',{ascending:false})]);
-  const rows=[];
-  (invs||[]).forEach(i=>rows.push({ts:i.created_at,h:`<tr><td>فاتورة #${i.invoice_no}<div class="cph">${PAY[i.pay_method]||'كاش'}${i.payment_type==='credit'?' + آجل':''}</div></td><td class="small">${esc(i.pest_trucks?.name||'')}<br>${cairoDay(new Date(i.created_at))}</td><td><b>${fmt(i.total)}</b></td></tr>`}));
-  (pys||[]).forEach(p=>rows.push({ts:p.created_at,h:`<tr><td>تحصيل ✔<div class="cph">${PAY[p.method]||'كاش'}</div></td><td class="small">${cairoDay(new Date(p.created_at))}</td><td style="color:var(--gd)"><b>− ${fmt(p.amount)}</b></td></tr>`}));
-  rows.sort((a,b)=>new Date(b.ts)-new Date(a.ts));
+  const [{data:invs},{data:pys},{data:cns}] =await Promise.all([
+    sb.from('pest_invoices').select('*,pest_trucks(name)').eq('customer_id',c.customer_id).order('created_at',{ascending:true}),
+    sb.from('pest_payments').select('*').eq('customer_id',c.customer_id).order('created_at',{ascending:true}),
+    (async()=>{try{return await sb.from('pest_credit_notes').select('*').eq('customer_id',c.customer_id).order('created_at',{ascending:true});}catch(e){return {data:[]};}})()]);
+  const ev=[];
+  (invs||[]).filter(i=>i.delivered&&!i.canceled).forEach(i=>ev.push({ts:i.created_at,kind:'inv',ref:i,in:+i.total,out:0}));
+  (pys||[]).forEach(p=>ev.push({ts:p.created_at,kind:'pay',ref:p,in:0,out:+p.amount}));
+  (cns||[]).forEach(n=>ev.push({ts:n.created_at,kind:'cn',ref:n,in:0,out:+n.total}));
+  ev.sort((a,b)=>new Date(a.ts)-new Date(b.ts));
+  let run=0; const lines=ev.map(e=>{run+=e.in-e.out;return {ts:e.ts,kind:e.kind,ref:e.ref,in:e.in,out:e.out,run:run};});
+  const lastBal=lines.length?lines[lines.length-1].run:0;
+  const trs=lines.map(e=>{
+    if(e.kind==='inv')return `<tr><td>فاتورة #${e.ref.invoice_no}<div class="cph">${PAY[e.ref.pay_method]||'كاش'}${e.ref.payment_type==='credit'?' + آجل':''}</div></td><td class="small">${cairoDay(new Date(e.ts))}</td><td><b>${fmt(e.in)}</b></td><td style="color:var(--red)"><b>${fmt(e.run)}</b></td></tr>`;
+    if(e.kind==='pay')return `<tr><td>تحصيل ✔<div class="cph">${PAY[e.ref.method]||'كاش'}</div></td><td class="small">${cairoDay(new Date(e.ts))}</td><td style="color:var(--gd)"><b>− ${fmt(e.out)}</b></td><td style="color:var(--red)"><b>${fmt(e.run)}</b></td></tr>`;
+    return `<tr><td>إشعار دائن #${e.ref.credit_no||''}<div class="cph">${esc(e.ref.reason||'')}</div></td><td class="small">${cairoDay(new Date(e.ts))}</td><td style="color:var(--gd)"><b>− ${fmt(e.out)}</b></td><td style="color:var(--red)"><b>${fmt(e.run)}</b></td></tr>`;
+  }).join('');
   shell('بطاقة عميل',`<button class="back" id="bk">→ رجوع</button>
   <div class="card"><h2>${esc(c.name)}</h2>
     <p class="small" style="margin-bottom:12px">${c.phone?'📞 '+esc(c.phone):'بدون موبايل'}${c.area?' · 📍 '+esc(c.area):''}</p>
-    <div class="stats" style="margin-bottom:0">
-      <div class="stat"><div class="v" style="color:var(--red)">${money(c.balance)}</div><div class="l">المتبقي عليه</div></div>
-      <div class="stat"><div class="v">${(invs||[]).length}</div><div class="l">فاتورة</div></div>
+    <div class="stats" style="margin-bottom:12px">
+      <div class="stat"><div class="v" style="color:var(--red)">${money(lastBal)}</div><div class="l">المتبقي عليه دلوقتي</div></div>
+      <div class="stat"><div class="v">${ev.filter(e=>e.kind==='inv').length}</div><div class="l">فاتورة متسلمة</div></div>
     </div>
+    <button class="big go" id="cstmt">🧾 كشف حساب PDF</button>
   </div>
-  <div class="card"><h2>حركة الحساب</h2>
-    ${rows.length?`<table><tr><th>الحركة</th><th>التاريخ</th><th>المبلغ</th></tr>`+rows.map(r=>r.h).join('')+`</table>`:'<p class="small">مفيش حركة لسه.</p>'}
+  <div class="card"><h2>كشف الحساب (الأقدم أولاً)</h2>
+    ${lines.length?`<table><tr><th>الحركة</th><th>التاريخ</th><th>عليه</th><th>الرصيد</th></tr>`+trs+`</table>`:'<p class="small">مفيش حركة لسه.</p>'}
   </div>`);
   document.getElementById('bk').onclick=()=>ownerCredit(back);
+  document.getElementById('cstmt').onclick=async()=>{
+    const body=lines.map(e=>{
+      const dd=cairoDay(new Date(e.ts));
+      if(e.kind==='inv')return `<tr><td>فاتورة #${e.ref.invoice_no}</td><td>${dd}</td><td>${fmt(e.in)}</td><td>${fmt(e.run)}</td></tr>`;
+      if(e.kind==='pay')return `<tr><td>تحصيل (${PAY[e.ref.method]||'كاش'})</td><td>${dd}</td><td>− ${fmt(e.out)}</td><td>${fmt(e.run)}</td></tr>`;
+      return `<tr><td>إشعار دائن ${e.ref.credit_no||''}</td><td>${dd}</td><td>− ${fmt(e.out)}</td><td>${fmt(e.run)}</td></tr>`;
+    }).join('');
+    document.getElementById('print-root').innerHTML=`
+      <div class="ph2"><div><div class="cname">${COMPANY}</div><div class="csub">كشف حساب عميل</div></div><div class="invno">${fmtDT(new Date().toISOString())}</div></div>
+      <p style="font-size:13px;margin-top:6px">العميل: <b>${esc(c.name)}</b>${c.phone?' · '+esc(c.phone):''}${c.area?' · '+esc(c.area):''}</p>
+      <table style="margin-top:10px"><tr><th>الحركة</th><th>التاريخ</th><th>عليه</th><th>الرصيد</th></tr>${body}</table>
+      <div class="tot"><span>الرصيد المتبقي</span><span>${money(lastBal)}</span></div>
+      <div class="foot">كشف حساب حتى ${fmtDT(new Date().toISOString())} — ${COMPANY}</div>`;
+    sharePrintRoot('كشف-حساب.pdf','كشف حساب');
+  };
 }
 
 async function ownerReport(back){
