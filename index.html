@@ -897,6 +897,7 @@ async function storeHome(){
   const nNotes=await openNoteCount();
   mountHome('المخزن',[
     homeBtn('🚚','تحميل عربية','اطلع بضاعة من المخزن لعربية',()=>moveStock('load',storeHome),true),
+    homeBtn('⏳','صلاحية قريبة','بضاعة قربت تنتهي','حددناها ٩٠ يوم',()=>expirySoon(storeHome)),
     homeBtn('📨','ملاحظات المندوبين',nNotes?('عندك '+nNotes+' ملاحظة جديدة'):'كل الملاحظات اتقرت',()=>notesPage(storeHome),nNotes>0),
     homeBtn('📋','مهام من المالك',nTasks?('عندك '+nTasks+' مهمة مفتوحة'):'مفيش مهام مفتوحة',()=>staffTasks(storeHome),nTasks>0),
     homeBtn('↩️','استلام مرتجع','الباقي راجع من عربية',()=>moveStock('ret',storeHome),true),
@@ -932,6 +933,7 @@ async function moveStock(kind,back){
     <button class="big" id="m-exp" style="display:none;padding:12px;font-size:15px;justify-content:center"></button>
     <label>الكمية</label>
     <div class="qty"><button type="button" id="mn">−</button><input id="m-q" type="number" min="0.5" step="0.5" value="1" inputmode="decimal"><button type="button" id="pl">+</button></div>
+    ${kind==='load'?'<label>تاريخ الانتهاء (مش شرط — بيساعد في التنبيه للصلاحية)</label><input id="m-e" type="date">':''}
     ${kind==='win'?'<label>ملاحظة (مش شرط)</label><input id="m-n" placeholder="مثال: رصيد أول المدة">':''}
     <div id="mm"></div>
     <button class="big go" id="m-s">سجّل</button>
@@ -964,7 +966,7 @@ async function moveStock(kind,back){
     const qty=+q.value||0;
     if(qty<=0){document.getElementById('mm').innerHTML='<div class="msg err">اكتب كمية صحيحة.</div>';return;}
     let body,table;
-    if(kind==='load'){table='pest_loads';body={truck_id:document.getElementById('m-t').value,product_id:document.getElementById('m-p').value,qty,created_by:me.id};
+    if(kind==='load'){const __e=document.getElementById('m-e');table='pest_loads';body={truck_id:document.getElementById('m-t').value,product_id:document.getElementById('m-p').value,qty,created_by:me.id,expiry:(__e&&__e.value)?__e.value:null};
       const r=avail[body.product_id]; if(r&&qty> +r.qty){document.getElementById('mm').innerHTML='<div class="msg err">الكمية أكتر من رصيد المخزن ('+fmt(r.qty)+').</div>';return;}}
     if(kind==='ret'){table='pest_returns';body={truck_id:document.getElementById('m-t').value,product_id:document.getElementById('m-p').value,qty,created_by:me.id};}
     if(kind==='win'){table='pest_warehouse_in';body={product_id:document.getElementById('m-p').value,qty,note:document.getElementById('m-n').value.trim(),created_by:me.id};}
@@ -977,6 +979,24 @@ async function moveStock(kind,back){
     dn.appendChild(homeBtn('🔁','تسجيل تاني','من نفس الشاشة',()=>moveStock(kind,back)));
     dn.appendChild(homeBtn('🏠','الرئيسية','',back));
   };
+}
+
+async function expirySoon(back){
+  let rows=[];
+  try{const r=await sb.from('pest_v_expiry').select('*').order('expiry');rows=r.data||[];}catch(e){}
+  rows=rows.filter(r=>+r.qty_left>0);
+  const soon=rows.filter(r=>+r.days_left<=90).sort((a,b)=>a.days_left-b.days_left);
+  const body=soon.length?soon.map(r=>{
+    const d=+r.days_left, col=d<0?'#b91c1c':(d<=30?'var(--red)':'#b45309');
+    const lab=d<0?'خلصت صلاحيتها':'باقي '+d+' يوم';
+    return `<tr><td><b>${esc(r.name)}</b><div class="cph">${esc(r.truck_name||'')}</div></td><td class="small">${esc(String(r.expiry))}</td><td style="color:${col}"><b>${lab}</b></td><td>${fmt(r.qty_left)} ${esc(r.unit||'')}</td></tr>`;
+  }).join(''):'<tr><td colspan="4">مفيش حاجة قربت تنتهي 👌</td></tr>';
+  shell('الصلاحية',`<button class="back" id="bk">→ رجوع</button>
+  <div class="card"><h2>بضاعة قربت تنتهي (٩٠ يوم)</h2>
+    <p class="small" style="margin-bottom:8px">بيتحسب من تاريخ الانتهاء اللي بيتكتب وقت تحميل العربية. الأقدم انتهاءً بيتقدم أول (FIFO).</p>
+    <table><tr><th>الصنف</th><th>الانتهاء</th><th>الباقي</th><th>الكمية</th></tr>${body}</table>
+  </div>`);
+  document.getElementById('bk').onclick=back;
 }
 
 async function storeStocks(back){
@@ -1872,6 +1892,7 @@ async function ownerHome(){
   hm.appendChild(homeBtn('📊','الأرصدة','المخزن وكل عربية لوحدها',()=>storeStocks(ownerHome)));
   hm.appendChild(homeBtn('💰','المديونية','اللي على كل عميل',()=>ownerCredit(ownerHome)));
   hm.appendChild(homeBtn('🧾','تقفيل العربيات','المفروض واتسلّم والفرق',()=>ownerClosings(ownerHome)));
+  hm.appendChild(homeBtn('⏳','صلاحية قريبة','بضاعة قربت تنتهي','حددناها ٩٠ يوم',()=>expirySoon(ownerHome)));
   hm.appendChild(homeBtn('🗓️','تقرير يوم تاني','اختار اليوم',()=>ownerReport(ownerHome)));
   hm.appendChild(homeBtn('💾','نسخة احتياطية','كل البيانات في ملف إكسل',()=>backupAll(ownerHome)));
   hm.appendChild(homeBtn('📋','سجل التغييرات','إلغاء وتعديل وإشعارات الدائن',()=>ownerAudit(ownerHome)));
