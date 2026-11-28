@@ -315,6 +315,15 @@ function saleNew(){
   };
 }
 
+function waPhone(p){let d=String(p||'').replace(/\D/g,'');if(d.startsWith('0020'))d=d.slice(2);if(d.startsWith('0'))d='2'+d;else if(!d.startsWith('20'))d='20'+d;return d.length>8?d:'';}
+function waOpen(inv,its){
+  const ph=waPhone(inv.pest_customers&&inv.pest_customers.phone);
+  if(!ph){alert('مفيش موبايل مسجل للعميل ده.');return;}
+  const lines=(its||[]).map((it,i)=>`${i+1}. ${it.pest_products.name} — ${fmt(it.qty)} × ${fmt(it.unit_price)} = ${fmt(it.qty*it.unit_price)}`);
+  const pd=inv.payment_type==='cash'?+inv.total:+(inv.paid_amount||0), rm=+inv.total-pd;
+  const txt=[COMPANY,'فاتورة رقم '+inv.invoice_no+' — '+fmtDT(inv.created_at),'العميل: '+inv.pest_customers.name,'--------------',...lines,'--------------','الإجمالي: '+money(inv.total),'المدفوع: '+money(pd)+' ('+(PAY[inv.pay_method]||'كاش')+')',rm>0.001?('الباقي آجل: '+money(rm)):'خالص ✅','شكراً لتعاملكم معنا'].join('\n');
+  window.open('https://wa.me/'+ph+'?text='+encodeURIComponent(txt),'_blank');
+}
 async function saleDone(invId){
   const {data:inv}=await sb.from('pest_invoices').select('*, pest_customers(name,phone,area), pest_trucks(name)').eq('id',invId).single();
   const {data:its}=await sb.from('pest_invoice_items').select('*, pest_products(name,unit)').eq('invoice_id',invId);
@@ -336,6 +345,7 @@ async function saleDone(invId){
   </div>`);
   const dn=document.getElementById('dn');
   dn.appendChild(homeBtn('🖨️','اطبع / احفظ PDF','للعميل',()=>window.print(),true));
+  if(inv.pest_customers&&inv.pest_customers.phone)dn.appendChild(homeBtn('📲','ابعت الفاتورة واتساب','على موبايل العميل من موبايلك',()=>waOpen(inv,its),true));
   dn.appendChild(homeBtn('🧾','بيع تاني','فاتورة جديدة',saleNew));
   dn.appendChild(homeBtn('🏠','الرئيسية','',salesHome));
 }
@@ -390,16 +400,17 @@ async function myStock(back){
 }
 
 async function myToday(back){
-  const {data:invs}=await sb.from('pest_invoices').select('*, pest_customers(name)').eq('truck_id',profile.truck_id).order('created_at',{ascending:false}).limit(100);
+  const {data:invs}=await sb.from('pest_invoices').select('*, pest_customers(name,phone)').eq('truck_id',profile.truck_id).order('created_at',{ascending:false}).limit(100);
   const today=cairoDay(new Date());
   const list=(invs||[]).filter(i=>cairoDay(new Date(i.created_at))===today);
   const sum=list.reduce((t,i)=>t+ +i.total,0);
   shell('المندوب',`<button class="back" id="bk">→ رجوع</button>
   <div class="card"><h2>فواتير النهاردة (${list.length})</h2>
     <p style="font-weight:800;margin-bottom:10px">إجمالي: ${money(sum)}</p>
-    ${list.length?`<table><tr><th>رقم</th><th>العميل</th><th>القيمة</th><th>المدفوع</th><th>الباقي</th></tr>`+list.map(i=>{const pd=i.payment_type==='cash'?+i.total:+(i.paid_amount||0),rm=+i.total-pd;return `<tr><td>${i.invoice_no}</td><td>${esc(i.pest_customers.name)}</td><td><b>${fmt(i.total)}</b></td><td>${fmt(pd)}<div class="cph">${PAY[i.pay_method]||'كاش'}</div></td><td>${rm>0.001?`<b style="color:#c00">${fmt(rm)}</b>`:'✔'}</td></tr>`}).join('')+`</table>`:'<p class="small">لسه مفيش فواتير.</p>'}
+    ${list.length?`<table><tr><th>رقم</th><th>العميل</th><th>القيمة</th><th>المدفوع</th><th>الباقي</th><th></th></tr>`+list.map((i,ix)=>{const pd=i.payment_type==='cash'?+i.total:+(i.paid_amount||0),rm=+i.total-pd;return `<tr><td>${i.invoice_no}</td><td>${esc(i.pest_customers.name)}</td><td><b>${fmt(i.total)}</b></td><td>${fmt(pd)}<div class="cph">${PAY[i.pay_method]||'كاش'}</div></td><td>${rm>0.001?`<b style="color:#c00">${fmt(rm)}</b>`:'✔'}</td><td><button class="wab" data-i="${ix}" title="ابعت واتساب" style="font-size:18px;background:none;border:0;cursor:pointer">📲</button></td></tr>`}).join('')+`</table>`:'<p class="small">لسه مفيش فواتير.</p>'}
   </div>`);
   document.getElementById('bk').onclick=back;
+  document.querySelectorAll('.wab').forEach(b=>b.onclick=async()=>{const i=list[+b.dataset.i];const {data:its}=await sb.from('pest_invoice_items').select('*, pest_products(name,unit)').eq('invoice_id',i.id);waOpen(i,its);});
 }
 
 /* ---------------- STOREKEEPER ---------------- */
