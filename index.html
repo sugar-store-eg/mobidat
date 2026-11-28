@@ -411,6 +411,7 @@ async function salesHome(){
     homeBtn('📝','طلبات العملاء','طلب قبل ما العربية تتحمل',()=>ordersPage(salesHome)),
     homeBtn('📦','بضاعة عربيتي','الموجود معاك دلوقتي',()=>myStock(salesHome)),
     homeBtn('📁','الفواتير','كل يوم في فولدر، وافتح PDF',()=>invoicesByDay(salesHome)),
+    homeBtn('💵','مرتبي','مرتبك وسلفك والباقي',()=>myPayroll(salesHome)),
   ]);
 }
 
@@ -973,6 +974,7 @@ async function storeHome(){
     homeBtn('📉','نواقص المخزن','أصناف تحت حد الأمان',()=>lowStock(storeHome)),
     homeBtn('📨','الملاحظات',nNotes?('عندك '+nNotes+' ملاحظة جديدة'):'كل الملاحظات اتقرت',()=>notesPage(storeHome),nNotes>0),
     homeBtn('✍️','ملاحظة للمالك','اكتب للمالك أي حاجة عن المخزن',()=>storeNoteNew(storeHome)),
+    homeBtn('💵','مرتبي','مرتبك وسلفك والباقي',()=>myPayroll(storeHome)),
     homeBtn('📋','مهام من المالك',nTasks?('عندك '+nTasks+' مهمة مفتوحة'):'مفيش مهام مفتوحة',()=>staffTasks(storeHome),nTasks>0),
     homeBtn('↩️','استلام مرتجع','الباقي راجع من عربية',()=>moveStock('ret',storeHome),true),
   ]);
@@ -1642,7 +1644,7 @@ async function storeNoteNew(back){
     const txt=document.getElementById('nt').value.trim();
     const v=window.__voice;
     if(!txt && !v){ document.getElementById('nm').innerHTML='<div class="msg err">اكتب التفاصيل أو سجل رسالة صوتية</div>'; return; }
-    const body='[المخزن] '+reason+(txt?' — '+txt:'')+(v?' 🎙️':'');
+    const body='[المخزن] '+(txt||'رسالة صوتية')+(v?' 🎙️':'');
     document.getElementById('ns').disabled=true;
     let apath=null;
     if(v){ try{ apath=await uploadVoice(v.blob,'mgmt',v.ext); }catch(e){ document.getElementById('nm').innerHTML='<div class="msg err">الصوت ما اتحفظش: '+esc(e.message||e)+'</div>'; document.getElementById('ns').disabled=false; return; } }
@@ -1684,6 +1686,200 @@ async function notesPage(back){
 }
 async function openTaskCount(){
   try{const {data}=await sb.from('pest_tasks').select('id,created_by').eq('kind','task').neq('status','done');return (data||[]).filter(r=>r.created_by!==me.id).length;}catch(e){return 0;}
+}
+
+/* ---------------- PAYROLL (owner) + my salary (employee) ---------------- */
+const SECTIONS=[['store','المخزن'],['truck1','عربية 1'],['truck2','عربية 2']];
+const SECNAME=k=>{const f=SECTIONS.find(x=>x[0]===k);return f?f[1]:(k||'');};
+const monthKey=()=>cairoDay(new Date()).slice(0,7);
+const MONTHS=['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+const monthName=m=>{const p=String(m||'').split('-');const i=+p[1]-1;return (MONTHS[i]||m)+' '+p[0];};
+const monthOpts=n=>{const out=[];const d=new Date();for(let i=0;i<n;i++){const y=d.getFullYear(),m=d.getMonth()-i;out.push(cairoDay(new Date(y,m,1)).slice(0,7));}return out;};
+
+async function payrollLoad(){
+  const [{data:emps},{data:advs},{data:pays}]=await Promise.all([
+    sb.from('pest_employees').select('*').order('name'),
+    sb.from('pest_payroll_advances').select('*').order('adv_date',{ascending:false}),
+    sb.from('pest_payroll_pays').select('*')
+  ]);
+  return {emps:emps||[],advs:advs||[],pays:pays||[]};
+}
+
+async function payrollHome(back){
+  const {emps,advs,pays}=await payrollLoad();
+  const mk=monthKey();
+  const advM={},payM={};
+  advs.forEach(a=>{if(String(a.adv_date||'').slice(0,7)===mk)advM[a.employee_id]=(advM[a.employee_id]||0)+(+a.amount||0);});
+  pays.forEach(p=>{if(p.month===mk)payM[p.employee_id]=p;});
+  const extra=[...new Set(emps.map(e=>e.section).filter(k=>!SECTIONS.some(x=>x[0]===k)))];
+  const groups=SECTIONS.concat(extra.map(k=>[k,k]));
+  let total=0;
+  emps.forEach(e=>{total+=Math.max(0,(+e.monthly_salary||0)-(advM[e.id]||0)-((payM[e.id]||{}).amount||0));});
+  let body='';
+  groups.forEach(([k,n])=>{
+    const list=emps.filter(e=>e.section===k);
+    if(!list.length)return;
+    body+='<div style="margin-top:14px"><div style="font-weight:800;color:var(--g);margin-bottom:6px">'+esc(n)+'</div>'+
+      list.map(e=>{
+        const adv=advM[e.id]||0, paid=(payM[e.id]||{}).amount||0;
+        const rem=Math.max(0,(+e.monthly_salary||0)-adv-paid);
+        return '<div class="item" data-e="'+e.id+'" style="text-align:right;cursor:pointer">'+
+          '<div style="font-weight:700;font-size:16px">'+esc(e.name)+(e.role_label?' <span class="cph">'+esc(e.role_label)+'</span>':'')+'</div>'+
+          '<div class="small">مرتب '+money(e.monthly_salary)+' · سلف '+money(adv)+(paid?' · اتدفع '+money(paid):'')+'</div>'+
+          '<div style="font-weight:800;margin-top:2px;color:'+(rem?'#b45309':'#0f7b3f')+'">'+(rem?'الباقي '+money(rem):'اتدفع ✔')+'</div>'+
+          '</div>';
+      }).join('')+'</div>';
+  });
+  shell('الموظفين',`<button class="back" id="bk">→ رجوع</button>
+  <div class="card"><h2>👥 الموظفين والمرتبات</h2>
+  <p class="small" style="margin-bottom:4px">شهر ${monthName(mk)} · الباقي = المرتب − السلف − المدفوع</p>
+  ${emps.length?'<div class="item" style="text-align:right;background:var(--gl);border:1.5px solid var(--g)"><div class="small">إجمالي الباقي لكل الموظفين الشهر ده</div><div style="font-weight:800;font-size:18px">'+money(total)+'</div></div>':''}
+  ${body||'<p class="small" style="padding:10px">مفيش موظفين مسجلين لسه. اضغط "+ إضافة موظف" تحت.</p>'}
+  <button class="big go" id="addemp" style="margin-top:12px">➕ إضافة موظف</button>
+  </div>`);
+  document.getElementById('bk').onclick=back;
+  document.getElementById('addemp').onclick=()=>empEdit(null,()=>payrollHome(back));
+  document.querySelectorAll('[data-e]').forEach(el=>el.onclick=()=>employeePage(el.dataset.e,()=>payrollHome(back)));
+}
+
+async function employeePage(id,back){
+  const [{data:emp},{data:advs},{data:pays}]=await Promise.all([
+    sb.from('pest_employees').select('*').eq('id',id).maybeSingle(),
+    sb.from('pest_payroll_advances').select('*').eq('employee_id',id).order('adv_date',{ascending:false}),
+    sb.from('pest_payroll_pays').select('*').eq('employee_id',id).order('month',{ascending:false})
+  ]);
+  if(!emp){ shell('الموظف',`<button class="back" id="bk">→ رجوع</button><div class="card"><p class="small">الموظف مش موجود.</p></div>`); document.getElementById('bk').onclick=back; return; }
+  const mk=monthKey();
+  const advM=(advs||[]).filter(a=>String(a.adv_date||'').slice(0,7)===mk);
+  const advSum=advM.reduce((t,a)=>t+(+a.amount||0),0);
+  const paid=(pays||[]).find(p=>p.month===mk);
+  const rem=Math.max(0,(+emp.monthly_salary||0)-advSum-(paid?(+paid.amount||0):0));
+  const hist=monthOpts(6).map(m=>{
+    const a=(advs||[]).filter(x=>String(x.adv_date||'').slice(0,7)===m).reduce((t,x)=>t+(+x.amount||0),0);
+    const p=(pays||[]).find(x=>x.month===m);
+    return {m,adv:a,paid:p?(+p.amount||0):0};
+  }).filter(x=>x.adv||x.paid||x.m===mk);
+  shell('الموظف',`<button class="back" id="bk">→ رجوع</button>
+  <div class="card"><h2>${esc(emp.name)}</h2>
+    <p class="small">${esc(SECNAME(emp.section))}${emp.role_label?' · '+esc(emp.role_label):''}${emp.user_id?' · عنده حساب دخول':''}</p>
+    <div class="item" style="text-align:right"><div class="small">المرتب الشهري</div><div style="font-weight:800;font-size:18px">${money(emp.monthly_salary)}</div></div>
+    <div class="item" style="text-align:right"><div class="small">سلف شهر ${monthName(mk)}</div><div style="font-weight:800;font-size:18px">${money(advSum)}</div></div>
+    <div class="item" style="text-align:right;background:var(--gl);border:1.5px solid var(--g)"><div class="small">الباقي له الشهر ده</div><div style="font-weight:800;font-size:20px">${paid?'0 ج.م (اتدفع)':money(rem)}</div></div>
+    <button class="big go" id="pay" style="margin-top:10px" ${paid?'disabled style="opacity:.5;margin-top:10px"':''}>${paid?'✔ المرتب اتدفع '+fmtDT(paid.paid_on):'💵 ادفع مرتب '+monthName(mk)}</button>
+    <div style="display:flex;gap:8px;margin-top:8px">
+      <button class="big" id="adv" style="flex:1">➖ سلفة</button>
+      <button class="big" id="edit" style="flex:1">✏️ تعديل</button>
+    </div>
+    <div id="pm"></div>
+    ${advM.length?'<div style="margin-top:14px"><div style="font-weight:800;margin-bottom:6px">سلف الشهر</div>'+advM.map(a=>'<div class="item" style="text-align:right"><div>'+money(a.amount)+' · '+esc(a.note||'')+'</div><div class="cph">'+esc(a.adv_date)+'</div></div>').join('')+'</div>':''}
+    ${hist.length?'<div style="margin-top:14px"><div style="font-weight:800;margin-bottom:6px">السجل</div><table><tr><th>الشهر</th><th>سلف</th><th>اتدفع</th><th>الباقي</th></tr>'+hist.map(h=>'<tr><td>'+monthName(h.m)+'</td><td>'+money(h.adv)+'</td><td>'+(h.paid?money(h.paid):'—')+'</td><td>'+money(Math.max(0,(+emp.monthly_salary||0)-h.adv-h.paid))+'</td></tr>').join('')+'</table></div>':''}
+  </div>`);
+  document.getElementById('bk').onclick=back;
+  document.getElementById('edit').onclick=()=>empEdit(emp,()=>employeePage(id,back));
+  document.getElementById('adv').onclick=()=>advNew(emp,()=>employeePage(id,back));
+  const pb=document.getElementById('pay');
+  if(pb&&!paid)pb.onclick=async()=>{
+    if(!rem){document.getElementById('pm').innerHTML='<div class="msg err">مفيش باقي يتدفع.</div>';return;}
+    pb.disabled=true;
+    const {error}=await sb.from('pest_payroll_pays').insert({employee_id:emp.id,month:mk,amount:rem,paid_on:cairoDay(new Date()),created_by:me.id});
+    if(error){document.getElementById('pm').innerHTML='<div class="msg err">ما اتحفظش: '+esc(error.message)+'</div>';pb.disabled=false;return;}
+    employeePage(id,back);
+  };
+}
+
+async function advNew(emp,back){
+  shell('سلفة',`<button class="back" id="bk">→ رجوع</button>
+  <div class="card"><h2>➖ سلفة لـ ${esc(emp.name)}</h2>
+    <label>المبلغ</label>
+    <input id="av" type="number" inputmode="decimal" placeholder="0" style="width:100%;font-size:18px">
+    <label>التاريخ</label>
+    <input id="ad" type="date" value="${cairoDay(new Date())}" style="width:100%;font-size:16px">
+    <label>ملاحظة (اختياري)</label>
+    <input id="an" placeholder="مثال: سلفة نص الشهر" style="width:100%">
+    <div id="am"></div>
+    <button class="big go" id="ok">احفظ السلفة</button>
+  </div>`);
+  document.getElementById('bk').onclick=back;
+  document.getElementById('ok').onclick=async()=>{
+    const amt=+document.getElementById('av').value||0;
+    if(amt<=0){document.getElementById('am').innerHTML='<div class="msg err">اكتب مبلغ أكبر من صفر</div>';return;}
+    const {error}=await sb.from('pest_payroll_advances').insert({employee_id:emp.id,amount:amt,adv_date:document.getElementById('ad').value||cairoDay(new Date()),note:document.getElementById('an').value.trim()||null,created_by:me.id});
+    if(error){document.getElementById('am').innerHTML='<div class="msg err">ما اتحفظتش: '+esc(error.message)+'</div>';return;}
+    back();
+  };
+}
+
+async function empEdit(emp,back){
+  let profs=[];
+  try{const {data}=await sb.from('pest_profiles').select('user_id,display_name,role');profs=data||[];}catch(e){}
+  const ROLES={owner:'مالك',storekeeper:'مشرف مخزن',sales:'مندوب'};
+  const cur=emp||{name:'',section:'store',role_label:'',monthly_salary:0,user_id:null};
+  shell(emp?'تعديل موظف':'موظف جديد',`<button class="back" id="bk">→ رجوع</button>
+  <div class="card"><h2>${emp?'✏️ تعديل '+esc(emp.name):'➕ موظف جديد'}</h2>
+    <label>الاسم</label>
+    <input id="en" value="${esc(cur.name)}" placeholder="اسم الموظف" style="width:100%">
+    <label>القسم</label>
+    <select id="es">${SECTIONS.map(([k,n])=>`<option value="${k}"${cur.section===k?' selected':''}>${n}</option>`).join('')}${SECTIONS.some(x=>x[0]===cur.section)?'':`<option value="${esc(cur.section)}" selected>${esc(cur.section)}</option>`}</select>
+    <label>الوظيفة</label>
+    <input id="er" value="${esc(cur.role_label||'')}" placeholder="مثال: مشرف مخزن / مساعد عربية" style="width:100%">
+    <label>المرتب الشهري</label>
+    <input id="esal" type="number" inputmode="decimal" value="${+cur.monthly_salary||0}" style="width:100%;font-size:18px">
+    <label>حساب الدخول (اختياري — للموظف اللي بيدخل التطبيق)</label>
+    <select id="eu"><option value="">مفيش حساب</option>${profs.map(p=>`<option value="${p.user_id}"${cur.user_id===p.user_id?' selected':''}>${esc(p.display_name||'')} (${ROLES[p.role]||p.role})</option>`).join('')}</select>
+    <div id="em"></div>
+    <button class="big go" id="ok">${emp?'احفظ التعديل':'أضف الموظف'}</button>
+    ${emp?'<button class="big" id="del" style="margin-top:8px;color:#b91c1c;border-color:#fecaca">حذف الموظف</button>':''}
+  </div>`);
+  document.getElementById('bk').onclick=back;
+  document.getElementById('ok').onclick=async()=>{
+    const name=document.getElementById('en').value.trim();
+    if(!name){document.getElementById('em').innerHTML='<div class="msg err">اكتب اسم الموظف</div>';return;}
+    const row={name,section:document.getElementById('es').value,role_label:document.getElementById('er').value.trim()||null,monthly_salary:+document.getElementById('esal').value||0,user_id:document.getElementById('eu').value||null};
+    const q=emp?sb.from('pest_employees').update(row).eq('id',emp.id):sb.from('pest_employees').insert(row);
+    const {error}=await q;
+    if(error){document.getElementById('em').innerHTML='<div class="msg err">ما اتحفظش: '+esc(error.message)+'</div>';return;}
+    back();
+  };
+  const del=document.getElementById('del');
+  if(del)del.onclick=async()=>{
+    if(!confirm('حذف '+cur.name+' وكل سلفه ومرتباته؟'))return;
+    const {error}=await sb.from('pest_employees').delete().eq('id',emp.id);
+    if(error){document.getElementById('em').innerHTML='<div class="msg err">ما اتحذفش: '+esc(error.message)+'</div>';return;}
+    back();
+  };
+}
+
+async function myPayroll(back){
+  const {data:emp}=await sb.from('pest_employees').select('*').eq('user_id',me.id).maybeSingle();
+  if(!emp){
+    shell('مرتبي',`<button class="back" id="bk">→ رجوع</button>
+    <div class="card"><h2>💵 مرتبي</h2><p class="small">لسه مفيش مرتب متسجل باسمك. كلم المالك.</p></div>`);
+    document.getElementById('bk').onclick=back; return;
+  }
+  const [{data:advs},{data:pays}]=await Promise.all([
+    sb.from('pest_payroll_advances').select('*').eq('employee_id',emp.id).order('adv_date',{ascending:false}),
+    sb.from('pest_payroll_pays').select('*').eq('employee_id',emp.id).order('month',{ascending:false})
+  ]);
+  const mk=monthKey();
+  const advM=(advs||[]).filter(a=>String(a.adv_date||'').slice(0,7)===mk);
+  const advSum=advM.reduce((t,a)=>t+(+a.amount||0),0);
+  const paid=(pays||[]).find(p=>p.month===mk);
+  const rem=Math.max(0,(+emp.monthly_salary||0)-advSum-(paid?(+paid.amount||0):0));
+  const hist=monthOpts(6).map(m=>{
+    const a=(advs||[]).filter(x=>String(x.adv_date||'').slice(0,7)===m).reduce((t,x)=>t+(+x.amount||0),0);
+    const p=(pays||[]).find(x=>x.month===m);
+    return {m,adv:a,paid:p?(+p.amount||0):0};
+  }).filter(x=>x.adv||x.paid||x.m===mk);
+  shell('مرتبي',`<button class="back" id="bk">→ رجوع</button>
+  <div class="card"><h2>💵 مرتبي — ${esc(emp.name)}</h2>
+    <p class="small">${esc(SECNAME(emp.section))}${emp.role_label?' · '+esc(emp.role_label):''}</p>
+    <div class="item" style="text-align:right"><div class="small">المرتب الشهري</div><div style="font-weight:800;font-size:18px">${money(emp.monthly_salary)}</div></div>
+    <div class="item" style="text-align:right"><div class="small">سلفي شهر ${monthName(mk)}</div><div style="font-weight:800;font-size:18px">${money(advSum)}</div></div>
+    <div class="item" style="text-align:right;background:var(--gl);border:1.5px solid var(--g)"><div class="small">الباقي ليّا الشهر ده</div><div style="font-weight:800;font-size:20px">${paid?'0 ج.م (اتقبض)':money(rem)}</div></div>
+    ${advM.length?'<div style="margin-top:12px"><div style="font-weight:800;margin-bottom:6px">السلف</div>'+advM.map(a=>'<div class="item" style="text-align:right"><div>'+money(a.amount)+' · '+esc(a.note||'')+'</div><div class="cph">'+esc(a.adv_date)+'</div></div>').join('')+'</div>':''}
+    ${hist.length?'<div style="margin-top:12px"><div style="font-weight:800;margin-bottom:6px">الشهور اللي فاتت</div><table><tr><th>الشهر</th><th>سلف</th><th>اتقبض</th><th>الباقي</th></tr>'+hist.map(h=>'<tr><td>'+monthName(h.m)+'</td><td>'+money(h.adv)+'</td><td>'+(h.paid?money(h.paid):'—')+'</td><td>'+money(Math.max(0,(+emp.monthly_salary||0)-h.adv-h.paid))+'</td></tr>').join('')+'</table></div>':''}
+  </div>`);
+  document.getElementById('bk').onclick=back;
 }
 
 /* ---------------- NOTIFICATIONS ---------------- */
@@ -1863,6 +2059,7 @@ async function backupAll(back){
     (prod.rows||[]).forEach(x=>PM[x.id]={name:x.name,unit:x.unit,price:+x.price||0});
     (truck.rows||[]).forEach(t=>TM[t.id]=t.name);
     (prof.rows||[]).forEach(u=>UM[u.user_id]={name:u.display_name||'',role:ROLES[u.role]||u.role,truck:TM[u.truck_id]||''});
+    const empBk=await bkAll('pest_employees'), advBk=await bkAll('pest_payroll_advances'), payBk=await bkAll('pest_payroll_pays');
     const cName=id=>(CM[id]&&CM[id].name)||'';
     const pName=id=>(PM[id]&&PM[id].name)||'';
     const tName=id=>TM[id]||(id==='store'?'المخزن':id==='mgmt'?'الإدارة':'');
@@ -1944,6 +2141,31 @@ async function backupAll(back){
       const rows=(notifs.rows||[]).map(n=>[d(n.created_at),uName(n.user_id),TYPES[n.type]||n.type,n.title||'',n.body||'',n.read_at?'نعم':'لا']);
       return {name:'الإشعارات',xml:bkSheet2(H,rows,[16,18,14,34,40,8])};
     });
+    await step('الموظفين',()=>{
+      const H=['الاسم','القسم','الوظيفة','المرتب الشهري','حساب الدخول'];
+      const rows=(empBk.rows||[]).map(e=>[e.name,SECNAME(e.section),e.role_label||'',+e.monthly_salary||0,uName(e.user_id)]);
+      return {name:'الموظفين',xml:bkSheet2(H,rows,[26,16,22,14,20])};
+    });
+    await step('المرتبات',()=>{
+      const H=['الشهر','الموظف','القسم','المرتب','السلف','المدفوع','الباقي'];
+      const rows=[];
+      (empBk.rows||[]).forEach(e=>{
+        const ms=[...new Set([].concat((advBk.rows||[]).filter(a=>a.employee_id===e.id).map(a=>String(a.adv_date||'').slice(0,7)),(payBk.rows||[]).filter(p=>p.employee_id===e.id).map(p=>p.month)))].sort().reverse();
+        ms.forEach(m=>{
+          const a=(advBk.rows||[]).filter(x=>x.employee_id===e.id&&String(x.adv_date||'').slice(0,7)===m).reduce((t,x)=>t+(+x.amount||0),0);
+          const p=(payBk.rows||[]).find(x=>x.employee_id===e.id&&x.month===m);
+          const paid=p?(+p.amount||0):0;
+          rows.push([monthName(m),e.name,SECNAME(e.section),+e.monthly_salary||0,a,paid,Math.max(0,(+e.monthly_salary||0)-a-paid)]);
+        });
+      });
+      return {name:'المرتبات',xml:bkSheet2(H,rows,[16,24,16,12,12,12,12])};
+    });
+    await step('السلف',()=>{
+      const H=['التاريخ','الموظف','المبلغ','ملاحظة'];
+      const EM={};(empBk.rows||[]).forEach(e=>EM[e.id]=e.name);
+      const rows=(advBk.rows||[]).slice().sort((a,b)=>String(b.adv_date).localeCompare(String(a.adv_date))).map(a=>[String(a.adv_date||'').split('-').reverse().join('/'),EM[a.employee_id]||'',+a.amount||0,a.note||'']);
+      return {name:'السلف',xml:bkSheet2(H,rows,[16,24,12,30])};
+    });
     await step('سجل التغييرات',()=>{
       const H=['التاريخ','العملية','رقم الفاتورة','المستخدم','التفاصيل'];
       const ACT={edit:'تعديل',cancel:'إلغاء',credit:'إشعار دائن'};
@@ -2010,6 +2232,7 @@ async function ownerHome(){
   hm.appendChild(homeBtn('💾','نسخة احتياطية','كل البيانات في ملف إكسل',()=>backupAll(ownerHome)));
   hm.appendChild(homeBtn('📋','سجل التغييرات','إلغاء وتعديل وإشعارات الدائن',()=>ownerAudit(ownerHome)));
   hm.appendChild(homeBtn('📋','مهام للفريق','ابعت مهمة للمخزن أو عربية، وتابع التنفيذ',()=>tasksPage(ownerHome)));
+  hm.appendChild(homeBtn('👥','الموظفين والمرتبات','مرتبات وسلف كل قسم والشهر',()=>payrollHome(ownerHome)));
   hm.appendChild(homeBtn('📨','الملاحظات',nNotes?('عندك '+nNotes+' ملاحظة جديدة'):'كل الملاحظات اتقرت',()=>notesPage(ownerHome),nNotes>0));
 }
 
