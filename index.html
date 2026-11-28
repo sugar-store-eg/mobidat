@@ -13,11 +13,22 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" href="icon-192.png">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+let _pdfLibs=null;
+function loadPdfLibs(){
+  if(_pdfLibs)return _pdfLibs;
+  _pdfLibs=new Promise((res,rej)=>{
+    let n=0; const done=()=>{if(++n===2)res();};
+    const add=src=>{const sc=document.createElement('script');sc.src=src;sc.onload=done;sc.onerror=()=>rej(new Error('PDF libs failed'));document.head.appendChild(sc);};
+    add('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
+    add('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+  });
+  return _pdfLibs;
+}
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&display=swap" rel="stylesheet">
 <style>
 :root{
   --g:#0f7b3f;--gd:#0a5c30;--gl:#e7f6ec;--acc:#d97706;--red:#c22f2f;
@@ -434,6 +445,7 @@ async function sharePrintRoot(fname,title){
   invBar('⏳ بيجهز الـ PDF… استنى ثواني');
   let file=null,blobUrl=null;
   try{
+    await loadPdfLibs();
     if(typeof html2canvas!=='function'||!window.jspdf||!window.jspdf.jsPDF)throw new Error('مكتبات PDF محملتش، ممكن النت ضعيف');
     const el=document.getElementById('print-root');
     el.style.cssText='display:block;position:fixed;left:-10000px;top:0;width:760px;background:#fff;z-index:-1';
@@ -477,6 +489,7 @@ async function shareInvoice(inv,its){
   const waUrl=ph?('https://wa.me/'+ph+'?text='+encodeURIComponent('الفاتورة الرسمية اتنزلت عندك PDF. ارفقها هنا من علامة المشبك.')):'';
   let file=null,blobUrl=null;
   try{
+    await loadPdfLibs();
     if(typeof html2canvas!=='function'||!window.jspdf||!window.jspdf.jsPDF)throw new Error('مكتبات الفاتورة محملتش، ممكن النت ضعيف');
     renderPrint(inv,its);
     const el=document.getElementById('print-root');
