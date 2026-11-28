@@ -135,6 +135,8 @@ tbody tr:active{background:#f7fbf8}
   body>*{display:none!important}
   #print-root{display:block!important}
 }
+.bellbtn{position:relative;background:none;border:none;font-size:22px;cursor:pointer;margin-inline-start:auto;padding:2px 6px;line-height:1;color:#fff}
+.bbdg{position:absolute;top:-3px;inset-inline-end:-3px;background:#dc2626;color:#fff;border-radius:999px;min-width:18px;height:18px;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;padding:0 4px}
 </style>
 </head>
 <body>
@@ -228,9 +230,10 @@ function loginPass(email){
 
 /* ---------------- SHELL ---------------- */
 function shell(title,bodyHTML){
-  root.innerHTML=`<div class="top inline">${LOGO}<div><h1>${COMPANY}</h1><div class="who">${esc(profile.display_name)} · <a href="#" id="out">خروج</a></div></div></div>
+  root.innerHTML=`<div class="top inline">${LOGO}<div><h1>${COMPANY}</h1><div class="who">${esc(profile.display_name)} · <a href="#" id="out">خروج</a></div></div><button id="bell" class="bellbtn" title="الإشعارات">🔔<span id="bellb" class="bbdg" style="display:none"></span></button></div>
   <div class="wrap">${bodyHTML}</div>`;
   document.getElementById('out').onclick=async e=>{e.preventDefault();await sb.auth.signOut();location.reload();};
+  const __bl=document.getElementById('bell'); if(__bl){__bl.onclick=()=>notifsPage(homeForRole()); updateBell();}
 }
 function homeBtn(ic,title,sub,fn,big){
   const b=document.createElement('button'); b.className='big'+(big?' go':'');
@@ -399,6 +402,10 @@ async function saleNew(preset){
     document.getElementById('save').disabled=false;
     if(e2){document.getElementById('fm').innerHTML='<div class="msg err">اتسجلت بدون أصناف، كلم الإدارة.</div>';return;}
     if(window.__ord){await sb.from('pest_orders').update({status:'done',invoice_id:inv.id}).eq('id',window.__ord);window.__ord=null;}
+    try{
+      await notify(await roleUids('owner'),'invoice_new','فاتورة جديدة رقم '+inv.invoice_no,(profile.display_name||'مندوب')+' · '+money(total),inv.id,null);
+      await notifyLowStock(profile.truck_id,(trucks.find(t=>t.id===profile.truck_id)||{}).name,rows.map(r=>r.product_id));
+    }catch(e){}
     saleDone(inv.id);
   };
 }
@@ -524,6 +531,7 @@ async function collect(back){
     if(amt<=0){document.getElementById('cm').innerHTML='<div class="msg err">اكتب المبلغ.</div>';return;}
     const {error}=await sb.from('pest_payments').insert({customer_id:document.getElementById('c-c').value,amount:amt,method:document.querySelector('#c-pays .sel').dataset.v,created_by:me.id});
     document.getElementById('cm').innerHTML=error?'<div class="msg err">ما اتسجلش: '+esc(error.message)+'</div>':'<div class="msg ok">اتسجل تحصيل '+money(amt)+' ✅</div>';
+    if(!error){try{const __cid=document.getElementById('c-c').value;const __c=(bals||[]).find(c=>c.customer_id===__cid);await notify(await roleUids('owner'),'payment','تحصيل '+money(amt)+' 💰','من '+(__c?__c.name:'عميل')+' · بواسطة '+(profile.display_name||''),null,null);}catch(e){}}
     if(!error)document.getElementById('c-a').value='';
   };
 }
@@ -716,6 +724,7 @@ function orderNew(back){
     const {error:e4}=await sb.from('pest_invoice_items').insert(rows.map(r=>({...r,invoice_id:inv.id})));
     if(ptype==='credit'&&paid>0)await sb.from('pest_payments').insert({customer_id:cid,amount:paid,method:pmethod,created_by:me.id,invoice_id:inv.id});
     await sb.from('pest_orders').update({status:'done',invoice_id:inv.id}).eq('id',ord.id);
+    try{const __u=(await roleUids('owner')).concat(await roleUids('storekeeper'));await notify(__u,'order_new','طلب عميل جديد 📝',(profile.display_name||'')+' · الإجمالي '+money(total),inv.id,null);}catch(e){}
     document.getElementById('o-save').disabled=false;
     if(e4){om.innerHTML='<div class="msg err">الفاتورة اتسجلت بدون أصناف، كلم الإدارة.</div>';return;}
     saleDone(inv.id,back);
@@ -799,6 +808,7 @@ async function moveStock(kind,back){
     if(kind==='win'){table='pest_warehouse_in';body={product_id:document.getElementById('m-p').value,qty,note:document.getElementById('m-n').value.trim(),created_by:me.id};}
     const {error}=await sb.from(table).insert(body);
     if(error){document.getElementById('mm').innerHTML='<div class="msg err">ما اتسجلش: '+esc(error.message)+'</div>';return;}
+    if(kind==='load'){try{const __u=(await truckRepUids(body.truck_id)).concat(await roleUids('owner'));const __tn=(trucks.find(t=>t.id===body.truck_id)||{}).name||'عربية';const __pn=(products.find(p=>p.id===body.product_id)||{}).name||'صنف';await notify(__u,'truck_load','تحميل '+__tn+' 🚚',__pn+' · الكمية '+fmt(qty)+' · بواسطة '+(profile.display_name||''),null,null);}catch(e){}}
     shell('المخزن',`<div class="card done"><div class="tick">✅</div><div class="no">اتسجل</div>
       <div id="dn" style="margin-top:14px"></div></div>`);
     const dn=document.getElementById('dn');
@@ -933,6 +943,11 @@ async function deliverInvoice(invId){
   }
   const {error}=await sb.from('pest_invoices').update({delivered:true}).eq('id',invId);
   if(error)return {ok:false,msg:'التسليم ما اتسجلش: '+error.message};
+  try{
+    const __u=(await roleUids('owner')).concat(await roleUids('storekeeper'));
+    await notify(__u,'delivered','فاتورة اتسلمت ✅',((inv.pest_trucks&&inv.pest_trucks.name)||'عربية')+' · بواسطة '+(profile.display_name||''),invId,null);
+    await notifyLowStock(inv.truck_id,(inv.pest_trucks&&inv.pest_trucks.name)||'عربية',(its||[]).map(x=>x.product_id));
+  }catch(e){}
   return {ok:true};
 }
 async function invoicesByDay(back){
@@ -941,15 +956,17 @@ async function invoicesByDay(back){
   const {data,error}=await q;
   if(error){shell('الفواتير',`<button class="back" id="bk">→ رجوع</button><div class="card"><div class="msg err">الفواتير ما نزلتش: ${esc(error.message)}</div></div>`);document.getElementById('bk').onclick=back;return;}
   const list=data||[];
+  window.__cnByDay={};
+  if(profile.role!=='sales'){try{const {data:cd}=await sb.from('pest_credit_notes').select('total,created_at');(cd||[]).forEach(c=>{const d=cairoDay(new Date(c.created_at));window.__cnByDay[d]=(window.__cnByDay[d]||0)+ +c.total;});}catch(e){}}
   const groups={};
   list.forEach(i=>{const d=cairoDay(new Date(i.created_at));(groups[d]=groups[d]||[]).push(i);});
   const days=Object.keys(groups).sort().reverse();
   shell('الفواتير',`<button class="back" id="bk">→ رجوع</button>
   <div class="card"><h2>الفواتير بالأيام (${days.length} يوم)</h2>
     <p class="small" style="margin-bottom:14px">اضغط على اليوم تشوف فواتيره، وجنب كل فاتورة زرار PDF.</p>
-    ${days.length?days.map((d,ix)=>{const g=groups[d];const live=g.filter(i=>!i.canceled);const tot=live.reduce((t,i)=>t+ +i.total,0);const pend=live.filter(i=>!i.delivered).length;const canc=g.length-live.length;const lb=dayLabel(d);return `<button class="fold${lb.today?' today':''}" data-i="${ix}">
+    ${days.length?days.map((d,ix)=>{const g=groups[d];const live=g.filter(i=>!i.canceled);const cnd=(window.__cnByDay&&window.__cnByDay[d])||0;const tot=live.reduce((t,i)=>t+ +i.total,0)-cnd;const pend=live.filter(i=>!i.delivered).length;const canc=g.length-live.length;const lb=dayLabel(d);return `<button class="fold${lb.today?' today':''}" data-i="${ix}">
       <span class="fico">${FOLDER_SVG}</span>
-      <span class="fmain"><b>${esc(lb.t)}</b><small>${lb.s?esc(lb.s)+' · ':''}${live.length} فاتورة${pend?' · ⏳ '+pend+' مستنية تسليم':''}${canc?' · ❌ '+canc+' ملغية':''}</small></span>
+      <span class="fmain"><b>${esc(lb.t)}</b><small>${lb.s?esc(lb.s)+' · ':''}${live.length} فاتورة${pend?' · ⏳ '+pend+' مستنية تسليم':''}${canc?' · ❌ '+canc+' ملغية':''}${cnd?' · ↩️ دائن -'+fmt(cnd):''}</small></span>
       <span class="famt">${money(tot)}</span>
       <span class="fchev">‹</span>
     </button>`}).join(''):'<p class="small" style="text-align:center;padding:14px">مفيش فواتير لسه.</p>'}
@@ -959,7 +976,9 @@ async function invoicesByDay(back){
 }
 async function invoicesDay(day,invs,back){
   const live=invs.filter(i=>!i.canceled);
-  const tot=live.reduce((t,i)=>t+ +i.total,0);
+  let cnd=0;
+  if(profile.role!=='sales'){try{const {data:cd}=await sb.from('pest_credit_notes').select('total,created_at');cnd=(cd||[]).filter(c=>cairoDay(new Date(c.created_at))===day).reduce((t,c)=>t+ +c.total,0);}catch(e){}}
+  const tot=live.reduce((t,i)=>t+ +i.total,0)-cnd;
   const pend=live.filter(i=>!i.delivered);
   const pendTot=pend.reduce((t,i)=>t+ +i.total,0);
   const lb=dayLabel(day);
@@ -968,8 +987,9 @@ async function invoicesDay(day,invs,back){
   <div class="card"><h2>${esc(lb.t)}${lb.s?' · '+esc(lb.s):''}</h2>
     <div class="stats" style="margin-bottom:12px">
       <div class="stat"><div class="v">${live.length}</div><div class="l">فاتورة</div></div>
-      <div class="stat"><div class="v">${money(tot)}</div><div class="l">إجمالي اليوم</div></div>
+      <div class="stat"><div class="v">${money(tot)}</div><div class="l">إجمالي اليوم${cnd?' بعد خصم الدائن':''}</div></div>
     </div>
+    ${cnd?`<div class="cph" style="margin-bottom:10px;color:#b91c1c;font-weight:700">↩️ اتخصم من النهاردة إشعارات دائن بقيمة ${money(cnd)} (محسوبة يوم إصدار الإشعار)</div>`:''}
     ${pend.length?`<div class="msg" style="background:#fff7ed;color:#b45309;margin-bottom:12px">⏳ ${pend.length} فاتورة لسه ما اتسلمتش (${money(pendTot)})، مش محسوبة في مبيعات اليوم ولا في رصيد العربية.</div>`:''}
     <table><tr><th>رقم</th><th>العميل</th><th>القيمة</th><th>المدفوع</th><th>الباقي</th><th>PDF</th></tr>
     ${invs.map((i,ix)=>{const pd=i.payment_type==='cash'?+i.total:+(i.paid_amount||0);const rm=+i.total-pd;return `<tr>
@@ -1004,6 +1024,23 @@ async function invoicesDay(day,invs,back){
 /* ---------------- INVOICE ACTIONS (edit / cancel / credit / audit) ---------------- */
 async function auditLog(action,invoiceId,details){
   try{await sb.from('pest_audit_log').insert({action,invoice_id:invoiceId||null,actor:me.id,actor_name:profile.display_name||'',details:details||{}});}catch(e){}
+}
+async function roleUids(role){try{const {data}=await sb.from('pest_profiles').select('user_id').eq('role',role);return (data||[]).map(r=>r.user_id);}catch(e){return [];}}
+async function truckRepUids(truckId){try{const {data}=await sb.from('pest_profiles').select('user_id').eq('role','sales').eq('truck_id',truckId);return (data||[]).map(r=>r.user_id);}catch(e){return [];}}
+async function notify(uids,type,title,body,invoiceId,taskId){
+  try{const rows=[...new Set((uids||[]).filter(u=>u&&u!==me.id))].map(u=>({user_id:u,type,title,body:body||'',invoice_id:invoiceId||null,task_id:taskId||null}));
+  if(rows.length)await sb.from('pest_notifications').insert(rows);}catch(e){}
+}
+async function notifyLowStock(truckId,truckName,pids){
+  try{
+    if(!truckId)return;
+    const {data:stk}=await sb.from('pest_v_truck_stock').select('product_id,name,qty,unit').eq('truck_id',truckId);
+    let out=(stk||[]).filter(r=>+r.qty<=0.001);
+    if(pids&&pids.length)out=out.filter(r=>pids.indexOf(r.product_id)>=0);
+    if(!out.length)return;
+    const u=(await roleUids('owner')).concat(await roleUids('storekeeper'));
+    await notify(u,'stock_low','صنف خلص من '+(truckName||'عربية')+' ⚠️',out.map(r=>r.name).join('، ')+' — رصيد العربية صفر، حمّل من المخزن.',null,null);
+  }catch(e){}
 }
 async function invoiceDetail(invId,back){
   const {data:inv}=await sb.from('pest_invoices').select('*, pest_customers(name,phone,area), pest_trucks(name)').eq('id',invId).single();
@@ -1047,6 +1084,7 @@ async function invoiceDetail(invId,back){
       const {error}=await sb.from('pest_invoices').update({canceled:true,canceled_at:new Date().toISOString(),canceled_by:me.id}).eq('id',inv.id);
       if(error){alert('ما اتلغتش: '+error.message);return;}
       await auditLog('cancel',inv.id,{invoice_no:inv.invoice_no,total:inv.total});
+      try{const __u=(await roleUids('owner')).concat(await truckRepUids(inv.truck_id));await notify(__u,'invoice_cancel','فاتورة اتلغت رقم '+inv.invoice_no,'بقيمة '+money(inv.total)+' · بواسطة '+(profile.display_name||''),inv.id,null);}catch(e){}
       invoiceDetail(invId,back);
     }));
   }
@@ -1112,6 +1150,7 @@ async function invEdit(inv,its,back){
     if(ptype==='credit'&&paid>0)await sb.from('pest_payments').insert({customer_id:inv.customer_id,amount:paid,method:pmethod,created_by:me.id,invoice_id:inv.id});
     await sb.from('pest_invoices').update({total,paid_amount:paid,payment_type:ptype,pay_method:pmethod,edited_at:new Date().toISOString(),edited_by:me.id}).eq('id',inv.id);
     await auditLog('edit',inv.id,{invoice_no:inv.invoice_no,old_total:+inv.total,new_total:total,old_paid:+(inv.paid_amount||0),new_paid:paid});
+    try{const __u=(await roleUids('owner')).concat(await truckRepUids(inv.truck_id));await notify(__u,'invoice_edit','فاتورة اتعدلت رقم '+inv.invoice_no,'من '+money(inv.total)+' لـ '+money(total)+' · بواسطة '+(profile.display_name||''),inv.id,null);}catch(e){}
     back();
   };
 }
@@ -1151,6 +1190,7 @@ async function creditNew(inv,its,back){
       for(const x of picked){await sb.from('pest_loads').insert({truck_id:inv.truck_id,product_id:x.r.pid,qty:x.qty,note:'مرتجع عميل - إشعار دائن رقم '+cn.credit_no,created_by:me.id});}
     }
     await auditLog('credit',inv.id,{invoice_no:inv.invoice_no,credit_no:cn.credit_no,total,reason,to_truck:document.getElementById('ctk').checked});
+    try{const __u=(await roleUids('owner')).concat(await truckRepUids(inv.truck_id));await notify(__u,'credit_note','إشعار دائن رقم '+cn.credit_no,'على فاتورة '+inv.invoice_no+' بقيمة '+money(total),inv.id,null);}catch(e){}
     shell('إشعار دائن',`<div class="card done"><div class="tick">↩️</div><div class="no">اتسجل إشعار دائن رقم ${cn.credit_no}</div><p class="small">بقيمة ${money(total)} على فاتورة ${inv.invoice_no}</p><div id="dn" style="margin-top:16px"></div></div>`);
     document.getElementById('dn').appendChild(homeBtn('🏠','رجوع للفاتورة','',back));
   };
@@ -1201,6 +1241,7 @@ async function tasksPage(back){
     if(!ts.length){document.getElementById('tm').innerHTML='<div class="msg err">اختار مين المفروض يشوفها.</div>';return;}
     const {error}=await sb.from('pest_tasks').insert(ts.map(t=>({body,target:t,created_by:me.id,sender_name:profile.display_name||''})));
     if(error){document.getElementById('tm').innerHTML='<div class="msg err">ما اتبعتتش: '+esc(error.message)+'</div>';return;}
+    try{let __r=[];for(const t of ts){__r=__r.concat(t==='store'?await roleUids('storekeeper'):await truckRepUids(t));}await notify(__r,'task','مهمة جديدة من '+(profile.display_name||'الإدارة'),body.slice(0,140),null,null);}catch(e){}
     tasksPage(back);
   };
 }
@@ -1227,6 +1268,27 @@ async function staffTasks(back){
 }
 async function openTaskCount(){
   try{const {data}=await sb.from('pest_tasks').select('id,created_by').neq('status','done');return (data||[]).filter(r=>r.created_by!==me.id).length;}catch(e){return 0;}
+}
+
+/* ---------------- NOTIFICATIONS ---------------- */
+const NICONS={order_new:'📝',invoice_new:'🧾',delivered:'✅',invoice_edit:'✏️',invoice_cancel:'🚫',credit_note:'↩️',truck_load:'🚚',payment:'💰',stock_low:'⚠️',task:'📋',note:'💬'};
+function homeForRole(){return profile.role==='sales'?salesHome:(profile.role==='storekeeper'?storeHome:ownerHome);}
+async function updateBell(){try{const b=document.getElementById('bellb');if(!b)return;const {count}=await sb.from('pest_notifications').select('id',{count:'exact',head:true}).eq('user_id',me.id).is('read_at',null);const n=count||0;b.style.display=n?'flex':'none';b.textContent=n>99?'99+':n;}catch(e){}}
+async function notifsPage(back){
+  const {data:rows}=await sb.from('pest_notifications').select('*').eq('user_id',me.id).order('created_at',{ascending:false}).limit(80);
+  shell('الإشعارات',`<button class="back" id="bk">→ رجوع</button>
+  <div class="card"><h2>🔔 الإشعارات</h2>
+  ${rows&&rows.length?rows.map(r=>`<div class="item notif" data-id="${r.id}" data-inv="${r.invoice_id||''}" style="text-align:right;cursor:pointer;${r.read_at?'':'background:#eff6ff;border:1.5px solid #bfdbfe'}">
+    <div style="font-weight:700;font-size:16px">${NICONS[r.type]||'🔔'} ${esc(r.title)}</div>
+    ${r.body?`<div class="small">${esc(r.body)}</div>`:''}
+    <div class="cph" style="margin-top:4px">${fmtDT(r.created_at)}${r.read_at?'':' · <b style="color:#1d4ed8">جديد</b>'}</div>
+  </div>`).join(''):'<p class="small" style="text-align:center;padding:14px">مفيش إشعارات لسه.</p>'}
+  </div>`);
+  document.getElementById('bk').onclick=back;
+  document.querySelectorAll('.notif').forEach(d=>d.onclick=async()=>{
+    await sb.from('pest_notifications').update({read_at:new Date().toISOString()}).eq('id',d.dataset.id).is('read_at',null);
+    if(d.dataset.inv)invoiceDetail(d.dataset.inv,()=>notifsPage(back)); else notifsPage(back);
+  });
 }
 
 /* ---------------- TRUCKS DASHBOARD ---------------- */
@@ -1279,7 +1341,7 @@ const BK_TABLES=[
  ['pest_products','الأصناف'],['pest_customers','العملاء'],['pest_trucks','العربيات'],
  ['pest_warehouse_in','إدخال المخزن'],['pest_loads','تحميل العربيات'],['pest_returns','المرتجعات'],
  ['pest_invoices','الفواتير'],['pest_invoice_items','بنود الفواتير'],['pest_payments','المدفوعات'],
- ['pest_orders','طلبات العملاء'],['pest_order_items','بنود الطلبات'],['pest_tasks','المهام'],['pest_credit_notes','إشعارات الدائن'],['pest_credit_note_items','بنود إشعارات الدائن'],['pest_audit_log','سجل التغييرات'],['pest_profiles','المستخدمين']];
+ ['pest_orders','طلبات العملاء'],['pest_order_items','بنود الطلبات'],['pest_tasks','المهام'],['pest_notifications','الإشعارات'],['pest_credit_notes','إشعارات الدائن'],['pest_credit_note_items','بنود إشعارات الدائن'],['pest_audit_log','سجل التغييرات'],['pest_profiles','المستخدمين']];
 function bkCrc32(bytes){
   let tbl=bkCrc32.t;
   if(!tbl){tbl=bkCrc32.t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=(c&1)?(0xEDB88320^(c>>>1)):(c>>>1);tbl[n]=c>>>0;}}
