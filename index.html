@@ -1023,6 +1023,61 @@ async function trucksDash(back){
 }
 
 /* ---------------- OWNER ---------------- */
+
+/* ---------------- BACKUP EXPORT (owner) ---------------- */
+const BK_TABLES=[
+ ['pest_products','الأصناف'],['pest_customers','العملاء'],['pest_trucks','العربيات'],
+ ['pest_warehouse_in','إدخال المخزن'],['pest_loads','تحميل العربيات'],['pest_returns','المرتجعات'],
+ ['pest_invoices','الفواتير'],['pest_invoice_items','بنود الفواتير'],['pest_payments','المدفوعات'],
+ ['pest_orders','طلبات العملاء'],['pest_order_items','بنود الطلبات'],['pest_profiles','المستخدمين']];
+function bkXML(){
+  return '<!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets>'+BK_TABLES.map(t=>'<x:ExcelWorksheet><x:Name>'+t[1]+'</x:Name><x:WorksheetOptions><x:DisplayRightToLeft/></x:WorksheetOptions></x:ExcelWorksheet>').join('')+'</x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]-->';
+}
+function bkSheet(rows,err){
+  const cols=rows.length?Object.keys(rows[0]):[];
+  if(!cols.length) return '<table><tr><td>'+esc(err||'مفيش بيانات')+'</td></tr></table>';
+  const th=cols.map(c=>'<td style="background:#0f7b3f;color:#fff;font-weight:700">'+esc(c)+'</td>').join('');
+  const body=rows.map(r=>'<tr>'+cols.map(c=>'<td>'+esc(r[c]===null||r[c]===undefined?'':r[c])+'</td>').join('')+'</tr>').join('');
+  return '<table><tr>'+th+'</tr>'+body+'</table>';
+}
+async function backupAll(back){
+  shell('المالك',`<button class="back" id="bk">→ رجوع</button>
+  <div class="card"><h2>💾 نسخة احتياطية</h2>
+    <p class="small">بينزّل كل بيانات الشركة في ملف إكسل واحد — كل جدول في صفحة لوحده.</p>
+    <p class="small">احفظ الملف بره الموقع (تليفونك أو جوجل درايف). لو حصلت مشكلة في السيرفر، الملف ده هو اللي ترجع منه.</p>
+    <button class="big go" id="bkgo">نزّل النسخة دلوقتي</button>
+    <div id="bkst" class="small" style="margin-top:10px"></div>
+  </div>`);
+  document.getElementById('bk').onclick=back;
+  document.getElementById('bkgo').onclick=async()=>{
+    const st=document.getElementById('bkst'), btn=document.getElementById('bkgo');
+    btn.disabled=true; btn.style.opacity=.6;
+    let parts='';
+    for(let i=0;i<BK_TABLES.length;i++){
+      const [t,label]=BK_TABLES[i];
+      st.textContent='بيجهّز: '+label+' ('+(i+1)+'/'+BK_TABLES.length+')';
+      const rows=[]; let from=0, err='';
+      for(;;){
+        const {data,error}=await sb.from(t).select('*').range(from,from+999);
+        if(error){err=error.message;break;}
+        rows.push(...(data||[]));
+        if(!data||data.length<1000)break;
+        from+=1000;
+      }
+      parts+=bkSheet(rows,err);
+    }
+    const html='<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8">'+bkXML()+'<style>td{font-family:Arial;font-size:12px;border:1px solid #ddd;padding:2px}</style></head><body>'+parts+'</body></html>';
+    const blob=new Blob(['\ufeff'+html],{type:'application/vnd.ms-excel;charset=utf-8'});
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(blob);
+    a.download='لايق-نسخة-'+cairoDay(new Date())+'.xls';
+    document.body.appendChild(a); a.click();
+    setTimeout(()=>{try{URL.revokeObjectURL(a.href);a.remove();}catch(e){}},3000);
+    st.innerHTML='<b style="color:#0f7b3f">✔ الملف نزل. احفظه على تليفونك أو ارفعه على درايف.</b>';
+    btn.disabled=false; btn.style.opacity=1;
+  };
+}
+
 async function ownerHome(){
   const today=cairoDay(new Date());
   const {data:ds}=await sb.from('pest_v_daily_sales').select('*').eq('day',today);
@@ -1047,6 +1102,7 @@ async function ownerHome(){
   hm.appendChild(homeBtn('📊','الأرصدة','المخزن وكل عربية لوحدها',()=>storeStocks(ownerHome)));
   hm.appendChild(homeBtn('💰','المديونية','اللي على كل عميل',()=>ownerCredit(ownerHome)));
   hm.appendChild(homeBtn('🗓️','تقرير يوم تاني','اختار اليوم',()=>ownerReport(ownerHome)));
+  hm.appendChild(homeBtn('💾','نسخة احتياطية','كل البيانات في ملف إكسل',()=>backupAll(ownerHome)));
 }
 
 async function ownerToday(back){
