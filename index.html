@@ -272,6 +272,72 @@ function mountHome(title,btns){
 }
 
 /* ---------------- SALES ---------------- */
+async function truckCash(truckId,uid,day){
+  let v={paid_cash:0,paid_wallet:0,paid_instapay:0};
+  try{const r=await sb.from('pest_v_daily_sales').select('paid_cash,paid_wallet,paid_instapay').eq('truck_id',truckId).eq('day',day).maybeSingle();if(r.data)v=r.data;}catch(e){}
+  const coll={cash:0,wallet:0,instapay:0};
+  try{
+    const r=await sb.from('pest_payments').select('amount,method,created_at,invoice_id').eq('created_by',uid);
+    (r.data||[]).forEach(p=>{
+      if(p.invoice_id)return;                       // payments made at sale time are already inside the invoice totals
+      if(cairoDay(new Date(p.created_at))!==day)return;
+      const k=p.method==='wallet'?'wallet':(p.method==='instapay'?'instapay':'cash');
+      coll[k]+=+p.amount||0;
+    });
+  }catch(e){}
+  const cash=(+v.paid_cash||0)+coll.cash, wallet=(+v.paid_wallet||0)+coll.wallet, instapay=(+v.paid_instapay||0)+coll.instapay;
+  return {cash:cash,wallet:wallet,instapay:instapay,total:cash+wallet+instapay};
+}
+async function closeDay(back){
+  const day=cairoDay(new Date());
+  const ex=await truckCash(profile.truck_id,me.id,day);
+  const {data:old}=await sb.from('pest_closings').select('*').eq('truck_id',profile.truck_id).eq('day',day).maybeSingle();
+  const done=!!old;
+  shell('تقفيل اليوم',`<button class="back" id="bk">→ رجوع</button>
+  <div class="card"><h2>تقفيل العربية — النهاردة</h2>
+    <div class="stats" style="margin-bottom:10px">
+      <div class="stat"><div class="v">${money(ex.cash)}</div><div class="l">كاش المفروض معاك</div></div>
+      <div class="stat"><div class="v">${money(ex.wallet+ex.instapay)}</div><div class="l">محفظة + انستاباي</div></div>
+    </div>
+    <p class="small" style="margin-bottom:10px">المحفظة والانستاباي بتتحول لوحدها، مالهاش دعوة بالكاش اللي في إيدك.</p>
+    <label>الكاش اللي هتسلّمه للمخزن</label>
+    <input id="cl-a" type="number" min="0" step="0.5" inputmode="decimal" placeholder="اكتب المبلغ" value="${done?old.handed_cash:''}">
+    <label>ملاحظات (اختياري)</label>
+    <input id="cl-n" type="text" placeholder="مثال: 200 ج.م معايا بكرة" value="${done?esc(old.note||''):''}">
+    <div id="cm">${done?`<div class="msg ok">اتقفلت النهاردة: سلّمت ${money(old.handed_cash)} — الفرق ${money(old.handed_cash-old.expected_cash)}</div>`:''}</div>
+    <button class="big go" id="cl-s">${done?'تعديل التقفيل':'اقفل اليوم'}</button>
+  </div>`);
+  document.getElementById('bk').onclick=back;
+  document.getElementById('cl-s').onclick=async()=>{
+    const h=+document.getElementById('cl-a').value;
+    if(!(h>=0)){document.getElementById('cm').innerHTML='<div class="msg err">اكتب المبلغ اللي هتسلّمه.</div>';return;}
+    const row={day:day,truck_id:profile.truck_id,expected_cash:ex.cash,handed_cash:h,wallet:ex.wallet,instapay:ex.instapay,note:document.getElementById('cl-n').value||null,created_by:me.id};
+    const {error}=await sb.from('pest_closings').upsert(row,{onConflict:'day,truck_id'});
+    if(error){document.getElementById('cm').innerHTML='<div class="msg err">ما اتقفلش: '+esc(error.message)+'</div>';return;}
+    const diff=h-ex.cash;
+    document.getElementById('cm').innerHTML='<div class="msg '+(Math.abs(diff)<0.01?'ok':'err')+'">اتقفل ✅ الفرق: '+money(diff)+(Math.abs(diff)<0.01?' — مطابق':' — راجع الفرق ده')+'</div>';
+    try{await notify(await roleUids('owner'),'closing','تقفيل '+(profile.display_name||''),money(h)+' من '+money(ex.cash)+' — فرق '+money(diff),null,null);}catch(e){}
+  };
+}
+async function ownerClosings(back){
+  const day=cairoDay(new Date());
+  const [{data:trs},{data:cls}]=await Promise.all([
+    sb.from('pest_trucks').select('id,name').order('name'),
+    sb.from('pest_closings').select('*').eq('day',day)]);
+  const rows=(trs||[]).map(t=>{
+    const c=(cls||[]).find(x=>x.truck_id===t.id);
+    if(!c)return `<tr><td><b>${esc(t.name)}</b></td><td class="small">لسه ما اتقفلتش</td><td>-</td><td>-</td><td>-</td></tr>`;
+    const diff=+c.handed_cash-+c.expected_cash;
+    return `<tr><td><b>${esc(t.name)}</b></td><td>${money(c.expected_cash)}</td><td>${money(c.handed_cash)}</td><td style="color:${Math.abs(diff)<0.01?'var(--gd)':'var(--red)'}"><b>${money(diff)}</b></td><td class="small">${esc(c.note||'')}</td></tr>`;
+  }).join('');
+  shell('تقفيل العربيات',`<button class="back" id="bk">→ رجوع</button>
+  <div class="card"><h2>تقفيل النهاردة</h2>
+    <p class="small" style="margin-bottom:8px">المفروض = كاش الفواتير + الكاش اللي اتقبض من العملاء.</p>
+    <table><tr><th>العربية</th><th>المفروض</th><th>اتسلّم</th><th>الفرق</th><th>ملاحظة</th></tr>${rows||'<tr><td colspan="5">مفيش عربيات</td></tr>'}</table>
+  </div>`);
+  document.getElementById('bk').onclick=back;
+}
+
 async function salesHome(){
   const nTasks=await openTaskCount();
   mountHome('المندوب',[
@@ -282,6 +348,7 @@ async function salesHome(){
     homeBtn('💰','تحصيل فلوس','سجل دفعة من عميل',()=>collect(salesHome)),
     homeBtn('📦','بضاعة عربيتي','الموجود معاك دلوقتي',()=>myStock(salesHome)),
     homeBtn('📁','الفواتير','كل يوم في فولدر، وافتح PDF',()=>invoicesByDay(salesHome)),
+    homeBtn('🧾','تقفيل اليوم','سلّم كاش العربية','سلّم الكاش اللي معاك وقفل اليوم',()=>closeDay(salesHome)),
   ]);
 }
 
@@ -1801,6 +1868,7 @@ async function ownerHome(){
   hm.appendChild(homeBtn('📝','طلبات العملاء','الطلبات المفتوحة قبل التحميل',()=>ordersPage(ownerHome)));
   hm.appendChild(homeBtn('📊','الأرصدة','المخزن وكل عربية لوحدها',()=>storeStocks(ownerHome)));
   hm.appendChild(homeBtn('💰','المديونية','اللي على كل عميل',()=>ownerCredit(ownerHome)));
+  hm.appendChild(homeBtn('🧾','تقفيل العربيات','المفروض واتسلّم والفرق',()=>ownerClosings(ownerHome)));
   hm.appendChild(homeBtn('🗓️','تقرير يوم تاني','اختار اليوم',()=>ownerReport(ownerHome)));
   hm.appendChild(homeBtn('💾','نسخة احتياطية','كل البيانات في ملف إكسل',()=>backupAll(ownerHome)));
   hm.appendChild(homeBtn('📋','سجل التغييرات','إلغاء وتعديل وإشعارات الدائن',()=>ownerAudit(ownerHome)));
