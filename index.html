@@ -1819,14 +1819,14 @@ async function custDetail(c,back){
     sb.from('pest_payments').select('*').eq('customer_id',c.customer_id).order('created_at',{ascending:true}),
     (async()=>{try{return await sb.from('pest_credit_notes').select('*').eq('customer_id',c.customer_id).order('created_at',{ascending:true});}catch(e){return {data:[]};}})()]);
   const ev=[];
-  (invs||[]).filter(i=>i.delivered&&!i.canceled).forEach(i=>ev.push({ts:i.created_at,kind:'inv',ref:i,in:+i.total,out:0}));
+  (invs||[]).filter(i=>i.delivered&&!i.canceled).forEach(i=>ev.push({ts:i.created_at,kind:'inv',ref:i,in:(i.payment_type==='credit'?+i.total:0),out:0,cash:(i.payment_type!=='credit')}));
   (pys||[]).forEach(p=>ev.push({ts:p.created_at,kind:'pay',ref:p,in:0,out:+p.amount}));
   (cns||[]).forEach(n=>ev.push({ts:n.created_at,kind:'cn',ref:n,in:0,out:+n.total}));
   ev.sort((a,b)=>new Date(a.ts)-new Date(b.ts));
   let run=0; const lines=ev.map(e=>{run+=e.in-e.out;return {ts:e.ts,kind:e.kind,ref:e.ref,in:e.in,out:e.out,run:run};});
   const lastBal=lines.length?lines[lines.length-1].run:0;
   const trs=lines.map(e=>{
-    if(e.kind==='inv')return `<tr><td>فاتورة #${e.ref.invoice_no}<div class="cph">${PAY[e.ref.pay_method]||'كاش'}${e.ref.payment_type==='credit'?' + آجل':''}</div></td><td class="small">${cairoDay(new Date(e.ts))}</td><td><b>${fmt(e.in)}</b></td><td style="color:var(--red)"><b>${fmt(e.run)}</b></td></tr>`;
+    if(e.kind==='inv')return `<tr><td>فاتورة #${e.ref.invoice_no}<div class="cph">${PAY[e.ref.pay_method]||'كاش'}${e.cash?' · مدفوعة كاش':' + آجل'}</div></td><td class="small">${cairoDay(new Date(e.ts))}</td><td>${e.cash?'<span class="small">مدفوعة</span>':'<b>'+fmt(e.in)+'</b>'}</td><td style="color:var(--red)"><b>${fmt(e.run)}</b></td></tr>`;
     if(e.kind==='pay')return `<tr><td>تحصيل ✔<div class="cph">${PAY[e.ref.method]||'كاش'}</div></td><td class="small">${cairoDay(new Date(e.ts))}</td><td style="color:var(--gd)"><b>− ${fmt(e.out)}</b></td><td style="color:var(--red)"><b>${fmt(e.run)}</b></td></tr>`;
     return `<tr><td>إشعار دائن #${e.ref.credit_no||''}<div class="cph">${esc(e.ref.reason||'')}</div></td><td class="small">${cairoDay(new Date(e.ts))}</td><td style="color:var(--gd)"><b>− ${fmt(e.out)}</b></td><td style="color:var(--red)"><b>${fmt(e.run)}</b></td></tr>`;
   }).join('');
@@ -1846,7 +1846,7 @@ async function custDetail(c,back){
   document.getElementById('cstmt').onclick=async()=>{
     const body=lines.map(e=>{
       const dd=cairoDay(new Date(e.ts));
-      if(e.kind==='inv')return `<tr><td>فاتورة #${e.ref.invoice_no}</td><td>${dd}</td><td>${fmt(e.in)}</td><td>${fmt(e.run)}</td></tr>`;
+      if(e.kind==='inv')return `<tr><td>فاتورة #${e.ref.invoice_no}${e.cash?' (كاش)':''}</td><td>${dd}</td><td>${e.cash?'مدفوعة':fmt(e.in)}</td><td>${fmt(e.run)}</td></tr>`;
       if(e.kind==='pay')return `<tr><td>تحصيل (${PAY[e.ref.method]||'كاش'})</td><td>${dd}</td><td>− ${fmt(e.out)}</td><td>${fmt(e.run)}</td></tr>`;
       return `<tr><td>إشعار دائن ${e.ref.credit_no||''}</td><td>${dd}</td><td>− ${fmt(e.out)}</td><td>${fmt(e.run)}</td></tr>`;
     }).join('');
