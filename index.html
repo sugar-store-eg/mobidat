@@ -86,6 +86,28 @@ tr:last-child td{border-bottom:0}
 .pk-opt:active{background:var(--gl)}
 .pk-opt .pr2{color:var(--gd);font-weight:800;font-size:14.5px}
 .pk-none{padding:30px;text-align:center;color:var(--gray);font-weight:600}
+.fold{display:flex;align-items:center;gap:13px;width:100%;background:#fff;border:1.5px solid var(--line);border-radius:18px;padding:13px 14px;margin-bottom:11px;cursor:pointer;font-family:inherit;text-align:right;box-shadow:0 2px 10px rgba(20,35,26,.05);transition:transform .08s,box-shadow .08s}
+.fold:active{transform:scale(.985);box-shadow:none}
+.fold.today{background:linear-gradient(135deg,#ffffff,#eaf7ef);border-color:#b7e3c7}
+.fold .fico{width:50px;height:50px;min-width:50px;border-radius:15px;background:var(--gl);display:flex;align-items:center;justify-content:center}
+.fold .fico svg{width:28px;height:28px}
+.fold .fmain{flex:1;min-width:0}
+.fold .fmain b{font-size:16.5px;font-weight:900;display:block;color:var(--ink)}
+.fold.today .fmain b{color:var(--gd)}
+.fold .fmain small{display:block;color:var(--gray);font-size:12.5px;font-weight:700;margin-top:3px}
+.fold .famt{font-size:15.5px;font-weight:900;color:var(--gd);white-space:nowrap}
+.fold .fchev{color:#c3d0c8;font-size:24px;font-weight:900;line-height:1}
+.pdfb{background:var(--gl);border:1.5px solid #cfe9d9;border-radius:12px;width:42px;height:42px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+.pdfb:active{background:#d6efe0}
+.dlv{background:var(--g);border:0;color:#fff;border-radius:11px;padding:9px 11px;font-size:12.5px;font-weight:800;font-family:inherit;cursor:pointer;margin-left:6px}
+.dlv:disabled{opacity:.5}
+.pill{background:#fff7ed;color:#b45309;border:1px solid #fcd9a4;border-radius:99px;padding:4px 10px;font-size:12px;font-weight:800;white-space:nowrap}
+.prow{display:flex;justify-content:space-between;gap:8px;font-size:13.5px;font-weight:700;margin-top:11px}
+.prow .q{color:var(--gray);font-weight:800;white-space:nowrap}
+.pbar{height:9px;border-radius:99px;background:#eef2ef;margin-top:5px;overflow:hidden}
+.pbar i{display:block;height:100%;background:linear-gradient(90deg,var(--g),#34c26b);border-radius:99px}
+.pbar.low i{background:linear-gradient(90deg,#d97706,#f59e0b)}
+.pbar.out i{background:#c22f2f}
 #print-root{display:none;direction:rtl;padding:14px;font-family:'Cairo',Tahoma,Arial;color:#000}
 #print-root .ph2{display:flex;align-items:center;justify-content:space-between;border-bottom:3px double #0f7b3f;padding-bottom:10px;margin-bottom:10px}
 #print-root .cname{font-size:24px;font-weight:900;color:#0a5c30}
@@ -215,7 +237,7 @@ function salesHome(){
     homeBtn('📝','طلبات العملاء','طلب قبل ما العربية تتحمل',()=>ordersPage(salesHome)),
     homeBtn('💰','تحصيل فلوس','سجل دفعة من عميل',()=>collect(salesHome)),
     homeBtn('📦','بضاعة عربيتي','الموجود معاك دلوقتي',()=>myStock(salesHome)),
-    homeBtn('🗓️','فواتير النهاردة','شوف اللي اتباع النهاردة',()=>myToday(salesHome)),
+    homeBtn('📁','الفواتير','كل يوم في فولدر، وافتح PDF',()=>invoicesByDay(salesHome)),
   ]);
 }
 
@@ -334,7 +356,7 @@ function saleNew(preset){
     const pmethod=document.querySelector('.pays .sel').dataset.v;
     const ptype=paid>=total?'cash':'credit';
     document.getElementById('save').disabled=true;
-    const {data:inv,error:e1}=await sb.from('pest_invoices').insert({truck_id:profile.truck_id,customer_id:cid,payment_type:ptype,pay_method:pmethod,paid_amount:paid,total,created_by:me.id}).select().single();
+    const {data:inv,error:e1}=await sb.from('pest_invoices').insert({truck_id:profile.truck_id,customer_id:cid,payment_type:ptype,pay_method:pmethod,paid_amount:paid,total,created_by:me.id,delivered:true}).select().single();
     if(e1){document.getElementById('fm').innerHTML='<div class="msg err">الفاتورة ما اتسجلتش: '+esc(e1.message)+'</div>';document.getElementById('save').disabled=false;return;}
     const {error:e2}=await sb.from('pest_invoice_items').insert(rows.map(r=>({...r,invoice_id:inv.id})));
     if(ptype==='credit'&&paid>0)await sb.from('pest_payments').insert({customer_id:cid,amount:paid,method:pmethod,created_by:me.id});
@@ -424,12 +446,20 @@ async function saleDone(invId,back){
   const {data:its}=await sb.from('pest_invoice_items').select('*, pest_products(name,unit)').eq('invoice_id',invId);
   renderPrint(inv,its);
   shell('المندوب',`<div class="card done">
-    <div class="tick">✅</div>
+    <div class="tick">${inv.delivered?'✅':'🧾'}</div>
     <div class="no">اتسجلت فاتورة رقم ${inv.invoice_no}</div>
     <p class="small">${esc(inv.pest_customers.name)} · ${money(inv.total)} · ${inv.payment_type==='cash'?(PAY[inv.pay_method]||'كاش'):'اتدفع '+money(inv.paid_amount)+' والباقي آجل'}</p>
+    ${inv.delivered?'':'<div class="msg" style="margin-top:14px;background:#fff7ed;color:#b45309">⏳ الفاتورة دي لسه ما اتسلمتش. البضاعة ما بتنزلش من العربية غير لما تدوس «تسليم».</div>'}
     <div id="dn" style="margin-top:16px"></div>
   </div>`);
   const dn=document.getElementById('dn');
+  if(!inv.delivered){
+    dn.appendChild(homeBtn('✅','تسليم للعميل','ينزل البضاعة من العربية',async()=>{
+      const r=await deliverInvoice(inv.id);
+      if(!r.ok){alert(r.msg);return;}
+      saleDone(inv.id,back);
+    },true));
+  }
   dn.appendChild(homeBtn('🖨️','اطبع / احفظ PDF','للعميل',()=>window.print(),true));
   dn.appendChild(homeBtn('📲','ابعت الفاتورة واتساب','فاتورة رسمية PDF للعميل',()=>shareInvoice(inv,its),true));
   const homeBack=back||(profile.role==='sales'?salesHome:(profile.role==='storekeeper'?storeHome:ownerHome));
@@ -466,7 +496,7 @@ async function myStock(back){
   const [{data:stk},{data:lds},{data:sld},{data:rts}]=await Promise.all([
     sb.from('pest_v_truck_stock').select('*').eq('truck_id',profile.truck_id),
     sb.from('pest_loads').select('product_id,qty').eq('truck_id',profile.truck_id),
-    sb.from('pest_invoice_items').select('product_id,qty,pest_invoices!inner(truck_id)').eq('pest_invoices.truck_id',profile.truck_id),
+    sb.from('pest_invoice_items').select('product_id,qty,pest_invoices!inner(truck_id)').eq('pest_invoices.truck_id',profile.truck_id).eq('pest_invoices.delivered',true),
     sb.from('pest_returns').select('product_id,qty').eq('truck_id',profile.truck_id)]);
   const m={};
   const rec=pid=>m[pid]||(m[pid]={name:'',unit:'',loaded:0,sold:0,ret:0,remain:0});
@@ -505,7 +535,7 @@ async function myToday(back){
 async function ordersPage(back){
   let qry=sb.from('pest_orders').select('*, pest_customers(name,phone), pest_trucks(name), pest_order_items(id,product_id,qty,pest_products(name,unit)), pest_invoices(invoice_no,total,paid_amount,payment_type,pay_method)').eq('status','open').order('created_at',{ascending:false});
   if(profile.role==='sales'&&profile.truck_id)qry=qry.eq('truck_id',profile.truck_id);
-  let dq=sb.from('pest_orders').select('*, pest_customers(name,phone), pest_trucks(name), pest_invoices(id,invoice_no,total,paid_amount,payment_type,pay_method)').eq('status','done').not('invoice_id','is',null).order('created_at',{ascending:false}).limit(80);
+  let dq=sb.from('pest_orders').select('*, pest_customers(name,phone), pest_trucks(name), pest_invoices(id,invoice_no,total,paid_amount,payment_type,pay_method,delivered)').eq('status','done').not('invoice_id','is',null).order('created_at',{ascending:false}).limit(80);
   if(profile.role==='sales'&&profile.truck_id)dq=dq.eq('truck_id',profile.truck_id);
   const [{data:ords},{data:dords}]=await Promise.all([qry,dq]);
   const list=ords||[];
@@ -529,7 +559,8 @@ async function ordersPage(back){
     ${doneList.map((o,ix)=>{const iv=o.pest_invoices||{};const pd=iv.payment_type==='cash'?+iv.total:+(iv.paid_amount||0);const rm=+iv.total-pd;return `<div class="item">
       <div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b>${esc(o.pest_customers.name)}</b><span class="cph">${esc((o.pest_trucks&&o.pest_trucks.name)||'-')} · ${fmtDT(o.created_at)}</span></div>
       <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;gap:8px"><span style="font-size:14.5px">فاتورة #${iv.invoice_no||'-'} · <b>${money(iv.total||0)}</b></span>${rm>0.001?`<span class="cph" style="color:var(--red);font-weight:800">باقي ${fmt(rm)}</span>`:'<span class="cph" style="color:var(--gd);font-weight:800">مدفوعة ✔</span>'}</div>
-      <button class="back d-inv" data-i="${ix}" style="margin:8px 0 0;width:100%">📲 الفاتورة واتساب</button>
+      ${iv.delivered?'':'<div class="cph" style="color:#b45309;font-weight:800;margin-top:4px">⏳ مستنية تسليم</div>'}
+      <div style="display:flex;gap:8px;margin-top:8px">${iv.delivered?'':`<button class="back o-dlv" data-i="${ix}" style="margin:0;flex:1;background:var(--gl);border-color:var(--g);color:var(--gd)">✅ تسليم</button>`}<button class="back d-inv" data-i="${ix}" style="margin:0;flex:1">📲 الفاتورة واتساب</button></div>
     </div>`}).join('')}
   </div>`:''}`);
   document.getElementById('bk').onclick=back;
@@ -539,6 +570,13 @@ async function ordersPage(back){
     saleNew({orderId:o.id,custId:o.customer_id,items:(o.pest_order_items||[]).map(it=>({product_id:it.product_id,qty:it.qty}))});
   });
   document.querySelectorAll('.o-del').forEach(b=>b.onclick=async()=>{if(!confirm('تلغي الطلب ده؟'))return;await sb.from('pest_orders').update({status:'canceled'}).eq('id',list[+b.dataset.i].id);ordersPage(back);});
+  document.querySelectorAll('.o-dlv').forEach(b=>b.onclick=async()=>{
+    const o=doneList[+b.dataset.i];
+    b.disabled=true;
+    const r=await deliverInvoice(o.invoice_id);
+    if(!r.ok){b.disabled=false;alert(r.msg);return;}
+    ordersPage(back);
+  });
   document.querySelectorAll('.d-inv').forEach(b=>b.onclick=async()=>{
     const o=doneList[+b.dataset.i];
     const {data:inv}=await sb.from('pest_invoices').select('*, pest_customers(name,phone,area), pest_trucks(name)').eq('id',o.invoice_id).single();
@@ -636,7 +674,7 @@ function orderNew(back){
     if(e1){om.innerHTML='<div class="msg err">الطلب ما اتسجلش: '+esc(e1.message)+'</div>';document.getElementById('o-save').disabled=false;return;}
     const {error:e2}=await sb.from('pest_order_items').insert(rows.map(r=>({product_id:r.product_id,qty:r.qty,order_id:ord.id})));
     if(e2){om.innerHTML='<div class="msg err">الطلب اتسجل بدون أصناف. افتحه من قايمة الطلبات.</div>';document.getElementById('o-save').disabled=false;return;}
-    const {data:inv,error:e3}=await sb.from('pest_invoices').insert({truck_id:tid,customer_id:cid,payment_type:ptype,pay_method:pmethod,paid_amount:paid,total,created_by:me.id}).select().single();
+    const {data:inv,error:e3}=await sb.from('pest_invoices').insert({truck_id:tid,customer_id:cid,payment_type:ptype,pay_method:pmethod,paid_amount:paid,total,created_by:me.id,delivered:false}).select().single();
     if(e3){om.innerHTML='<div class="msg err">الطلب اتسجل بس الفاتورة ما اتعملتش ('+esc(e3.message)+'). اعملها من قايمة الطلبات بزرار 🧾.</div>';document.getElementById('o-save').disabled=false;return;}
     const {error:e4}=await sb.from('pest_invoice_items').insert(rows.map(r=>({...r,invoice_id:inv.id})));
     if(ptype==='credit'&&paid>0)await sb.from('pest_payments').insert({customer_id:cid,amount:paid,method:pmethod,created_by:me.id});
@@ -660,6 +698,8 @@ function storeHome(){
   const m=d.querySelector('#more');
   m.appendChild(homeBtn('📥','توريد للمخزن','بضاعة جديدة داخلة المخزن',()=>moveStock('win',storeHome)));
   m.appendChild(homeBtn('📝','طلبات العملاء','اللي العملاء طالبوه قبل التحميل',()=>ordersPage(storeHome)));
+  m.appendChild(homeBtn('📁','الفواتير','كل يوم في فولدر، وافتح PDF',()=>invoicesByDay(storeHome)));
+  m.appendChild(homeBtn('🚚','حركة العربيات','المحمّل واللي اتسلّم والباقي',()=>trucksDash(storeHome)));
   m.appendChild(homeBtn('📊','الأرصدة','المخزن وكل عربية لوحدها',()=>storeStocks(storeHome)));
   m.appendChild(homeBtn('➕','إضافة منتج','منتج جديد بالسعر',()=>addProd(storeHome)));
 }
@@ -733,7 +773,7 @@ async function storeStocks(back){
     sb.from('pest_v_truck_stock').select('*').order('name'),
     sb.from('pest_products').select('id,name,unit,price'),
     sb.from('pest_loads').select('truck_id,product_id,qty,created_at'),
-    sb.from('pest_invoice_items').select('product_id,qty,unit_price,pest_invoices!inner(truck_id,created_at)'),
+    sb.from('pest_invoice_items').select('product_id,qty,unit_price,pest_invoices!inner(truck_id,created_at)').eq('pest_invoices.delivered',true),
     sb.from('pest_returns').select('truck_id,product_id,qty,created_at')]);
   const price={},pname={},punit={};(ps||[]).forEach(p=>{price[p.id]=+p.price||0;pname[p.id]=p.name;punit[p.id]=p.unit;});
   const today=cairoDay(new Date()),lt={},st={};
@@ -826,6 +866,141 @@ async function addProd(back){
   };
 }
 
+/* ---------------- INVOICES BY DAY ---------------- */
+const FOLDER_SVG='<svg viewBox="0 0 24 24" fill="none"><path d="M3 7.1A2.6 2.6 0 0 1 5.6 4.5h3.2c.8 0 1.5.3 2 .9l.9.9c.4.4.9.6 1.5.6h5.2A2.6 2.6 0 0 1 21 9.5v7.9a2.6 2.6 0 0 1-2.6 2.6H5.6A2.6 2.6 0 0 1 3 17.4V7.1z" fill="#0f7b3f"/><path d="M3 11.2h18v6.2a2.6 2.6 0 0 1-2.6 2.6H5.6A2.6 2.6 0 0 1 3 17.4v-6.2z" fill="#ffffff" opacity=".26"/></svg>';
+const PDF_SVG='<svg viewBox="0 0 24 24" fill="none" width="26" height="26"><path d="M6.5 3.2h7.2l5.1 5.1v12A1.7 1.7 0 0 1 17.1 22H6.5a1.7 1.7 0 0 1-1.7-1.7V4.9a1.7 1.7 0 0 1 1.7-1.7z" fill="#e7f6ec" stroke="#0f7b3f" stroke-width="1.6"/><path d="M13.4 3.4v5.1h5.2" stroke="#0f7b3f" stroke-width="1.6"/><text x="12" y="18" text-anchor="middle" font-size="5.6" font-weight="700" fill="#0f7b3f" font-family="Cairo,Arial">PDF</text></svg>';
+function dayLabel(d){
+  const today=cairoDay(new Date());
+  const yd=cairoDay(new Date(Date.now()-86400000));
+  const nice=new Intl.DateTimeFormat('ar-EG',{timeZone:'Africa/Cairo',weekday:'long',day:'numeric',month:'long',numberingSystem:'latn'}).format(new Date(d+'T12:00:00Z'));
+  if(d===today)return {t:'النهاردة',s:nice,today:true};
+  if(d===yd)return {t:'امبارح',s:nice,today:false};
+  return {t:nice,s:'',today:false};
+}
+/* تأكيد التسليم: بينزل الكميات من رصيد العربية (مش من المخزن) */
+async function deliverInvoice(invId){
+  const {data:inv,error:e0}=await sb.from('pest_invoices').select('id,truck_id,delivered,pest_trucks(name)').eq('id',invId).single();
+  if(e0||!inv)return {ok:false,msg:'الفاتورة مش موجودة.'};
+  if(inv.delivered)return {ok:true};
+  const [{data:its},{data:stk}]=await Promise.all([
+    sb.from('pest_invoice_items').select('product_id,qty,pest_products(name,unit)').eq('invoice_id',invId),
+    sb.from('pest_v_truck_stock').select('product_id,qty,name,unit').eq('truck_id',inv.truck_id)]);
+  const have={};(stk||[]).forEach(r=>{have[r.product_id]=+r.qty||0;});
+  const short=(its||[]).filter(it=>(have[it.product_id]||0)+0.001<+it.qty);
+  if(short.length){
+    const lines=short.map(it=>'• '+((it.pest_products&&it.pest_products.name)||'')+': محتاج '+fmt(it.qty)+' والمتاح على العربية '+fmt(have[it.product_id]||0));
+    return {ok:false,msg:'مش هينفع تسليم دلوقتي، البضاعة دي لسه ما اتحملتش على العربية:\n'+lines.join('\n')+'\n\nحمّل العربية من المخزن الأول وبعدين ارجع دوس تسليم.'};
+  }
+  const {error}=await sb.from('pest_invoices').update({delivered:true}).eq('id',invId);
+  if(error)return {ok:false,msg:'التسليم ما اتسجلش: '+error.message};
+  return {ok:true};
+}
+async function invoicesByDay(back){
+  let q=sb.from('pest_invoices').select('id,invoice_no,total,paid_amount,payment_type,pay_method,created_at,truck_id,delivered,pest_customers(name),pest_trucks(name)').order('created_at',{ascending:false}).limit(500);
+  if(profile.role==='sales'&&profile.truck_id)q=q.eq('truck_id',profile.truck_id);
+  const {data,error}=await q;
+  if(error){shell('الفواتير',`<button class="back" id="bk">→ رجوع</button><div class="card"><div class="msg err">الفواتير ما نزلتش: ${esc(error.message)}</div></div>`);document.getElementById('bk').onclick=back;return;}
+  const list=data||[];
+  const groups={};
+  list.forEach(i=>{const d=cairoDay(new Date(i.created_at));(groups[d]=groups[d]||[]).push(i);});
+  const days=Object.keys(groups).sort().reverse();
+  shell('الفواتير',`<button class="back" id="bk">→ رجوع</button>
+  <div class="card"><h2>الفواتير بالأيام (${days.length} يوم)</h2>
+    <p class="small" style="margin-bottom:14px">اضغط على اليوم تشوف فواتيره، وجنب كل فاتورة زرار PDF.</p>
+    ${days.length?days.map((d,ix)=>{const g=groups[d];const tot=g.reduce((t,i)=>t+ +i.total,0);const pend=g.filter(i=>!i.delivered).length;const lb=dayLabel(d);return `<button class="fold${lb.today?' today':''}" data-i="${ix}">
+      <span class="fico">${FOLDER_SVG}</span>
+      <span class="fmain"><b>${esc(lb.t)}</b><small>${lb.s?esc(lb.s)+' · ':''}${g.length} فاتورة${pend?' · ⏳ '+pend+' مستنية تسليم':''}</small></span>
+      <span class="famt">${money(tot)}</span>
+      <span class="fchev">‹</span>
+    </button>`}).join(''):'<p class="small" style="text-align:center;padding:14px">مفيش فواتير لسه.</p>'}
+  </div>`);
+  document.getElementById('bk').onclick=back;
+  document.querySelectorAll('.fold').forEach(b=>b.onclick=()=>{const d=days[+b.dataset.i];invoicesDay(d,groups[d],back);});
+}
+async function invoicesDay(day,invs,back){
+  const tot=invs.reduce((t,i)=>t+ +i.total,0);
+  const pend=invs.filter(i=>!i.delivered);
+  const pendTot=pend.reduce((t,i)=>t+ +i.total,0);
+  const lb=dayLabel(day);
+  const showTruck=profile.role!=='sales';
+  shell('فواتير اليوم',`<button class="back" id="bk">→ رجوع</button>
+  <div class="card"><h2>${esc(lb.t)}${lb.s?' · '+esc(lb.s):''}</h2>
+    <div class="stats" style="margin-bottom:12px">
+      <div class="stat"><div class="v">${invs.length}</div><div class="l">فاتورة</div></div>
+      <div class="stat"><div class="v">${money(tot)}</div><div class="l">إجمالي اليوم</div></div>
+    </div>
+    ${pend.length?`<div class="msg" style="background:#fff7ed;color:#b45309;margin-bottom:12px">⏳ ${pend.length} فاتورة لسه ما اتسلمتش (${money(pendTot)})، مش محسوبة في مبيعات اليوم ولا في رصيد العربية.</div>`:''}
+    <table><tr><th>رقم</th><th>العميل</th><th>القيمة</th><th>المدفوع</th><th>الباقي</th><th>PDF</th></tr>
+    ${invs.map((i,ix)=>{const pd=i.payment_type==='cash'?+i.total:+(i.paid_amount||0);const rm=+i.total-pd;return `<tr>
+      <td>${i.invoice_no}${i.delivered?'':'<div class="cph" style="color:#b45309;font-weight:800">⏳ مستنية تسليم</div>'}</td>
+      <td>${esc(i.pest_customers?i.pest_customers.name:'')}${showTruck?`<div class="cph">${esc((i.pest_trucks&&i.pest_trucks.name)||'')}</div>`:''}</td>
+      <td><b>${fmt(i.total)}</b></td>
+      <td>${fmt(pd)}<div class="cph">${PAY[i.pay_method]||'كاش'}</div></td>
+      <td>${rm>0.001?`<b style="color:#c00">${fmt(rm)}</b>`:'✔'}</td>
+      <td style="white-space:nowrap">${i.delivered?'':`<button class="dlv" data-i="${ix}">تسليم</button>`}<button class="pdfb" data-i="${ix}" title="فاتورة PDF">${PDF_SVG}</button></td>
+    </tr>`}).join('')}
+    </table>
+  </div>`);
+  document.getElementById('bk').onclick=()=>invoicesByDay(back);
+  document.querySelectorAll('.pdfb').forEach(b=>b.onclick=async()=>{
+    const i=invs[+b.dataset.i];
+    const {data:inv}=await sb.from('pest_invoices').select('*, pest_customers(name,phone,area), pest_trucks(name)').eq('id',i.id).single();
+    const {data:its}=await sb.from('pest_invoice_items').select('*, pest_products(name,unit)').eq('invoice_id',i.id);
+    shareInvoice(inv,its||[]);
+  });
+  document.querySelectorAll('.dlv').forEach(b=>b.onclick=async()=>{
+    const i=invs[+b.dataset.i];
+    b.disabled=true;
+    const r=await deliverInvoice(i.id);
+    if(!r.ok){b.disabled=false;alert(r.msg);return;}
+    i.delivered=true;
+    invoicesDay(day,invs,back);
+  });
+}
+
+/* ---------------- TRUCKS DASHBOARD ---------------- */
+async function trucksDash(back){
+  const [{data:tr},{data:pr},{data:lds},{data:sold},{data:rts},{data:pend},{data:ds}]=await Promise.all([
+    sb.from('pest_trucks').select('*').eq('active',true).order('name'),
+    sb.from('pest_products').select('id,name,unit,price'),
+    sb.from('pest_loads').select('truck_id,product_id,qty'),
+    sb.from('pest_invoice_items').select('product_id,qty,unit_price,pest_invoices!inner(truck_id,delivered)').eq('pest_invoices.delivered',true),
+    sb.from('pest_returns').select('truck_id,product_id,qty'),
+    sb.from('pest_invoices').select('id,truck_id').eq('delivered',false),
+    sb.from('pest_v_daily_sales').select('*').eq('day',cairoDay(new Date()))]);
+  const P={},PU={},PP={};(pr||[]).forEach(p=>{P[p.id]=p.name;PU[p.id]=p.unit;PP[p.id]=+p.price||0;});
+  const truckList=(tr||[]).slice();
+  const dayTot={},pendN={};
+  (ds||[]).forEach(r=>{dayTot[r.truck_id]=+r.total||0;});
+  (pend||[]).forEach(r=>{pendN[r.truck_id]=(pendN[r.truck_id]||0)+1;});
+  const rows=truckList.map(t=>{
+    const prod={};
+    const rec=pid=>prod[pid]||(prod[pid]={loaded:0,sold:0,ret:0,val:0});
+    (lds||[]).forEach(r=>{if(r.truck_id===t.id)rec(r.product_id).loaded+=+r.qty||0;});
+    (sold||[]).forEach(r=>{const iv=r.pest_invoices||{};if(iv.truck_id===t.id){const x=rec(r.product_id);x.sold+=+r.qty||0;x.val+=(+r.qty||0)*(+r.unit_price||0);}});
+    (rts||[]).forEach(r=>{if(r.truck_id===t.id)rec(r.product_id).ret+=+r.qty||0;});
+    const items=Object.keys(prod).map(pid=>{const x=prod[pid];return {pid,name:P[pid]||'',unit:PU[pid]||'',loaded:x.loaded,sold:x.sold,ret:x.ret,val:x.val,remain:x.loaded-x.sold-x.ret};}).filter(x=>x.name&&(x.loaded>0||x.sold>0||x.ret>0)).sort((a,b)=>a.remain-b.remain);
+    const sum=k=>items.reduce((t,x)=>t+x[k],0);
+    return {t,items,loaded:sum('loaded'),sold:sum('sold'),ret:sum('ret'),remain:sum('remain'),val:sum('val'),today:dayTot[t.id]||0,pend:pendN[t.id]||0};
+  });
+  const bar=x=>{const pct=x.loaded>0?Math.min(100,Math.round(x.sold/x.loaded*100)):0;const cls=x.remain<=0?'out':(x.loaded>0&&x.sold/x.loaded>=0.75?'low':'');return `<div class="prow"><span>${esc(x.name)}</span><span class="q">${fmt(x.sold)} / ${fmt(x.loaded)} ${esc(x.unit)}</span></div><div class="pbar ${cls}"><i style="width:${pct}%"></i></div>`;};
+  shell('حركة العربيات',`<button class="back" id="bk">→ رجوع</button>
+  ${rows.length?rows.map(r=>`<div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+      <h2 style="margin:0">🚚 ${esc(r.t.name)}</h2>
+      ${r.pend?`<span class="pill">⏳ ${r.pend} مستنية تسليم</span>`:''}
+    </div>
+    <div class="stats stats3" style="margin:12px 0 10px">
+      <div class="stat"><div class="v">${fmt(r.loaded)}</div><div class="l">اتحمّل</div></div>
+      <div class="stat"><div class="v">${fmt(r.sold)}</div><div class="l">اتسلّم</div></div>
+      <div class="stat"><div class="v">${fmt(r.remain)}</div><div class="l">الباقي على العربية</div></div>
+    </div>
+    <div class="msg ok" style="font-size:14px;margin:0 0 4px">مبيعات النهاردة: <b>${money(r.today)}</b>${r.ret?' · مرتجع: '+fmt(r.ret):''}${r.val?' · قيمة اللي اتباع: '+money(r.val):''}</div>
+    ${r.items.length?r.items.slice(0,30).map(bar).join('')+(r.items.length>30?`<p class="small" style="margin-top:10px">و ${r.items.length-30} صنف تاني.</p>`:''):'<p class="small" style="margin-top:10px">مفيش حركة على العربية دي لسه.</p>'}
+  </div>`).join(''):'<div class="card"><p class="small">مفيش عربيات متسجلة.</p></div>'}`);
+  document.getElementById('bk').onclick=back;
+}
+
 /* ---------------- OWNER ---------------- */
 async function ownerHome(){
   const today=cairoDay(new Date());
@@ -845,7 +1020,8 @@ async function ownerHome(){
   <div id="hm"></div>`);
   document.getElementById('out').onclick=async e=>{e.preventDefault();await sb.auth.signOut();location.reload();};
   const hm=document.getElementById('hm');
-  hm.appendChild(homeBtn('🧾','فواتير النهاردة','كل الفواتير بالتفصيل',()=>ownerToday(ownerHome),true));
+  hm.appendChild(homeBtn('📁','الفواتير','كل يوم في فولدر، وافتح PDF',()=>invoicesByDay(ownerHome),true));
+  hm.appendChild(homeBtn('🚚','حركة العربيات','المحمّل واللي اتسلّم والباقي',()=>trucksDash(ownerHome)));
   hm.appendChild(homeBtn('📝','طلبات العملاء','الطلبات المفتوحة قبل التحميل',()=>ordersPage(ownerHome)));
   hm.appendChild(homeBtn('📊','الأرصدة','المخزن وكل عربية لوحدها',()=>storeStocks(ownerHome)));
   hm.appendChild(homeBtn('💰','المديونية','اللي على كل عميل',()=>ownerCredit(ownerHome)));
