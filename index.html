@@ -326,32 +326,55 @@ function waOpen(inv,its){
   const txt=[COMPANY,'فاتورة رقم '+inv.invoice_no+' — '+fmtDT(inv.created_at),'العميل: '+inv.pest_customers.name,'--------------',...lines,'--------------','الإجمالي: '+money(inv.total),'المدفوع: '+money(pd)+' ('+(PAY[inv.pay_method]||'كاش')+')',rm>0.001?('الباقي آجل: '+money(rm)):'خالص ✅','شكراً لتعاملكم معنا'].join('\n');
   window.open('https://wa.me/'+ph+'?text='+encodeURIComponent(txt),'_blank');
 }
+function invBar(html){
+  let bar=document.getElementById('inv-bar');
+  if(!bar){bar=document.createElement('div');bar.id='inv-bar';
+    bar.style.cssText='position:fixed;left:12px;right:12px;bottom:14px;z-index:9999;background:#0f172a;color:#fff;padding:14px;border-radius:16px;text-align:center;font-size:15px;box-shadow:0 10px 34px rgba(0,0,0,.45);line-height:1.9;font-family:inherit';
+    document.body.appendChild(bar);}
+  if(html===null){bar.remove();return;}
+  bar.innerHTML=html;
+}
 async function shareInvoice(inv,its){
-  renderPrint(inv,its);
-  const el=document.getElementById('print-root');
-  el.style.cssText='display:block;position:fixed;left:-10000px;top:0;width:760px;background:#fff;z-index:-1';
-  let canvas=null;
-  try{canvas=await html2canvas(el,{scale:2,backgroundColor:'#ffffff'});}catch(e){}
-  el.style.cssText='';
-  if(!canvas){waOpen(inv,its);return;}
+  invBar('⏳ بيجهز الفاتورة PDF… استنى ثواني');
   const fname='فاتورة-لايق-'+inv.invoice_no+'.pdf';
-  let file=null;
-  try{
-    const pdf=new jspdf.jsPDF({unit:'mm',format:'a4'});
-    const pw=190, ph=canvas.height*pw/canvas.width;
-    pdf.addImage(canvas.toDataURL('image/jpeg',0.92),'JPEG',10,8,pw,Math.min(ph,281));
-    file=new File([pdf.output('blob')],fname,{type:'application/pdf'});
-  }catch(e){}
-  if(file&&navigator.canShare&&navigator.canShare({files:[file]})){
-    try{await navigator.share({files:[file],title:'فاتورة شركة لايق رقم '+inv.invoice_no});return;}catch(e){if(e&&e.name==='AbortError')return;}
-  }
-  const a=document.createElement('a');
-  if(file){a.href=URL.createObjectURL(file);a.download=fname;}
-  else{a.href=canvas.toDataURL('image/png');a.download='فاتورة-لايق-'+inv.invoice_no+'.png';}
-  document.body.appendChild(a);a.click();a.remove();
   const ph=waPhone(inv.pest_customers&&inv.pest_customers.phone);
-  if(ph)window.open('https://wa.me/'+ph+'?text='+encodeURIComponent('فاتورة شركة لايق رقم '+inv.invoice_no+' — الفاتورة الرسمية نزلت عندك PDF، ارفقها هنا من 📎'),'_blank');
-  else alert('الفاتورة الرسمية اتنزلت عندك. ابعتها للعميل من واتساب (📎 واختار الملف).');
+  const waUrl=ph?('https://wa.me/'+ph+'?text='+encodeURIComponent('الفاتورة الرسمية نزلت عندك PDF، ارفقها هنا من 📎')):'';
+  let file=null,blobUrl=null;
+  try{
+    if(typeof html2canvas!=='function'||!window.jspdf||!window.jspdf.jsPDF)throw new Error('مكتبات الفاتورة محملتش، ممكن النت ضعيف');
+    renderPrint(inv,its);
+    const el=document.getElementById('print-root');
+    el.style.cssText='display:block;position:fixed;left:-10000px;top:0;width:760px;background:#fff;z-index:-1';
+    const canvas=await html2canvas(el,{scale:2,backgroundColor:'#ffffff'});
+    el.style.cssText='';
+    const pdf=new jspdf.jsPDF({unit:'mm',format:'a4'});
+    const pw=190, phh=canvas.height*pw/canvas.width;
+    pdf.addImage(canvas.toDataURL('image/jpeg',0.92),'JPEG',10,8,pw,Math.min(phh,281));
+    file=new File([pdf.output('blob')],fname,{type:'application/pdf'});
+    blobUrl=URL.createObjectURL(file);
+  }catch(e){
+    invBar(null);
+    alert('حصلت مشكلة في تجهيز الـ PDF ('+(e&&e.message?e.message:'خطأ غير معروف')+'). هفتح واتساب بالفاتورة نص بدلها.');
+    waOpen(inv,its);
+    return;
+  }
+  if(navigator.canShare&&navigator.canShare({files:[file]})){
+    try{await navigator.share({files:[file],title:'فاتورة شركة لايق رقم '+inv.invoice_no});invBar(null);return;}
+    catch(e){if(e&&e.name==='AbortError'){invBar(null);return;}}
+  }
+  invBar('✅ الفاتورة جاهزة<div style="display:flex;gap:8px;margin-top:8px">'
+    +'<button id="ib-share" style="flex:1;background:#16a34a;border:0;color:#fff;border-radius:10px;padding:12px;font-size:15px;font-weight:700;font-family:inherit">📤 مشاركة</button>'
+    +'<a href="'+blobUrl+'" download="'+fname+'" style="flex:1;background:#2563eb;color:#fff;border-radius:10px;padding:12px;font-size:15px;font-weight:700;text-decoration:none;font-family:inherit">⬇️ تحميل</a>'
+    +(waUrl?'<a href="'+waUrl+'" target="_blank" rel="noopener" style="flex:1;background:#0d9488;color:#fff;border-radius:10px;padding:12px;font-size:15px;font-weight:700;text-decoration:none;font-family:inherit">💬 واتساب</a>':'')
+    +'<button id="ib-x" style="background:#334155;border:0;color:#fff;border-radius:10px;padding:12px 14px;font-size:15px;font-family:inherit">✖</button></div>');
+  document.getElementById('ib-x').onclick=()=>invBar(null);
+  document.getElementById('ib-share').onclick=async()=>{
+    try{await navigator.share({files:[file],title:'فاتورة شركة لايق رقم '+inv.invoice_no});invBar(null);}
+    catch(e){
+      if(e&&e.name==='AbortError')return;
+      alert('المشاركة مش شغالة على المتصفح ده. دوس ⬇️ تحميل، وبعدين ابعت الملف من واتساب بـ 📎');
+    }
+  };
 }
 function renderPrint(inv,its){
   const rows=its.map((it,i)=>`<tr><td>${i+1}</td><td>${esc(it.pest_products.name)}</td><td>${fmt(it.qty)} ${esc(it.pest_products.unit)}</td><td>${fmt(it.unit_price)}</td><td>${fmt(it.qty*it.unit_price)}</td></tr>`).join('');
