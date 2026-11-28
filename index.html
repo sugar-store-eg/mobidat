@@ -482,11 +482,20 @@ async function moveStock(kind,back){
 }
 
 async function storeStocks(back){
-  const [{data:ws},{data:ts},{data:ps}]=await Promise.all([
+  const [{data:ws},{data:ts},{data:ps},{data:lds},{data:sls},{data:rts}]=await Promise.all([
     sb.from('pest_v_warehouse_stock').select('*').order('name'),
     sb.from('pest_v_truck_stock').select('*').order('name'),
-    sb.from('pest_products').select('id,price')]);
-  const price={};(ps||[]).forEach(p=>price[p.id]=+p.price||0);
+    sb.from('pest_products').select('id,name,unit,price'),
+    sb.from('pest_loads').select('truck_id,product_id,qty,created_at'),
+    sb.from('pest_invoice_items').select('product_id,qty,unit_price,pest_invoices!inner(truck_id,created_at)'),
+    sb.from('pest_returns').select('truck_id,product_id,qty,created_at')]);
+  const price={},pname={},punit={};(ps||[]).forEach(p=>{price[p.id]=+p.price||0;pname[p.id]=p.name;punit[p.id]=p.unit;});
+  const today=cairoDay(new Date()),lt={},st={};
+  (lds||[]).forEach(r=>{if(cairoDay(new Date(r.created_at))!==today)return;const k=r.truck_id+'|'+r.product_id;lt[k]=(lt[k]||0)+(+r.qty||0);});
+  (sls||[]).forEach(r=>{const iv=r.pest_invoices||{};if(cairoDay(new Date(iv.created_at))!==today)return;const k=iv.truck_id+'|'+r.product_id;const x=st[k]||(st[k]={q:0,v:0});x.q+=+r.qty||0;x.v+=(+r.qty||0)*(+r.unit_price||0);});
+  const rt={},wh={};
+  (rts||[]).forEach(r=>{if(cairoDay(new Date(r.created_at))!==today)return;const k=r.truck_id+'|'+r.product_id;rt[k]=(rt[k]||0)+(+r.qty||0);});
+  (ws||[]).forEach(r=>{wh[r.product_id]=+r.qty||0;});
   const seen={},tl=[];
   (ts||[]).forEach(r=>{if(!seen[r.truck_id]){seen[r.truck_id]=1;tl.push({id:r.truck_id,name:r.truck_name});}});
   tl.sort((a,b)=>String(a.name).localeCompare(String(b.name),'ar'));
@@ -497,24 +506,47 @@ async function storeStocks(back){
     <div class="tabs" id="tabs">${tabs.map((t,i)=>`<button class="tab${i===0?' sel':''}" data-t="${t.id}">${esc(t.name)}</button>`).join('')}</div>
     <input id="ss-q" placeholder="🔍 ابحث عن منتج بالاسم..." style="margin-bottom:12px">
     <div class="stats stats3">
-      <div class="stat"><div class="v" id="st-n">0</div><div class="l">صنف موجود</div></div>
-      <div class="stat"><div class="v" id="st-q">0</div><div class="l">إجمالي الكمية</div></div>
-      <div class="stat"><div class="v" id="st-v">0</div><div class="l">القيمة (ج.م)</div></div>
+      <div class="stat"><div class="v" id="st-n">0</div><div class="l" id="st-n-l">صنف موجود</div></div>
+      <div class="stat"><div class="v" id="st-q">0</div><div class="l" id="st-q-l">إجمالي الكمية</div></div>
+      <div class="stat"><div class="v" id="st-v">0</div><div class="l" id="st-v-l">القيمة (ج.م)</div></div>
     </div>
     <div id="ss-t"></div>
   </div>`);
   const norm=s=>String(s||'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي');
   const q=document.getElementById('ss-q');
   const draw=()=>{
-    const rows=(cur===''?(ws||[]):(ts||[]).filter(r=>r.truck_id===cur));
     const t=norm(q.value.trim());
-    const list=rows.filter(r=>t?norm(r.name).includes(t):+r.qty>0);
+    if(cur===''){
+      const list=(ws||[]).filter(r=>t?norm(r.name).includes(t):+r.qty>0);
+      let n=0,tq=0,tv=0;
+      list.forEach(r=>{const qty=+r.qty||0;if(qty>0){n++;tq+=qty;tv+=qty*(price[r.product_id]||0);}});
+      document.getElementById('st-n').textContent=fmt(n);
+      document.getElementById('st-q').textContent=fmt(tq);
+      document.getElementById('st-v').textContent=fmt(tv);
+      document.getElementById('st-n-l').textContent='صنف موجود';
+      document.getElementById('st-q-l').textContent='إجمالي الكمية';
+      document.getElementById('st-v-l').textContent='القيمة (ج.م)';
+      document.getElementById('ss-t').innerHTML=list.length?`<table><tr><th>الصنف</th><th>الرصيد</th><th>القيمة</th></tr>`+list.map(r=>{const qty=+r.qty||0;return `<tr><td>${esc(r.name)}</td><td><b>${fmt(qty)}</b> ${esc(r.unit)}</td><td>${qty>0?fmt(qty*(price[r.product_id]||0)):'—'}</td></tr>`;}).join('')+`</table>`:'<p class="small" style="text-align:center;padding:14px">مفيش أصناف هنا.</p>';
+      return;
+    }
+    const ids=new Set();
+    (ts||[]).forEach(r=>{if(r.truck_id===cur&&(+r.qty||0)!==0)ids.add(r.product_id);});
+    Object.keys(lt).forEach(k=>{const p=k.split('|');if(p[0]===cur)ids.add(p[1]);});
+    Object.keys(st).forEach(k=>{const p=k.split('|');if(p[0]===cur)ids.add(p[1]);});
+    const list=[...ids].map(pid=>{
+      const tsr=(ts||[]).find(r=>r.truck_id===cur&&r.product_id===pid);
+      const x=st[cur+'|'+pid]||{q:0,v:0};
+      return {pid,name:(tsr&&tsr.name)||pname[pid]||'',unit:(tsr&&tsr.unit)||punit[pid]||'عبوة',loaded:lt[cur+'|'+pid]||0,soldq:x.q,soldv:x.v,ret:rt[cur+'|'+pid]||0,wh:wh[pid]||0,remain:tsr?+tsr.qty||0:0};
+    }).filter(x=>t?norm(x.name).includes(t):(x.remain!==0||x.loaded>0||x.soldq>0)).sort((a,b)=>a.name.localeCompare(b.name,'ar'));
     let n=0,tq=0,tv=0;
-    list.forEach(r=>{const qty=+r.qty||0;if(qty>0){n++;tq+=qty;tv+=qty*(price[r.product_id]||0);}});
+    list.forEach(x=>{if(x.remain>0){n++;tq+=x.remain;tv+=x.remain*(price[x.pid]||0);}});
     document.getElementById('st-n').textContent=fmt(n);
     document.getElementById('st-q').textContent=fmt(tq);
     document.getElementById('st-v').textContent=fmt(tv);
-    document.getElementById('ss-t').innerHTML=list.length?`<table><tr><th>الصنف</th><th>الرصيد</th><th>القيمة</th></tr>`+list.map(r=>{const qty=+r.qty||0;return `<tr><td>${esc(r.name)}</td><td><b>${fmt(qty)}</b> ${esc(r.unit)}</td><td>${qty>0?fmt(qty*(price[r.product_id]||0)):'—'}</td></tr>`;}).join('')+`</table>`:'<p class="small" style="text-align:center;padding:14px">مفيش أصناف هنا.</p>';
+    document.getElementById('st-n-l').textContent='صنف يرجع';
+    document.getElementById('st-q-l').textContent='كمية متوقع ترجع';
+    document.getElementById('st-v-l').textContent='قيمتها (ج.م)';
+    document.getElementById('ss-t').innerHTML=list.length?`<table><tr><th>الصنف</th><th>المتوقع يرجع للمخزن</th></tr>`+list.map(x=>`<tr><td>${esc(x.name)}<div class="cph">اتنزل النهاردة ${fmt(x.loaded)} · اتباع النهاردة ${fmt(x.soldq)} (${fmt(x.soldv)} ج.م)${x.ret?' · مرتجع '+fmt(x.ret):''}</div><div class="cph">المخزن كان ${fmt(x.wh+x.loaded-x.ret)} → دلوقتي ${fmt(x.wh)}</div></td><td><b>${fmt(x.remain)}</b> ${esc(x.unit)}<div class="cph">${fmt(x.remain*(price[x.pid]||0))} ج.م</div></td></tr>`).join('')+`</table>`:'<p class="small" style="text-align:center;padding:14px">العربية فاضية.</p>';
   };
   document.getElementById('tabs').querySelectorAll('.tab').forEach(b=>b.onclick=()=>{
     document.getElementById('tabs').querySelectorAll('.tab').forEach(x=>x.classList.remove('sel'));
