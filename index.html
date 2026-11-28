@@ -760,7 +760,9 @@ async function collect(back){
       renderReceipt(cc,{amount:amt,method:document.querySelector('#c-pays .sel').dataset.v,created_at:new Date().toISOString()},bal2);
       sharePrintRoot('ايصال-تحصيل.pdf','إيصال تحصيل');
     };}
-    if(!error){try{const __cid=document.getElementById('c-c').value;const __c=(bals||[]).find(c=>c.customer_id===__cid);await notify(await roleUids('owner'),'payment','تحصيل '+money(amt)+' 💰','من '+(__c?__c.name:'عميل')+' · بواسطة '+(profile.display_name||''),null,null);}catch(e){}}
+    if(!error){try{const __cid=document.getElementById('c-c').value;const __c=(bals||[]).find(c=>c.customer_id===__cid);const __to=(await roleUids('owner')).concat(await roleUids('storekeeper'));
+      await notify(__to,'payment','تحصيل '+money(amt)+' 💰','من '+(__c?__c.name:'عميل')+' · '+money(amt)+' · '+(PAY[document.querySelector('#c-pays .sel').dataset.v]||'كاش')+' · '+(profile.display_name||'مندوب'),null,null);
+    }catch(e){console.warn('notify payment',e);}}
     if(!error)document.getElementById('c-a').value='';
   };
 }
@@ -1282,7 +1284,7 @@ async function roleUids(role){try{const {data}=await sb.from('pest_profiles').se
 async function truckRepUids(truckId){try{const {data}=await sb.from('pest_profiles').select('user_id').eq('role','sales').eq('truck_id',truckId);return (data||[]).map(r=>r.user_id);}catch(e){return [];}}
 async function notify(uids,type,title,body,invoiceId,taskId){
   try{const rows=[...new Set((uids||[]).filter(u=>u&&u!==me.id))].map(u=>({user_id:u,type,title,body:body||'',invoice_id:invoiceId||null,task_id:taskId||null}));
-  if(rows.length)await sb.from('pest_notifications').insert(rows);}catch(e){}
+  if(rows.length){const __r=await sb.from('pest_notifications').insert(rows);if(__r&&__r.error)console.warn('notify failed',__r.error.message);}}catch(e){console.warn('notify',e);}
 }
 async function uploadVoice(blob,target,ext){
   const path=target+'/'+(crypto.randomUUID?crypto.randomUUID():('v'+Date.now()+Math.random().toString(36).slice(2)))+'.'+(ext||'webm');
