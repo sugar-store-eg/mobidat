@@ -1519,22 +1519,21 @@ function bkZip(files){
 }
 function bkXmlEsc(v){return String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g,'');}
 function bkColL(n){let s='';while(n>0){const m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=Math.floor((n-1)/26);}return s;}
-function bkSheetXml(rows,err){
-  const cols=rows.length?Object.keys(rows[0]):[];
-  let out='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView rightToLeft="1" workbookViewId="0"/></sheetViews><sheetData>';
-  if(!cols.length){
-    out+='<row r="1"><c r="A1" t="inlineStr"><is><t>'+bkXmlEsc(err||'مفيش بيانات')+'</t></is></c></row>';
-  }else{
-    out+='<row r="1">'+cols.map((c,i)=>'<c r="'+bkColL(i+1)+'1" t="inlineStr"><is><t>'+bkXmlEsc(c)+'</t></is></c>').join('')+'</row>';
-    rows.forEach((r,ri)=>{
-      out+='<row r="'+(ri+2)+'">'+cols.map((c,i)=>{
-        const v=r[c]; if(v===null||v===undefined||v==='')return '';
-        const ref=bkColL(i+1)+(ri+2);
-        if(typeof v==='number'&&isFinite(v))return '<c r="'+ref+'"><v>'+v+'</v></c>';
-        return '<c r="'+ref+'" t="inlineStr"><is><t>'+bkXmlEsc(v)+'</t></is></c>';
-      }).join('')+'</row>';
-    });
-  }
+function bkSheet2(headers,rows,widths){
+  const esc=bkXmlEsc;
+  let cols='<cols>';
+  headers.forEach((h,i)=>{const w=(widths&&widths[i])||Math.min(38,Math.max(14,String(h).length+8));cols+='<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>';});
+  cols+='</cols>';
+  let out='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView rightToLeft="1" workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'+cols+'<sheetData>';
+  out+='<row r="1" ht="22" customHeight="1">'+headers.map((h,i)=>'<c r="'+bkColL(i+1)+'1" s="1" t="inlineStr"><is><t>'+esc(h)+'</t></is></c>').join('')+'</row>';
+  rows.forEach((r,ri)=>{
+    out+='<row r="'+(ri+2)+'">'+headers.map((h,i)=>{
+      const v=r[i]; if(v===null||v===undefined||v==='')return '';
+      const ref=bkColL(i+1)+(ri+2);
+      if(typeof v==='number'&&isFinite(v))return '<c r="'+ref+'" s="2"><v>'+v+'</v></c>';
+      return '<c r="'+ref+'" t="inlineStr"><is><t>'+esc(v)+'</t></is></c>';
+    }).join('')+'</row>';
+  });
   return out+'</sheetData></worksheet>';
 }
 function bkXlsx(sheets){
@@ -1544,16 +1543,20 @@ function bkXlsx(sheets){
   const rels='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+sheets.map((x,i)=>'<Relationship Id="rId'+(i+1)+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet'+(i+1)+'.xml"/>').join('')+'<Relationship Id="rId'+(sheets.length+1)+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>';
   const ct='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'+sheets.map((x,i)=>'<Override PartName="/xl/worksheets/sheet'+(i+1)+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('')+'</Types>';
   const rootRels='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>';
-  const styles='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts><fills count="1"><fill><patternFill patternType="none"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="1"><xf/></cellXfs></styleSheet>';
+  const styles='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0F7B3F"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="3"><xf xfId="0"/><xf xfId="0" fontId="1" fillId="2" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf xfId="0" numFmtId="4" applyNumberFormat="1"/></cellXfs></styleSheet>';
   const files=[{name:'[Content_Types].xml',data:enc.encode(ct)},{name:'_rels/.rels',data:enc.encode(rootRels)},{name:'xl/workbook.xml',data:enc.encode(wb)},{name:'xl/_rels/workbook.xml.rels',data:enc.encode(rels)},{name:'xl/styles.xml',data:enc.encode(styles)}];
   sheets.forEach((x,i)=>files.push({name:'xl/worksheets/sheet'+(i+1)+'.xml',data:enc.encode(x.xml)}));
   return bkZip(files);
 }
+async function bkAll(t){
+  const rows=[]; let from=0;
+  for(;;){ const {data,error}=await sb.from(t).select('*').range(from,from+999); if(error)return {rows,err:error.message}; rows.push(...(data||[])); if(!data||data.length<1000)break; from+=1000; }
+  return {rows,err:''};
+}
 async function backupAll(back){
   shell('المالك',`<button class="back" id="bk">→ رجوع</button>
   <div class="card"><h2>💾 نسخة احتياطية</h2>
-    <p class="small">بينزّل كل بيانات الشركة في ملف إكسل حقيقي (.xlsx) — كل جدول في صفحة لوحده، وبيفتح في إكسل وجوجل شيتس وعلى الموبايل.</p>
-    <p class="small">احفظ الملف بره الموقع (تليفونك أو جوجل درايف). لو حصلت مشكلة في السيرفر، الملف ده هو اللي ترجع منه.</p>
+    <p class="small">بينزّل كل بيانات الشركة في ملف إكسل حقيقي (.xlsx) — صفحة لكل حاجة، بأسماء العملاء والأصناف والعربيات (مش أكواد)، وتواريخ مقروءة. بيفتح في إكسل وجوجل شيتس وعلى الموبايل.</p>
     <button class="big go" id="bkgo">نزّل النسخة دلوقتي</button>
     <div id="bkst" class="small" style="margin-top:10px"></div>
   </div>`);
@@ -1562,19 +1565,125 @@ async function backupAll(back){
     const st=document.getElementById('bkst'), btn=document.getElementById('bkgo');
     btn.disabled=true; btn.style.opacity=.6;
     const sheets=[];
-    for(let i=0;i<BK_TABLES.length;i++){
-      const [t,label]=BK_TABLES[i];
-      st.textContent='بيجهّز: '+label+' ('+(i+1)+'/'+BK_TABLES.length+')';
-      const rows=[]; let from=0, err='';
-      for(;;){
-        const {data,error}=await sb.from(t).select('*').range(from,from+999);
-        if(error){err=error.message;break;}
-        rows.push(...(data||[]));
-        if(!data||data.length<1000)break;
-        from+=1000;
-      }
-      sheets.push({name:label, xml:bkSheetXml(rows,err)});
-    }
+    const d=iso=>{try{const x=new Date(iso);const p=n=>String(n).padStart(2,'0');return p(x.getDate())+'/'+p(x.getMonth()+1)+'/'+x.getFullYear()+' '+p(x.getHours())+':'+p(x.getMinutes());}catch(e){return '';}};
+    const ROLES={owner:'مالك',storekeeper:'مشرف مخزن',sales:'مندوب'};
+    const STL2={sent:'اتبعتت',read:'اتقرت',done:'اتعملت'};
+    const TYPES={order_new:'طلب جديد',invoice_new:'فاتورة جديدة',delivered:'تسليم',invoice_edit:'تعديل فاتورة',invoice_cancel:'إلغاء فاتورة',credit_note:'إشعار دائن',truck_load:'تحميل عربية',payment:'تحصيل',stock_low:'نواقص',task:'مهمة',note:'ملاحظة'};
+    const step=async(label,fn)=>{st.textContent='بيجهّز: '+label;await new Promise(r=>setTimeout(r,10));sheets.push(await fn());};
+
+    st.textContent='بيحمّل البيانات…';
+    const [cust,prod,truck,prof,inv,its,pays,cns,cni,loads,rets,win,orders,tasks,notifs,audit,stk,bal]=await Promise.all([
+      bkAll('pest_customers'),bkAll('pest_products'),bkAll('pest_trucks'),bkAll('pest_profiles'),
+      bkAll('pest_invoices'),bkAll('pest_invoice_items'),bkAll('pest_payments'),bkAll('pest_credit_notes'),bkAll('pest_credit_note_items'),
+      bkAll('pest_loads'),bkAll('pest_returns'),bkAll('pest_warehouse_in'),bkAll('pest_orders'),
+      bkAll('pest_tasks'),bkAll('pest_notifications'),bkAll('pest_audit_log'),bkAll('pest_v_truck_stock'),bkAll('pest_v_customer_balance')]);
+    const CM={},PM={},TM={},UM={};
+    (cust.rows||[]).forEach(c=>CM[c.id]={name:c.name,phone:c.phone,area:c.area});
+    (prod.rows||[]).forEach(x=>PM[x.id]={name:x.name,unit:x.unit,price:+x.price||0});
+    (truck.rows||[]).forEach(t=>TM[t.id]=t.name);
+    (prof.rows||[]).forEach(u=>UM[u.user_id]={name:u.display_name||'',role:ROLES[u.role]||u.role,truck:TM[u.truck_id]||''});
+    const cName=id=>(CM[id]&&CM[id].name)||'';
+    const pName=id=>(PM[id]&&PM[id].name)||'';
+    const tName=id=>TM[id]||(id==='store'?'المخزن':id==='mgmt'?'الإدارة':'');
+    const uName=id=>(UM[id]&&UM[id].name)||'';
+    const PAYL={cash:'كاش',wallet:'محفظة',instapay:'انستاباي'};
+    const invBy={};(inv.rows||[]).forEach(i=>invBy[i.id]=i);
+
+    await step('الفواتير',()=>{
+      const H=['رقم الفاتورة','التاريخ','العميل','الموبايل','المنطقة','العربية','المندوب','نوع الدفع','طريقة الدفع','الإجمالي','المدفوع','الباقي آجل','الرصيد السابق','الرصيد بعد الفاتورة','الحالة'];
+      const rows=(inv.rows||[]).slice().sort((a,b)=>new Date(a.created_at)-new Date(b.created_at)).map(i=>{
+        const c=CM[i.customer_id]||{}, pd=i.payment_type==='cash'?+i.total:+(i.paid_amount||0);
+        const status=i.canceled?'ملغية':(i.delivered?'اتسلمت':'مستنية تسليم');
+        const hasPB=!(i.prev_balance===null||i.prev_balance===undefined);
+        return [i.invoice_no,d(i.created_at),c.name||'',c.phone||'',c.area||'',TM[i.truck_id]||'',uName(i.created_by),i.payment_type==='cash'?'كاش':'آجل',PAYL[i.pay_method]||'كاش',+i.total,pd,(+i.total-pd),hasPB?+i.prev_balance:'',hasPB?(+i.prev_balance+ +i.total-pd):'',status];
+      });
+      return {name:'الفواتير',xml:bkSheet2(H,rows,[12,16,22,14,14,12,16,10,10,12,12,12,12,14,14])};
+    });
+    await step('أصناف الفواتير',()=>{
+      const H=['رقم الفاتورة','التاريخ','العميل','الصنف','الوحدة','الكمية','السعر','القيمة'];
+      const rows=(its.rows||[]).map(x=>{const i=invBy[x.invoice_id]||{};const p=PM[x.product_id]||{};return [i.invoice_no||'',d(i.created_at),cName(i.customer_id),p.name||'',p.unit||'',+x.qty,+x.unit_price,+(x.qty*x.unit_price)];});
+      return {name:'أصناف الفواتير',xml:bkSheet2(H,rows,[12,16,22,26,8,10,10,12])};
+    });
+    await step('العملاء',()=>{
+      const H=['العميل','الموبايل','المنطقة','عدد الفواتير','إجمالي المشتريات','إجمالي المدفوع','الرصيد الحالي'];
+      const agg={};
+      (inv.rows||[]).filter(i=>i.delivered&&!i.canceled).forEach(i=>{const a=agg[i.customer_id]=agg[i.customer_id]||{n:0,t:0,p:0};a.n++;a.t+=+i.total;a.p+=(i.payment_type==='cash'?+i.total:+(i.paid_amount||0));});
+      const balm={};(bal.rows||[]).forEach(b=>balm[b.customer_id]=+b.balance||0);
+      const rows=(cust.rows||[]).map(c=>{const a=agg[c.id]||{n:0,t:0,p:0};return [c.name,c.phone||'',c.area||'',a.n,a.t,a.p,balm[c.id]||0];});
+      rows.sort((a,b)=>b[6]-a[6]);
+      return {name:'العملاء',xml:bkSheet2(H,rows,[26,14,16,10,14,14,14])};
+    });
+    await step('المخزن والأصناف',()=>{
+      const tks=(truck.rows||[]);
+      const H=['الصنف','الوحدة','السعر','رصيد المخزن'].concat(tks.map(t=>'رصيد '+t.name));
+      const byP={};
+      (stk.rows||[]).forEach(r=>{byP[r.product_id]=byP[r.product_id]||{};byP[r.product_id][r.truck_id]=+r.qty||0;});
+      const rows=(prod.rows||[]).map(p=>[p.name,p.unit||'',+p.price||0,0].concat(tks.map(t=>(byP[p.id]&&byP[p.id][t.id])||0)));
+      return {name:'المخزن والأصناف',xml:bkSheet2(H,rows,[30,8,10,12].concat(tks.map(()=>12)))};
+    });
+    await step('العربيات',()=>{
+      const H=['العربية','المندوب','المحمّل','المرتجع','المباع (متسلم)','الباقي على العربية'];
+      const byT={};
+      (truck.rows||[]).forEach(t=>byT[t.id]={load:0,ret:0,sold:0,rem:0});
+      (loads.rows||[]).forEach(l=>{if(byT[l.truck_id])byT[l.truck_id].load+=+l.qty||0;});
+      (rets.rows||[]).forEach(r=>{if(byT[r.truck_id])byT[r.truck_id].ret+=+r.qty||0;});
+      (stk.rows||[]).forEach(r=>{if(byT[r.truck_id])byT[r.truck_id].rem+=+r.qty||0;});
+      (its.rows||[]).forEach(x=>{const i=invBy[x.invoice_id];if(i&&i.delivered&&!i.canceled&&byT[i.truck_id])byT[i.truck_id].sold+=+x.qty||0;});
+      const rows=(truck.rows||[]).map(t=>{const b=byT[t.id];const reps=(prof.rows||[]).filter(u=>u.truck_id===t.id&&u.role==='sales').map(u=>u.display_name).join('، ');return [t.name,reps,b.load,b.ret,b.sold,b.rem];});
+      return {name:'العربيات',xml:bkSheet2(H,rows,[16,26,12,12,14,16])};
+    });
+    await step('المدفوعات',()=>{
+      const H=['التاريخ','العميل','المبلغ','طريقة الدفع','رقم الفاتورة','المحصّل'];
+      const rows=(pays.rows||[]).slice().sort((a,b)=>new Date(a.created_at)-new Date(b.created_at)).map(p=>[d(p.created_at),cName(p.customer_id),+p.amount,PAYL[p.method]||'كاش',(invBy[p.invoice_id]||{}).invoice_no||'',uName(p.created_by)]);
+      return {name:'المدفوعات',xml:bkSheet2(H,rows,[16,24,12,12,12,18])};
+    });
+    await step('إشعارات الدائن',()=>{
+      const H=['رقم الإشعار','التاريخ','رقم الفاتورة','العميل','العربية','السبب','القيمة','أنشأه'];
+      const rows=(cns.rows||[]).map(c=>[c.credit_no,d(c.created_at),(invBy[c.invoice_id]||{}).invoice_no||'',cName(c.customer_id),TM[c.truck_id]||'',c.reason||'',+c.total,uName(c.created_by)]);
+      return {name:'إشعارات الدائن',xml:bkSheet2(H,rows,[12,16,12,24,12,30,12,16])};
+    });
+    await step('بنود إشعارات الدائن',()=>{
+      const cnBy={};(cns.rows||[]).forEach(c=>cnBy[c.id]=c);
+      const H=['رقم الإشعار','التاريخ','العميل','الصنف','الكمية','السعر','القيمة'];
+      const rows=(cni.rows||[]).map(x=>{const c=cnBy[x.credit_id]||{};const p=PM[x.product_id]||{};return [c.credit_no||'',d(c.created_at),cName(c.customer_id),p.name||'',+x.qty,+x.price,+(x.qty*x.price)];});
+      return {name:'بنود إشعارات الدائن',xml:bkSheet2(H,rows,[12,16,22,26,10,10,12])};
+    });
+    await step('طلبات العملاء',()=>{
+      const H=['التاريخ','العميل','العربية','الحالة','رقم الفاتورة','ملاحظة'];
+      const rows=(orders.rows||[]).map(o=>[d(o.created_at),cName(o.customer_id),TM[o.truck_id]||'',o.status==='done'?'اتعملت':'مفتوحة',(invBy[o.invoice_id]||{}).invoice_no||'',o.note||'']);
+      return {name:'طلبات العملاء',xml:bkSheet2(H,rows,[16,24,12,10,12,26])};
+    });
+    await step('المهام والملاحظات',()=>{
+      const H=['التاريخ','النوع','من','إلى','النص','السبب','الحالة','اتقرت','اتعملت','صوتي'];
+      const rows=(tasks.rows||[]).map(t=>[d(t.created_at),t.kind==='note'?'ملاحظة':'مهمة',t.sender_name||uName(t.created_by),tName(t.target),t.body||'',t.reason||'',STL2[t.status]||t.status,d(t.read_at),d(t.done_at),t.audio_path?('رسالة صوتية '+(t.audio_dur||'')+'ث'):'']);
+      return {name:'المهام والملاحظات',xml:bkSheet2(H,rows,[16,10,18,14,40,20,10,16,16,14])};
+    });
+    await step('الإشعارات',()=>{
+      const H=['التاريخ','المستلم','النوع','العنوان','النص','مقروء'];
+      const rows=(notifs.rows||[]).map(n=>[d(n.created_at),uName(n.user_id),TYPES[n.type]||n.type,n.title||'',n.body||'',n.read_at?'نعم':'لا']);
+      return {name:'الإشعارات',xml:bkSheet2(H,rows,[16,18,14,34,40,8])};
+    });
+    await step('سجل التغييرات',()=>{
+      const H=['التاريخ','العملية','رقم الفاتورة','المستخدم','التفاصيل'];
+      const ACT={edit:'تعديل',cancel:'إلغاء',credit:'إشعار دائن'};
+      const rows=(audit.rows||[]).map(a=>{const det=a.details||{};const inv2=invBy[a.invoice_id]||{};return [d(a.created_at),ACT[a.action]||a.action,det.invoice_no||inv2.invoice_no||'',a.actor_name||uName(a.actor),JSON.stringify(det).replace(/[{}"]/g,' ').trim()];});
+      return {name:'سجل التغييرات',xml:bkSheet2(H,rows,[16,12,12,18,50])};
+    });
+    await step('تحميل ومرتجعات',()=>{
+      const H=['التاريخ','النوع','العربية','الصنف','الكمية','بواسطة','ملاحظة'];
+      const rows=[];
+      (loads.rows||[]).forEach(l=>rows.push([d(l.created_at),'تحميل عربية',TM[l.truck_id]||'',pName(l.product_id),+l.qty,uName(l.created_by),l.note||'']));
+      (rets.rows||[]).forEach(r=>rows.push([d(r.created_at),'مرتجع من عربية',TM[r.truck_id]||'',pName(r.product_id),+r.qty,uName(r.created_by),r.note||'']));
+      (win.rows||[]).forEach(w=>rows.push([d(w.created_at),'توريد للمخزن','',pName(w.product_id),+w.qty,uName(w.created_by),w.note||'']));
+      rows.sort((a,b)=>String(b[0]).localeCompare(String(a[0])));
+      return {name:'تحميل ومرتجعات',xml:bkSheet2(H,rows,[16,16,12,26,10,18,24])};
+    });
+    await step('المستخدمين',()=>{
+      const H=['الاسم','الصلاحية','العربية'];
+      const rows=(prof.rows||[]).map(u=>[u.display_name||'',ROLES[u.role]||u.role,TM[u.truck_id]||'']);
+      return {name:'المستخدمين',xml:bkSheet2(H,rows,[24,14,16])};
+    });
+
     const bytes=bkXlsx(sheets);
     const blob=new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
     const a=document.createElement('a');
