@@ -244,9 +244,11 @@ function mountHome(title,btns){
 }
 
 /* ---------------- SALES ---------------- */
-function salesHome(){
+async function salesHome(){
+  const nTasks=await openTaskCount();
   mountHome('المندوب',[
     homeBtn('🧾','بيع جديد','اعمل فاتورة لعميل',saleNew,true),
+    homeBtn('📋','مهام من المالك',nTasks?('عندك '+nTasks+' مهمة مفتوحة'):'مفيش مهام مفتوحة',()=>staffTasks(salesHome),nTasks>0),
     homeBtn('📝','طلبات العملاء','طلب قبل ما العربية تتحمل',()=>ordersPage(salesHome)),
     homeBtn('💰','تحصيل فلوس','سجل دفعة من عميل',()=>collect(salesHome)),
     homeBtn('📦','بضاعة عربيتي','الموجود معاك دلوقتي',()=>myStock(salesHome)),
@@ -721,9 +723,11 @@ function orderNew(back){
 }
 
 /* ---------------- STOREKEEPER ---------------- */
-function storeHome(){
+async function storeHome(){
+  const nTasks=await openTaskCount();
   mountHome('المخزن',[
     homeBtn('🚚','تحميل عربية','اطلع بضاعة من المخزن لعربية',()=>moveStock('load',storeHome),true),
+    homeBtn('📋','مهام من المالك',nTasks?('عندك '+nTasks+' مهمة مفتوحة'):'مفيش مهام مفتوحة',()=>staffTasks(storeHome),nTasks>0),
     homeBtn('↩️','استلام مرتجع','الباقي راجع من عربية',()=>moveStock('ret',storeHome),true),
   ]);
   const hm=document.getElementById('hm');
@@ -737,6 +741,7 @@ function storeHome(){
   m.appendChild(homeBtn('🚚','حركة العربيات','المحمّل واللي اتسلّم والباقي',()=>trucksDash(storeHome)));
   m.appendChild(homeBtn('📊','الأرصدة','المخزن وكل عربية لوحدها',()=>storeStocks(storeHome)));
   m.appendChild(homeBtn('➕','إضافة منتج','منتج جديد بالسعر',()=>addProd(storeHome)));
+  m.appendChild(homeBtn('📤','مهمة للمندوبين','ابعت تعليمات لعربية 1 أو 2',()=>tasksPage(storeHome)));
 }
 
 async function moveStock(kind,back){
@@ -1166,6 +1171,64 @@ async function ownerAudit(back){
   document.getElementById('bk').onclick=back;
 }
 
+
+/* ---------------- TASKS (مهام) ---------------- */
+const STL={sent:'أُرسلت ✉️',read:'اتقرت 👀',done:'اتعملت ✅'};
+function tgtLabel(t){return t==='store'?'المخزن':((trucks.find(x=>x.id===t)||{}).name||'عربية');}
+async function tasksPage(back){
+  const isOwner=profile.role==='owner';
+  const canTargets=isOwner?[{v:'store',label:'المخزن'}].concat(trucks.map(t=>({v:t.id,label:t.name}))):trucks.map(t=>({v:t.id,label:t.name}));
+  let q=sb.from('pest_tasks').select('*').order('created_at',{ascending:false}).limit(60);
+  if(!isOwner)q=q.eq('created_by',me.id);
+  const {data:rows}=await q;
+  shell('المهام',`<button class="back" id="bk">→ رجوع</button>
+  <div class="card"><h2>📋 مهمة جديدة</h2>
+    <label>اكتب المهمة</label>
+    <textarea id="tb" rows="3" style="width:100%;font-family:inherit;font-size:16px;border:1.5px solid var(--line);border-radius:14px;padding:10px;resize:vertical"></textarea>
+    <label style="margin-top:8px">لمين؟</label>
+    <div id="tgts">${canTargets.map(t=>`<label class="small" style="display:block;margin:4px 0"><input type="checkbox" value="${t.v}"> ${esc(t.label)}</label>`).join('')}</div>
+    <div id="tm"></div>
+    <button class="big go" id="tsend">ابعت المهمة</button>
+  </div>
+  <div class="card"><h2>${isOwner?'كل المهام':'مهامي اللي بعتها'}</h2>
+  ${rows&&rows.length?`<table><tr><th>المهمة</th><th>لمين</th><th>الحالة</th></tr>`+rows.map(r=>`<tr><td>${esc(r.body)}<div class="cph">${esc(r.sender_name||'')} · ${fmtDT(r.created_at)}</div></td><td>${esc(tgtLabel(r.target))}</td><td><b>${STL[r.status]||r.status}</b><div class="cph">${r.done_at?'اتعملت '+fmtDT(r.done_at):(r.read_at?'اتقرت '+fmtDT(r.read_at):'')}</div></td></tr>`).join('')+`</table>`:'<p class="small">مفيش مهام لسه.</p>'}
+  </div>`);
+  document.getElementById('bk').onclick=back;
+  document.getElementById('tsend').onclick=async()=>{
+    const body=document.getElementById('tb').value.trim();
+    const ts=[...document.querySelectorAll('#tgts input:checked')].map(c=>c.value);
+    if(!body){document.getElementById('tm').innerHTML='<div class="msg err">اكتب المهمة الأول.</div>';return;}
+    if(!ts.length){document.getElementById('tm').innerHTML='<div class="msg err">اختار مين المفروض يشوفها.</div>';return;}
+    const {error}=await sb.from('pest_tasks').insert(ts.map(t=>({body,target:t,created_by:me.id,sender_name:profile.display_name||''})));
+    if(error){document.getElementById('tm').innerHTML='<div class="msg err">ما اتبعتتش: '+esc(error.message)+'</div>';return;}
+    tasksPage(back);
+  };
+}
+async function staffTasks(back){
+  const {data:all}=await sb.from('pest_tasks').select('*').neq('status','done').order('created_at',{ascending:false});
+  const rows=(all||[]).filter(r=>r.created_by!==me.id);
+  shell('مهام من المالك',`<button class="back" id="bk">→ رجوع</button>
+  <div class="card"><h2>📋 مهام (${rows.length})</h2>
+  ${rows.length?rows.map(r=>`<div class="item" style="text-align:right">
+    <div style="font-weight:700;font-size:16px">${esc(r.body)}</div>
+    <div class="cph" style="margin:4px 0">من: ${esc(r.sender_name||'المالك')} · ${fmtDT(r.created_at)}</div>
+    ${r.status==='sent'?`<button class="big go" data-id="${r.id}" data-s="read" style="padding:10px;font-size:15px">وصلتني ✔</button>`
+      :`<button class="big go" data-id="${r.id}" data-s="done" style="padding:10px;font-size:15px">تم ✔✔</button>`}
+  </div>`).join(''):'<p class="small">مفيش مهام مفتوحة. كله تمام 👌</p>'}
+  </div>`);
+  document.getElementById('bk').onclick=back;
+  document.querySelectorAll('[data-s]').forEach(b=>b.onclick=async()=>{
+    b.disabled=true;
+    const upd=b.dataset.s==='read'?{status:'read',read_at:new Date().toISOString()}:{status:'done',done_at:new Date().toISOString()};
+    const {error}=await sb.from('pest_tasks').update(upd).eq('id',b.dataset.id);
+    if(error){alert('ما اتحفظش: '+error.message);b.disabled=false;return;}
+    staffTasks(back);
+  });
+}
+async function openTaskCount(){
+  try{const {data}=await sb.from('pest_tasks').select('id,created_by').neq('status','done');return (data||[]).filter(r=>r.created_by!==me.id).length;}catch(e){return 0;}
+}
+
 /* ---------------- TRUCKS DASHBOARD ---------------- */
 async function trucksDash(back){
   const [{data:tr},{data:pr},{data:lds},{data:sold},{data:rts},{data:pend},{data:ds}]=await Promise.all([
@@ -1216,7 +1279,7 @@ const BK_TABLES=[
  ['pest_products','الأصناف'],['pest_customers','العملاء'],['pest_trucks','العربيات'],
  ['pest_warehouse_in','إدخال المخزن'],['pest_loads','تحميل العربيات'],['pest_returns','المرتجعات'],
  ['pest_invoices','الفواتير'],['pest_invoice_items','بنود الفواتير'],['pest_payments','المدفوعات'],
- ['pest_orders','طلبات العملاء'],['pest_order_items','بنود الطلبات'],['pest_credit_notes','إشعارات الدائن'],['pest_credit_note_items','بنود إشعارات الدائن'],['pest_audit_log','سجل التغييرات'],['pest_profiles','المستخدمين']];
+ ['pest_orders','طلبات العملاء'],['pest_order_items','بنود الطلبات'],['pest_tasks','المهام'],['pest_credit_notes','إشعارات الدائن'],['pest_credit_note_items','بنود إشعارات الدائن'],['pest_audit_log','سجل التغييرات'],['pest_profiles','المستخدمين']];
 function bkCrc32(bytes){
   let tbl=bkCrc32.t;
   if(!tbl){tbl=bkCrc32.t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=(c&1)?(0xEDB88320^(c>>>1)):(c>>>1);tbl[n]=c>>>0;}}
@@ -1353,6 +1416,7 @@ async function ownerHome(){
   hm.appendChild(homeBtn('🗓️','تقرير يوم تاني','اختار اليوم',()=>ownerReport(ownerHome)));
   hm.appendChild(homeBtn('💾','نسخة احتياطية','كل البيانات في ملف إكسل',()=>backupAll(ownerHome)));
   hm.appendChild(homeBtn('📋','سجل التغييرات','إلغاء وتعديل وإشعارات الدائن',()=>ownerAudit(ownerHome)));
+  hm.appendChild(homeBtn('📋','مهام للفريق','ابعت مهمة للمخزن أو عربية، وتابع التنفيذ',()=>tasksPage(ownerHome)));
 }
 
 async function ownerToday(back){
