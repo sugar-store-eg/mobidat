@@ -1693,6 +1693,7 @@ const SECTIONS=[['store','المخزن'],['truck1','عربية 1'],['truck2','ع
 const SECNAME=k=>{const f=SECTIONS.find(x=>x[0]===k);return f?f[1]:(k||'');};
 const monthKey=()=>cairoDay(new Date()).slice(0,7);
 const MONTHS=['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+const fmtDay=iso=>{const q=String(iso||'').slice(0,10).split('-');return q.length===3?q[2]+'/'+q[1]+'/'+q[0]:'';};
 const monthName=m=>{const p=String(m||'').split('-');const i=+p[1]-1;return (MONTHS[i]||m)+' '+p[0];};
 const monthOpts=n=>{const out=[];const d=new Date();for(let i=0;i<n;i++){const y=d.getFullYear(),m=d.getMonth()-i;out.push(cairoDay(new Date(y,m,1)).slice(0,7));}return out;};
 
@@ -1765,7 +1766,7 @@ async function employeePage(id,back){
     <div class="item" style="text-align:right"><div class="small">المرتب الشهري</div><div style="font-weight:800;font-size:18px">${money(emp.monthly_salary)}</div></div>
     <div class="item" style="text-align:right"><div class="small">سلف شهر ${monthName(mk)}</div><div style="font-weight:800;font-size:18px">${money(advSum)}</div></div>
     <div class="item" style="text-align:right;background:var(--gl);border:1.5px solid var(--g)"><div class="small">الباقي له الشهر ده</div><div style="font-weight:800;font-size:20px">${paid?'0 ج.م (اتدفع)':money(rem)}</div></div>
-    <button class="big go" id="pay" style="margin-top:10px" ${paid?'disabled style="opacity:.5;margin-top:10px"':''}>${paid?'✔ المرتب اتدفع '+fmtDT(paid.paid_on):'💵 ادفع مرتب '+monthName(mk)}</button>
+    <button class="big go" id="pay" style="margin-top:10px" ${paid?'disabled style="opacity:.5;margin-top:10px"':''}>${paid?'✔ المرتب اتدفع '+fmtDay(paid.paid_on):'💵 ادفع مرتب '+monthName(mk)}</button>
     <div style="display:flex;gap:8px;margin-top:8px">
       <button class="big" id="adv" style="flex:1">➖ سلفة</button>
       <button class="big" id="edit" style="flex:1">✏️ تعديل</button>
