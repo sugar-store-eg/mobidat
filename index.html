@@ -322,6 +322,52 @@ async function closeDay(back){
     try{await notify(await roleUids('owner'),'closing','تقفيل '+(profile.display_name||''),money(h)+' من '+money(ex.cash)+' — فرق '+money(diff),null,null);}catch(e){}
   };
 }
+async function lowStock(back){
+  const [{data:ws},{data:ps}]=await Promise.all([
+    sb.from('pest_v_warehouse_stock').select('*'),
+    sb.from('pest_products').select('id,name,unit,price,low_stock_at')]);
+  const meta={};(ps||[]).forEach(p=>{meta[p.id]=p;});
+  const rows=(ws||[]).map(r=>{const p=meta[r.product_id]||{};const th=p.low_stock_at!=null?+p.low_stock_at:10;return {name:r.name||p.name,unit:r.unit||p.unit,qty:+r.qty||0,th:th,pid:r.product_id};}).filter(r=>r.qty<=r.th).sort((a,b)=>a.qty-b.qty);
+  const trs=rows.length?rows.map(r=>`<tr><td><b>${esc(r.name)}</b></td><td style="color:${r.qty<=0?'var(--red)':'#b45309'}"><b>${fmt(r.qty)}</b></td><td class="small">${fmt(r.th)}</td><td class="small">${esc(r.unit||'')}</td></tr>`).join(''):'<tr><td colspan="4">كل الأصناف فوق الحد 👌</td></tr>';
+  shell('نواقص المخزن',`<button class="back" id="bk">→ رجوع</button>
+  <div class="card"><h2>نواقص المخزن</h2>
+    <p class="small" style="margin-bottom:8px">الحد الافتراضي ١٠ وحدات، وأي صنف تحت الحد بيظهر هنا.</p>
+    <table><tr><th>الصنف</th><th>المتاح</th><th>الحد</th><th>الوحدة</th></tr>${trs}</table>
+  </div>`);
+  document.getElementById('bk').onclick=back;
+}
+async function eodSummary(back){
+  const day=cairoDay(new Date());
+  const [{data:ds},{data:cb},{data:ts},{data:ws}]=await Promise.all([
+    sb.from('pest_v_daily_sales').select('*').eq('day',day),
+    sb.from('pest_v_customer_balance').select('*').gt('balance',0),
+    sb.from('pest_v_truck_stock').select('qty,product_id'),
+    sb.from('pest_v_warehouse_stock').select('qty,product_id')]);
+  const [{data:ps},{data:pays}]=await Promise.all([
+    sb.from('pest_products').select('id,price'),
+    sb.from('pest_payments').select('amount,method,created_at')]);
+  const price={};(ps||[]).forEach(p=>price[p.id]=+p.price||0);
+  const sales=(ds||[]).reduce((t,r)=>t+ +r.total,0), invs=(ds||[]).reduce((t,r)=>t+ +r.invoices,0);
+  const cash=(ds||[]).reduce((t,r)=>t+ +(r.paid_cash||0),0), wallet=(ds||[]).reduce((t,r)=>t+ +(r.paid_wallet||0),0), insta=(ds||[]).reduce((t,r)=>t+ +(r.paid_instapay||0),0);
+  let coll={cash:0,wallet:0,instapay:0};
+  (pays||[]).forEach(p=>{if(p.invoice_id)return;if(cairoDay(new Date(p.created_at))!==day)return;const k=p.method==='wallet'?'wallet':(p.method==='instapay'?'instapay':'cash');coll[k]+=+p.amount||0;});
+  const debt=(cb||[]).reduce((t,c)=>t+ +c.balance,0);
+  const stockVal=(ts||[]).reduce((t,r)=>t+(+r.qty||0)*(price[r.product_id]||0),0)+(ws||[]).reduce((t,r)=>t+(+r.qty||0)*(price[r.product_id]||0),0);
+  shell('ملخص اليوم',`<button class="back" id="bk">→ رجوع</button>
+  <div class="card"><h2>ملخص النهاردة</h2>
+    <div class="stats">
+      <div class="stat"><div class="v">${money(sales)}</div><div class="l">مبيعات (${invs} فاتورة)</div></div>
+      <div class="stat"><div class="v">${money(cash+coll.cash)}</div><div class="l">كاش اتقبض</div></div>
+      <div class="stat"><div class="v">${money(wallet+coll.wallet)}</div><div class="l">محفظة</div></div>
+      <div class="stat"><div class="v">${money(insta+coll.instapay)}</div><div class="l">انستاباي</div></div>
+      <div class="stat"><div class="v">${money(debt)}</div><div class="l">مديونية العملاء</div></div>
+      <div class="stat"><div class="v">${money(stockVal)}</div><div class="l">قيمة البضاعة (سعر بيع)</div></div>
+    </div>
+    <p class="small" style="margin-top:10px">الكاش اللي المفروض يتسلّم: ${money(cash+coll.cash)} — راجع تقفيل كل عربية.</p>
+  </div>`);
+  document.getElementById('bk').onclick=back;
+}
+
 async function overdueCustomers(back){
   let rows=[];
   try{const r=await sb.from('pest_v_overdue').select('*').order('days_overdue',{ascending:false});rows=r.data||[];}catch(e){}
@@ -358,13 +404,13 @@ async function salesHome(){
   const nTasks=await openTaskCount();
   mountHome('المندوب',[
     homeBtn('🧾','بيع جديد','اعمل فاتورة لعميل',saleNew,true),
+    homeBtn('💰','تحصيل فلوس','سجل دفعة من عميل',()=>collect(salesHome),true),
+    homeBtn('📨','ملاحظة للإدارة','العميل مش موجود؟ حاجة ما اتسلمتش؟',()=>noteNew(salesHome),true),
+    homeBtn('🧾','تقفيل اليوم','سلّم كاش العربية',()=>closeDay(salesHome)),
     homeBtn('📋','مهام من المالك',nTasks?('عندك '+nTasks+' مهمة مفتوحة'):'مفيش مهام مفتوحة',()=>staffTasks(salesHome),nTasks>0),
-    homeBtn('📨','ملاحظة للإدارة','العميل مش موجود؟ حاجة ما اتسلمتش؟',()=>noteNew(salesHome)),
     homeBtn('📝','طلبات العملاء','طلب قبل ما العربية تتحمل',()=>ordersPage(salesHome)),
-    homeBtn('💰','تحصيل فلوس','سجل دفعة من عميل',()=>collect(salesHome)),
     homeBtn('📦','بضاعة عربيتي','الموجود معاك دلوقتي',()=>myStock(salesHome)),
     homeBtn('📁','الفواتير','كل يوم في فولدر، وافتح PDF',()=>invoicesByDay(salesHome)),
-    homeBtn('🧾','تقفيل اليوم','سلّم كاش العربية','سلّم الكاش اللي معاك وقفل اليوم',()=>closeDay(salesHome)),
   ]);
 }
 
@@ -922,6 +968,7 @@ async function storeHome(){
   mountHome('المخزن',[
     homeBtn('🚚','تحميل عربية','اطلع بضاعة من المخزن لعربية',()=>moveStock('load',storeHome),true),
     homeBtn('⏳','صلاحية قريبة','بضاعة قربت تنتهي','حددناها ٩٠ يوم',()=>expirySoon(storeHome)),
+    homeBtn('📉','نواقص المخزن','أصناف تحت حد الأمان',()=>lowStock(storeHome)),
     homeBtn('📨','ملاحظات المندوبين',nNotes?('عندك '+nNotes+' ملاحظة جديدة'):'كل الملاحظات اتقرت',()=>notesPage(storeHome),nNotes>0),
     homeBtn('📋','مهام من المالك',nTasks?('عندك '+nTasks+' مهمة مفتوحة'):'مفيش مهام مفتوحة',()=>staffTasks(storeHome),nTasks>0),
     homeBtn('↩️','استلام مرتجع','الباقي راجع من عربية',()=>moveStock('ret',storeHome),true),
@@ -1918,6 +1965,8 @@ async function ownerHome(){
   hm.appendChild(homeBtn('🧾','تقفيل العربيات','المفروض واتسلّم والفرق',()=>ownerClosings(ownerHome)));
   hm.appendChild(homeBtn('⏳','صلاحية قريبة','بضاعة قربت تنتهي','حددناها ٩٠ يوم',()=>expirySoon(ownerHome)));
   hm.appendChild(homeBtn('⏰','عملاء متأخرين','فاتورة آجلة عدّت ٣٠ يوم',()=>overdueCustomers(ownerHome)));
+  hm.appendChild(homeBtn('📉','نواقص المخزن','أصناف تحت حد الأمان',()=>lowStock(ownerHome)));
+  hm.appendChild(homeBtn('📊','ملخص اليوم','مبيعات وتحصيل ومديونية وبضاعة',()=>eodSummary(ownerHome)));
   hm.appendChild(homeBtn('🗓️','تقرير يوم تاني','اختار اليوم',()=>ownerReport(ownerHome)));
   hm.appendChild(homeBtn('💾','نسخة احتياطية','كل البيانات في ملف إكسل',()=>backupAll(ownerHome)));
   hm.appendChild(homeBtn('📋','سجل التغييرات','إلغاء وتعديل وإشعارات الدائن',()=>ownerAudit(ownerHome)));
