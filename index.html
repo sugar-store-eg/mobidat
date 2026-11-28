@@ -336,36 +336,51 @@ async function lowStock(back){
   </div>`);
   document.getElementById('bk').onclick=back;
 }
-async function eodSummary(back){
-  const day=cairoDay(new Date());
-  const [{data:ds},{data:cb},{data:ts},{data:ws}]=await Promise.all([
-    sb.from('pest_v_daily_sales').select('*').eq('day',day),
+async function eodSummary(back,day){
+  const today=cairoDay(new Date());
+  const days=[]; for(let i=0;i<7;i++){const dt=new Date();dt.setDate(dt.getDate()-i);days.push(cairoDay(dt));}
+  day=day||today;
+  const [{data:ds7},{data:cb},{data:ts},{data:ws},{data:cl}]=await Promise.all([
+    sb.from('pest_v_daily_sales').select('*').in('day',days),
     sb.from('pest_v_customer_balance').select('*').gt('balance',0),
     sb.from('pest_v_truck_stock').select('qty,product_id'),
-    sb.from('pest_v_warehouse_stock').select('qty,product_id')]);
-  const [{data:ps},{data:pays}]=await Promise.all([
+    sb.from('pest_v_warehouse_stock').select('qty,product_id'),
+    sb.from('pest_closings').select('truck_id,day').in('day',days)]);
+  const [{data:ps},{data:pays},{data:tr}]=await Promise.all([
     sb.from('pest_products').select('id,price'),
-    sb.from('pest_payments').select('amount,method,created_at')]);
+    sb.from('pest_payments').select('amount,method,created_at,invoice_id'),
+    sb.from('pest_trucks').select('id').eq('active',true)]);
   const price={};(ps||[]).forEach(p=>price[p.id]=+p.price||0);
-  const sales=(ds||[]).reduce((t,r)=>t+ +r.total,0), invs=(ds||[]).reduce((t,r)=>t+ +r.invoices,0);
-  const cash=(ds||[]).reduce((t,r)=>t+ +(r.paid_cash||0),0), wallet=(ds||[]).reduce((t,r)=>t+ +(r.paid_wallet||0),0), insta=(ds||[]).reduce((t,r)=>t+ +(r.paid_instapay||0),0);
-  let coll={cash:0,wallet:0,instapay:0};
-  (pays||[]).forEach(p=>{if(p.invoice_id)return;if(cairoDay(new Date(p.created_at))!==day)return;const k=p.method==='wallet'?'wallet':(p.method==='instapay'?'instapay':'cash');coll[k]+=+p.amount||0;});
+  const agg={};
+  const slot=d=>agg[d]||(agg[d]={sales:0,invs:0,cash:0,wallet:0,insta:0,cashC:0,walletC:0,instaC:0});
+  (ds7||[]).forEach(r=>{const a=slot(r.day);a.sales+=+r.total||0;a.invs+=+r.invoices||0;a.cash+=+(r.paid_cash||0);a.wallet+=+(r.paid_wallet||0);a.insta+=+(r.paid_instapay||0);});
+  (pays||[]).forEach(p=>{if(p.invoice_id)return;const d=cairoDay(new Date(p.created_at));if(days.indexOf(d)<0)return;const a=slot(d);if(p.method==='wallet')a.walletC+=+p.amount||0;else if(p.method==='instapay')a.instaC+=+p.amount||0;else a.cashC+=+p.amount||0;});
+  const cur=slot(day);
   const debt=(cb||[]).reduce((t,c)=>t+ +c.balance,0);
   const stockVal=(ts||[]).reduce((t,r)=>t+(+r.qty||0)*(price[r.product_id]||0),0)+(ws||[]).reduce((t,r)=>t+(+r.qty||0)*(price[r.product_id]||0),0);
+  const trucksN=(tr||[]).length;
+  const closedN=(cl||[]).filter(c=>c.day===day).length;
+  const lbl=d=>d===today?'النهاردة':(d===days[1]?'امبارح':monthName(d.slice(0,7))+' '+d.slice(8,10));
   shell('ملخص اليوم',`<button class="back" id="bk">→ رجوع</button>
-  <div class="card"><h2>ملخص النهاردة</h2>
+  <div class="card"><h2>ملخص ${lbl(day)}</h2>
     <div class="stats">
-      <div class="stat"><div class="v">${money(sales)}</div><div class="l">مبيعات (${invs} فاتورة)</div></div>
-      <div class="stat"><div class="v">${money(cash+coll.cash)}</div><div class="l">كاش اتقبض</div></div>
-      <div class="stat"><div class="v">${money(wallet+coll.wallet)}</div><div class="l">محفظة</div></div>
-      <div class="stat"><div class="v">${money(insta+coll.instapay)}</div><div class="l">انستاباي</div></div>
-      <div class="stat"><div class="v">${money(debt)}</div><div class="l">مديونية العملاء</div></div>
-      <div class="stat"><div class="v">${money(stockVal)}</div><div class="l">قيمة البضاعة (سعر بيع)</div></div>
+      <div class="stat"><div class="v">${money(cur.sales)}</div><div class="l">مبيعات (${cur.invs} فاتورة)</div></div>
+      <div class="stat"><div class="v">${money(cur.cash+cur.cashC)}</div><div class="l">كاش اتقبض</div></div>
+      <div class="stat"><div class="v">${money(cur.wallet+cur.walletC)}</div><div class="l">محفظة</div></div>
+      <div class="stat"><div class="v">${money(cur.insta+cur.instaC)}</div><div class="l">انستاباي</div></div>
+      <div class="stat"><div class="v">${money(debt)}</div><div class="l">مديونية العملاء (دلوقتي)</div></div>
+      <div class="stat"><div class="v">${money(stockVal)}</div><div class="l">قيمة البضاعة (دلوقتي)</div></div>
     </div>
-    <p class="small" style="margin-top:10px">الكاش اللي المفروض يتسلّم: ${money(cash+coll.cash)} — راجع تقفيل كل عربية.</p>
+    <p class="small" style="margin-top:10px">الكاش اللي المفروض يتسلّم: ${money(cur.cash+cur.cashC)} · تقفيل العربيات ${closedN}/${trucksN}</p>
+  </div>
+  <div class="card"><h2>آخر ٧ أيام</h2>
+    <table><tr><th>اليوم</th><th>مبيعات</th><th>كاش</th><th>محفظة</th><th>انستاباي</th><th>فواتير</th></tr>
+    ${days.map(d=>{const a=slot(d);return `<tr class="drow" data-d="${d}" style="cursor:pointer;${d===day?'background:var(--gl);font-weight:800':''}"><td>${lbl(d)}</td><td>${money(a.sales)}</td><td>${money(a.cash+a.cashC)}</td><td>${money(a.wallet+a.walletC)}</td><td>${money(a.insta+a.instaC)}</td><td>${a.invs}</td></tr>`;}).join('')}
+    </table>
+    <p class="small" style="margin-top:6px">اضغط على أي يوم تشوف أرقامه فوق.</p>
   </div>`);
   document.getElementById('bk').onclick=back;
+  document.querySelectorAll('.drow').forEach(r=>r.onclick=()=>eodSummary(back,r.dataset.d));
 }
 
 async function overdueCustomers(back){
@@ -1884,7 +1899,7 @@ async function myPayroll(back){
 }
 
 /* ---------------- NOTIFICATIONS ---------------- */
-const NICONS={order_new:'📝',invoice_new:'🧾',delivered:'✅',invoice_edit:'✏️',invoice_cancel:'🚫',credit_note:'↩️',truck_load:'🚚',payment:'💰',stock_low:'⚠️',task:'📋',note:'💬'};
+const NICONS={order_new:'📝',invoice_new:'🧾',delivered:'✅',invoice_edit:'✏️',invoice_cancel:'🚫',credit_note:'↩️',truck_load:'🚚',payment:'💰',stock_low:'⚠️',task:'📋',note:'💬',eod:'📊'};
 function homeForRole(){return profile.role==='sales'?salesHome:(profile.role==='storekeeper'?storeHome:ownerHome);}
 async function updateBell(){try{const b=document.getElementById('bellb');if(!b)return;const {count}=await sb.from('pest_notifications').select('id',{count:'exact',head:true}).eq('user_id',me.id).is('read_at',null);const n=count||0;b.style.display=n?'flex':'none';b.textContent=n>99?'99+':n;}catch(e){}}
 async function notifsPage(back){
