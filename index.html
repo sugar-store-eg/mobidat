@@ -322,6 +322,19 @@ async function closeDay(back){
     try{await notify(await roleUids('owner'),'closing','تقفيل '+(profile.display_name||''),money(h)+' من '+money(ex.cash)+' — فرق '+money(diff),null,null);}catch(e){}
   };
 }
+async function overdueCustomers(back){
+  let rows=[];
+  try{const r=await sb.from('pest_v_overdue').select('*').order('days_overdue',{ascending:false});rows=r.data||[];}catch(e){}
+  const over=rows.filter(r=>+r.days_overdue>0);
+  const trs=over.length?over.map(r=>`<tr><td><b>${esc(r.name)}</b><div class="cph">${esc(r.phone||'')}</div></td><td style="color:var(--red)"><b>${money(r.balance)}</b></td><td>${r.days_overdue} يوم</td><td class="small">${r.credit_limit!=null?money(r.credit_limit):'مفيش حد'}</td></tr>`).join(''):'<tr><td colspan="4">مفيش عملاء متأخرين 👌</td></tr>';
+  shell('متأخرين',`<button class="back" id="bk">→ رجوع</button>
+  <div class="card"><h2>عملاء متأخرين عن السداد</h2>
+    <p class="small" style="margin-bottom:8px">أي عميل عليه فلوس وعنده فاتورة آجلة عدّت ٣٠ يوم.</p>
+    <table><tr><th>العميل</th><th>عليه</th><th>متأخر</th><th>حد الائتمان</th></tr>${trs}</table>
+  </div>`);
+  document.getElementById('bk').onclick=back;
+}
+
 async function ownerClosings(back){
   const day=cairoDay(new Date());
   const [{data:trs},{data:cls}]=await Promise.all([
@@ -482,6 +495,17 @@ async function saleNew(preset){
     if(paid>total){document.getElementById('fm').innerHTML='<div class="msg err">المدفوع أكتر من الإجمالي.</div>';return;}
     const pmethod=document.querySelector('.pays .sel').dataset.v;
     const ptype=paid>=total?'cash':'credit';
+    if(ptype==='credit'){
+      const {data:crow}=await sb.from('pest_customers').select('credit_limit').eq('id',cid).maybeSingle();
+      const lim=(crow&&crow.credit_limit!=null)?+crow.credit_limit:null;
+      if(lim!==null){
+        const bal=await custBal(cid), extra=total-paid, after=bal+extra;
+        if(after>lim+0.001){
+          document.getElementById('fm').innerHTML='<div class="msg err">العميل ده وصل حد الائتمان ('+money(lim)+'). عليه دلوقتي '+money(bal)+'، والفاتورة هتزوده '+money(extra)+'. لازم المالك يرفع الحد، أو تقبض كاش أكتر.</div>';
+          return;
+        }
+      }
+    }
     document.getElementById('save').disabled=true;
     const {data:stk}=await sb.from('pest_v_truck_stock').select('product_id,qty').eq('truck_id',profile.truck_id);
     const have={};(stk||[]).forEach(r=>{have[r.product_id]=+r.qty||0;});
@@ -1893,6 +1917,7 @@ async function ownerHome(){
   hm.appendChild(homeBtn('💰','المديونية','اللي على كل عميل',()=>ownerCredit(ownerHome)));
   hm.appendChild(homeBtn('🧾','تقفيل العربيات','المفروض واتسلّم والفرق',()=>ownerClosings(ownerHome)));
   hm.appendChild(homeBtn('⏳','صلاحية قريبة','بضاعة قربت تنتهي','حددناها ٩٠ يوم',()=>expirySoon(ownerHome)));
+  hm.appendChild(homeBtn('⏰','عملاء متأخرين','فاتورة آجلة عدّت ٣٠ يوم',()=>overdueCustomers(ownerHome)));
   hm.appendChild(homeBtn('🗓️','تقرير يوم تاني','اختار اليوم',()=>ownerReport(ownerHome)));
   hm.appendChild(homeBtn('💾','نسخة احتياطية','كل البيانات في ملف إكسل',()=>backupAll(ownerHome)));
   hm.appendChild(homeBtn('📋','سجل التغييرات','إلغاء وتعديل وإشعارات الدائن',()=>ownerAudit(ownerHome)));
@@ -1964,10 +1989,23 @@ async function custDetail(c,back){
     </div>
     <button class="big go" id="cstmt">🧾 كشف حساب PDF</button>
   </div>
+  <div class="card"><h2>حد الائتمان</h2>
+    <p class="small" style="margin-bottom:8px">لو الفاتورة الآجلة هتخلي اللي عليه أكتر من الحد، البيع بيتوقف. سيب الخانة فاضية يعني مفيش حد.</p>
+    <input id="lim-v" type="number" min="0" step="50" inputmode="decimal" placeholder="مثال: 5000">
+    <div id="lim-m"></div>
+    <button class="big" id="lim-s">احفظ الحد</button>
+  </div>
   <div class="card"><h2>كشف الحساب (الأقدم أولاً)</h2>
     ${lines.length?`<table><tr><th>الحركة</th><th>التاريخ</th><th>عليه</th><th>الرصيد</th></tr>`+trs+`</table>`:'<p class="small">مفيش حركة لسه.</p>'}
   </div>`);
   document.getElementById('bk').onclick=()=>ownerCredit(back);
+  (async()=>{try{const r=await sb.from('pest_customers').select('credit_limit').eq('id',c.customer_id).maybeSingle();if(r.data&&r.data.credit_limit!=null)document.getElementById('lim-v').value=r.data.credit_limit;}catch(e){}})();
+  document.getElementById('lim-s').onclick=async()=>{
+    const v=document.getElementById('lim-v').value;
+    const val=v===''?null:+v;
+    const {error}=await sb.from('pest_customers').update({credit_limit:val}).eq('id',c.customer_id);
+    document.getElementById('lim-m').innerHTML=error?'<div class="msg err">ما اتحفظش: '+esc(error.message)+'</div>':'<div class="msg ok">اتحفظ ✔ '+(val==null?'مفيش حد ائتمان':'الحد '+money(val))+'</div>';
+  };
   document.getElementById('cstmt').onclick=async()=>{
     const body=lines.map(e=>{
       const dd=cairoDay(new Date(e.ts));
