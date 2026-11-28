@@ -554,14 +554,15 @@ async function ownerHome(){
   const {data:ds}=await sb.from('pest_v_daily_sales').select('*').eq('day',today);
   const tot=(ds||[]).reduce((t,r)=>t+ +r.total,0), cnt=(ds||[]).reduce((t,r)=>t+ +r.invoices,0);
   const cash=(ds||[]).reduce((t,r)=>t+ +r.cash_total,0), credit=(ds||[]).reduce((t,r)=>t+ +r.credit_total,0);
+  const pc=(ds||[]).reduce((t,r)=>t+ +(r.paid_cash||0),0), pw=(ds||[]).reduce((t,r)=>t+ +(r.paid_wallet||0),0), pi=(ds||[]).reduce((t,r)=>t+ +(r.paid_instapay||0),0);
   const {data:cb}=await sb.from('pest_v_customer_balance').select('*').gt('balance',0);
   const debt=(cb||[]).reduce((t,c)=>t+ +c.balance,0);
   shell('المالك',`
   <div class="stats">
     <div class="stat"><div class="v">${money(tot)}</div><div class="l">مبيعات النهاردة (${cnt} فاتورة)</div></div>
     <div class="stat"><div class="v">${money(debt)}</div><div class="l">مديونية العملاء</div></div>
-    <div class="stat"><div class="v">${money(cash)}</div><div class="l">كاش النهاردة</div></div>
-    <div class="stat"><div class="v">${money(credit)}</div><div class="l">آجل النهاردة</div></div>
+    <div class="stat"><div class="v">${money(cash)}</div><div class="l">المحصل النهاردة</div><div class="cph">كاش ${fmt(pc)} · محفظة ${fmt(pw)} · انستاباي ${fmt(pi)}</div></div>
+    <div class="stat"><div class="v">${money(credit)}</div><div class="l">الباقي آجل من مبيعات النهاردة</div></div>
   </div>
   <div id="hm"></div>`);
   document.getElementById('out').onclick=async e=>{e.preventDefault();await sb.auth.signOut();location.reload();};
@@ -645,7 +646,7 @@ async function ownerReport(back){
     const {data:ds}=await sb.from('pest_v_daily_sales').select('*').eq('day',d);
     const {data:invs}=await sb.from('pest_invoices').select('*, pest_customers(name), pest_trucks(name)').order('created_at',{ascending:false}).limit(300);
     const list=(invs||[]).filter(i=>cairoDay(new Date(i.created_at))===d);
-    document.getElementById('r-o').innerHTML=(ds&&ds.length?`<table><tr><th>العربية</th><th>فواتير</th><th>كاش</th><th>آجل</th><th>الإجمالي</th></tr>`+ds.map(r=>`<tr><td>${esc(r.truck_name)}</td><td>${r.invoices}</td><td>${fmt(r.cash_total)}</td><td>${fmt(r.credit_total)}</td><td><b>${fmt(r.total)}</b></td></tr>`).join('')+`</table>`:'<p class="small">مفيش مبيعات في اليوم ده.</p>')
+    document.getElementById('r-o').innerHTML=(ds&&ds.length?`<table><tr><th>العربية</th><th>فواتير</th><th>المحصل</th><th>الباقي آجل</th><th>الإجمالي</th></tr>`+ds.map(r=>`<tr><td>${esc(r.truck_name)}</td><td>${r.invoices}</td><td>${fmt(r.cash_total)}</td><td>${fmt(r.credit_total)}</td><td><b>${fmt(r.total)}</b></td></tr>`).join('')+`</table>`:'<p class="small">مفيش مبيعات في اليوم ده.</p>')
       +(list.length?`<h2 style="margin-top:14px">الفواتير</h2><table><tr><th>رقم</th><th>العميل</th><th>العربية</th><th>القيمة</th></tr>`+list.map(i=>`<tr><td>${i.invoice_no}</td><td>${esc(i.pest_customers.name)}</td><td>${esc(i.pest_trucks.name)}</td><td>${fmt(i.total)}</td></tr>`).join('')+`</table>`:'');
   };
 }
