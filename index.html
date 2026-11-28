@@ -212,6 +212,7 @@ function mountHome(title,btns){
 function salesHome(){
   mountHome('المندوب',[
     homeBtn('🧾','بيع جديد','اعمل فاتورة لعميل',saleNew,true),
+    homeBtn('📝','طلبات العملاء','طلب قبل ما العربية تتحمل',()=>ordersPage(salesHome)),
     homeBtn('💰','تحصيل فلوس','سجل دفعة من عميل',()=>collect(salesHome)),
     homeBtn('📦','بضاعة عربيتي','الموجود معاك دلوقتي',()=>myStock(salesHome)),
     homeBtn('🗓️','فواتير النهاردة','شوف اللي اتباع النهاردة',()=>myToday(salesHome)),
@@ -223,6 +224,7 @@ function saleNew(){
   <div class="card"><h2>فاتورة بيع</h2>
     <label>العميل</label>
     <input type="hidden" id="f-cust"><div id="f-cust-host"></div>
+    <div id="ord-host" style="margin-top:8px"></div>
     <details style="margin-top:8px"><summary class="small">+ عميل جديد</summary>
       <label>اسم العميل</label><input id="nc-name">
       <label>موبايله</label><input id="nc-phone" inputmode="tel">
@@ -246,7 +248,7 @@ function saleNew(){
   const copts=customers.map(c=>({v:c.id,label:c.name,sub:c.phone||''}));
   const custHidden=document.getElementById('f-cust');
   if(copts.length)custHidden.value=copts[0].v;
-  const cpk=picker(custHidden,copts,null,'اختار العميل');
+  const cpk=picker(custHidden,copts,onCustOrder,'اختار العميل');
   document.getElementById('f-cust-host').appendChild(cpk);
   const paidIn=document.getElementById('f-paid');
   paidIn.addEventListener('input',()=>{paidIn.dataset.t='1';showRemain();});
@@ -264,7 +266,21 @@ function saleNew(){
     if(!paidIn.dataset.t)paidIn.value=t||'';
     showRemain();
   }
-  function addItem(){
+  async function onCustOrder(o){
+    window.__ord=null;
+    const host=document.getElementById('ord-host'); if(!host)return; host.innerHTML='';
+    const {data:ords}=await sb.from('pest_orders').select('*, pest_order_items(product_id,qty)').eq('customer_id',o.v).eq('status','open').order('created_at',{ascending:false}).limit(1);
+    const ord=(ords||[])[0];
+    if(!ord||!ord.pest_order_items||!ord.pest_order_items.length)return;
+    host.innerHTML=`<div class="msg ok" style="display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:right"><span>📝 للعميل ده طلب محفوظ (${ord.pest_order_items.length} صنف)</span><button type="button" class="back" id="ord-load" style="margin:0;white-space:nowrap">📥 حمّله</button></div>`;
+    document.getElementById('ord-load').onclick=()=>{
+      items.querySelectorAll('.item').forEach(x=>x.remove());
+      ord.pest_order_items.forEach(it=>addItem(it.product_id,it.qty));
+      window.__ord=ord.id;
+      host.innerHTML='<div class="msg ok">اتحمل الطلب ✔ كمّل الفاتورة عادي.</div>';
+    };
+  }
+  function addItem(pid,pqty){
     const d=document.createElement('div'); d.className='item';
     d.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
         <input type="hidden" class="pd"><div class="pk-host" style="flex:1"></div>
@@ -273,8 +289,11 @@ function saleNew(){
       <input class="pr" type="hidden">`;
     const pd=d.querySelector('.pd'), q=d.querySelector('.q'), pr=d.querySelector('.pr');
     const opts=products.map(p=>({v:p.id,label:p.name,sub:fmt(p.price)}));
-    if(opts.length){pd.value=opts[0].v;pr.value=products[0].price;}
-    d.querySelector('.pk-host').appendChild(picker(pd,opts,o=>{pr.value=products.find(p=>p.id===o.v)?.price||0;calc();},'اختار الصنف'));
+    if(pid){pd.value=pid;pr.value=(products.find(p=>p.id===pid)||{}).price||0;}
+    else if(opts.length){pd.value=opts[0].v;pr.value=products[0].price;}
+    if(pqty)q.value=pqty;
+    const pk=picker(pd,opts,o=>{pr.value=products.find(p=>p.id===o.v)?.price||0;calc();},'اختار الصنف');
+    d.querySelector('.pk-host').appendChild(pk); pk.refresh();
     d.querySelector('.mn').onclick=()=>{q.value=Math.max(0.5,(+q.value||1)-0.5);calc();};
     d.querySelector('.pl').onclick=()=>{q.value=(+q.value||0)+0.5;calc();};
     q.oninput=calc;
@@ -313,6 +332,7 @@ function saleNew(){
     if(ptype==='credit'&&paid>0)await sb.from('pest_payments').insert({customer_id:cid,amount:paid,method:pmethod,created_by:me.id});
     document.getElementById('save').disabled=false;
     if(e2){document.getElementById('fm').innerHTML='<div class="msg err">اتسجلت بدون أصناف، كلم الإدارة.</div>';return;}
+    if(window.__ord){await sb.from('pest_orders').update({status:'done',invoice_id:inv.id}).eq('id',window.__ord);window.__ord=null;}
     saleDone(inv.id);
   };
 }
@@ -471,6 +491,81 @@ async function myToday(back){
   document.querySelectorAll('.wab').forEach(b=>b.onclick=async()=>{const i=list[+b.dataset.i];const {data:its}=await sb.from('pest_invoice_items').select('*, pest_products(name,unit)').eq('invoice_id',i.id);shareInvoice(i,its);});
 }
 
+/* ---------------- ORDERS ---------------- */
+async function ordersPage(back){
+  let qry=sb.from('pest_orders').select('*, pest_customers(name,phone), pest_trucks(name), pest_order_items(id,qty,pest_products(name,unit))').eq('status','open').order('created_at',{ascending:false});
+  if(profile.role==='sales'&&profile.truck_id)qry=qry.eq('truck_id',profile.truck_id);
+  const {data:ords}=await qry;
+  const list=ords||[];
+  const canEdit=profile.role==='sales'||profile.role==='owner';
+  shell('طلبات العملاء',`<button class="back" id="bk">→ رجوع</button>
+  <div class="card"><h2>طلبات العملاء (${list.length})</h2>
+    <p class="small" style="margin-bottom:10px">اللي العملاء طالبوه قبل التحميل. جهزه على العربية، وأول ما تعمل فاتورة من الطلب بيتقفل لوحده.</p>
+    <button class="big go" id="o-new" style="margin-bottom:14px">+ سجل طلب جديد</button>
+    ${list.length?list.map((o,ix)=>`<div class="item">
+      <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap"><b>${esc(o.pest_customers.name)}</b><span class="cph">${esc((o.pest_trucks&&o.pest_trucks.name)||'-')} · ${fmtDT(o.created_at)}</span></div>
+      ${o.pest_order_items.map(it=>`<div style="font-size:14.5px;margin-top:4px">• ${esc(it.pest_products.name)} — ${fmt(it.qty)} ${esc(it.pest_products.unit)}</div>`).join('')}
+      ${o.note?`<div class="cph" style="margin-top:5px">ملاحظة: ${esc(o.note)}</div>`:''}
+      ${canEdit?`<div style="display:flex;gap:8px;margin-top:10px"><button class="back o-done" data-i="${ix}" style="margin:0;flex:1">✅ اتنفذت</button><button class="back o-del" data-i="${ix}" style="margin:0;flex:1;color:var(--red)">🗑 لغي</button></div>`:''}
+    </div>`).join(''):'<p class="small">مفيش طلبات مفتوحة.</p>'}
+  </div>`);
+  document.getElementById('bk').onclick=back;
+  document.getElementById('o-new').onclick=()=>orderNew(back);
+  document.querySelectorAll('.o-done').forEach(b=>b.onclick=async()=>{await sb.from('pest_orders').update({status:'done'}).eq('id',list[+b.dataset.i].id);ordersPage(back);});
+  document.querySelectorAll('.o-del').forEach(b=>b.onclick=async()=>{if(!confirm('تلغي الطلب ده؟'))return;await sb.from('pest_orders').update({status:'canceled'}).eq('id',list[+b.dataset.i].id);ordersPage(back);});
+}
+function orderNew(back){
+  shell('طلب جديد',`<button class="back" id="bk">→ رجوع</button>
+  <div class="card"><h2>طلب جديد من عميل</h2>
+    <label>العميل</label>
+    <input type="hidden" id="o-cust"><div id="o-cust-host"></div>
+    ${profile.truck_id?'':`<label style="margin-top:10px">العربية اللي هتخدمه</label><select id="o-truck">${trucks.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select>`}
+    <label style="margin-top:14px">الأصناف المطلوبة</label>
+    <div id="o-items"></div>
+    <button class="big" id="o-add" style="padding:12px;font-size:15px;justify-content:center">+ صنف تاني</button>
+    <label>ملاحظة (اختياري)</label><input id="o-note" placeholder="مثال: يتسلم بدري">
+    <div id="om"></div>
+    <button class="big go" id="o-save">احفظ الطلب</button>
+    <p class="small" style="margin-top:10px">عميل جديد؟ ضيفه الأول من شاشة بيع جديد.</p>
+  </div>`);
+  document.getElementById('bk').onclick=()=>ordersPage(back);
+  const oItems=document.getElementById('o-items');
+  const custHidden=document.getElementById('o-cust');
+  const copts=customers.map(c=>({v:c.id,label:c.name,sub:c.phone||''}));
+  if(copts.length)custHidden.value=copts[0].v;
+  document.getElementById('o-cust-host').appendChild(picker(custHidden,copts,null,'اختار العميل'));
+  function oAdd(){
+    const d=document.createElement('div'); d.className='item';
+    d.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+        <input type="hidden" class="pd"><div class="pk-host" style="flex:1"></div>
+        <button class="del">مسح ✕</button></div>
+      <div class="qty" style="margin-top:10px"><button type="button" class="mn">−</button><input class="q" type="number" min="0.5" step="0.5" value="1" inputmode="decimal"><button type="button" class="pl">+</button></div>`;
+    const pd=d.querySelector('.pd'), q=d.querySelector('.q');
+    const opts=products.map(p=>({v:p.id,label:p.name,sub:fmt(p.price)}));
+    if(opts.length)pd.value=opts[0].v;
+    d.querySelector('.pk-host').appendChild(picker(pd,opts,null,'اختار الصنف'));
+    d.querySelector('.mn').onclick=()=>{q.value=Math.max(0.5,(+q.value||1)-0.5);};
+    d.querySelector('.pl').onclick=()=>{q.value=(+q.value||0)+0.5;};
+    d.querySelector('.del').onclick=()=>d.remove();
+    oItems.appendChild(d);
+  }
+  document.getElementById('o-add').onclick=oAdd; oAdd();
+  document.getElementById('o-save').onclick=async()=>{
+    const cid=custHidden.value;
+    if(!cid){document.getElementById('om').innerHTML='<div class="msg err">اختار العميل.</div>';return;}
+    const rows=[...oItems.querySelectorAll('.item')].map(d=>({product_id:d.querySelector('.pd').value,qty:+d.querySelector('.q').value||0})).filter(r=>r.product_id);
+    if(!rows.length||rows.some(r=>r.qty<=0)){document.getElementById('om').innerHTML='<div class="msg err">راجع الكميات.</div>';return;}
+    document.getElementById('o-save').disabled=true;
+    const tid=profile.truck_id||(document.getElementById('o-truck')?document.getElementById('o-truck').value:null);
+    const {data:ord,error:e1}=await sb.from('pest_orders').insert({customer_id:cid,truck_id:tid,note:document.getElementById('o-note').value.trim()||null,created_by:me.id}).select().single();
+    if(e1){document.getElementById('om').innerHTML='<div class="msg err">الطلب ما اتسجلش: '+esc(e1.message)+'</div>';document.getElementById('o-save').disabled=false;return;}
+    const {error:e2}=await sb.from('pest_order_items').insert(rows.map(r=>({...r,order_id:ord.id})));
+    document.getElementById('o-save').disabled=false;
+    if(e2){document.getElementById('om').innerHTML='<div class="msg err">اتسجل بدون أصناف، كلم الإدارة.</div>';return;}
+    ordersPage(back);
+  };
+}
+
 /* ---------------- STOREKEEPER ---------------- */
 function storeHome(){
   mountHome('المخزن',[
@@ -483,6 +578,7 @@ function storeHome(){
   hm.appendChild(d);
   const m=d.querySelector('#more');
   m.appendChild(homeBtn('📥','توريد للمخزن','بضاعة جديدة داخلة المخزن',()=>moveStock('win',storeHome)));
+  m.appendChild(homeBtn('📝','طلبات العملاء','اللي العملاء طالبوه قبل التحميل',()=>ordersPage(storeHome)));
   m.appendChild(homeBtn('📊','الأرصدة','المخزن وكل عربية لوحدها',()=>storeStocks(storeHome)));
   m.appendChild(homeBtn('➕','إضافة منتج','منتج جديد بالسعر',()=>addProd(storeHome)));
 }
@@ -669,6 +765,7 @@ async function ownerHome(){
   document.getElementById('out').onclick=async e=>{e.preventDefault();await sb.auth.signOut();location.reload();};
   const hm=document.getElementById('hm');
   hm.appendChild(homeBtn('🧾','فواتير النهاردة','كل الفواتير بالتفصيل',()=>ownerToday(ownerHome),true));
+  hm.appendChild(homeBtn('📝','طلبات العملاء','الطلبات المفتوحة قبل التحميل',()=>ordersPage(ownerHome)));
   hm.appendChild(homeBtn('📊','الأرصدة','المخزن وكل عربية لوحدها',()=>storeStocks(ownerHome)));
   hm.appendChild(homeBtn('💰','المديونية','اللي على كل عميل',()=>ownerCredit(ownerHome)));
   hm.appendChild(homeBtn('🗓️','تقرير يوم تاني','اختار اليوم',()=>ownerReport(ownerHome)));
