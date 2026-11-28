@@ -441,20 +441,43 @@ function waOpen(inv,its){
   window.open('https://wa.me/'+ph+'?text='+encodeURIComponent(txt),'_blank');
 }
 async function custBal(cid){try{const {data}=await sb.from('pest_v_customer_balance').select('balance').eq('customer_id',cid).maybeSingle();return data?+data.balance:0;}catch(e){return 0;}}
+async function captureRootToPdf(fname,title){
+  await loadPdfLibs();
+  if(typeof html2canvas!=='function'||!window.jspdf||!window.jspdf.jsPDF)throw new Error('مكتبات PDF محملتش، ممكن النت ضعيف');
+  try{await document.fonts.ready;await document.fonts.load('400 16px Cairo');await document.fonts.load('700 16px Cairo');await document.fonts.load('800 16px Cairo');}catch(e){}
+  const el=document.getElementById('print-root');
+  const prev=el.getAttribute('style')||'';
+  el.style.cssText='display:block;position:fixed;left:-10000px;top:0;width:820px;min-width:820px;background:#fff;z-index:-1;direction:rtl;font-family:Cairo,system-ui,-apple-system,sans-serif;color:#111';
+  await new Promise(r=>setTimeout(r,60));
+  const w=Math.max(820,el.scrollWidth+8);
+  el.style.width=w+'px'; el.style.minWidth=w+'px';
+  await new Promise(r=>setTimeout(r,120));
+  let canvas;
+  try{canvas=await html2canvas(el,{scale:2,backgroundColor:'#ffffff',windowWidth:w,scrollX:0,scrollY:0,useCORS:true});}
+  finally{el.setAttribute('style',prev);}
+  const pdf=new jspdf.jsPDF({unit:'mm',format:'a4',orientation:'portrait'});
+  const pw=190,mTop=8,contentH=297-mTop-10;
+  const mmPerPx=pw/canvas.width;
+  const pagePx=Math.max(1,Math.floor(contentH/mmPerPx));
+  let y=0,first=true;
+  while(y<canvas.height){
+    const h=Math.min(pagePx,canvas.height-y);
+    const tmp=document.createElement('canvas');
+    tmp.width=canvas.width;tmp.height=h;
+    const ctx=tmp.getContext('2d');
+    ctx.fillStyle='#ffffff';ctx.fillRect(0,0,tmp.width,tmp.height);
+    ctx.drawImage(canvas,0,y,canvas.width,h,0,0,canvas.width,h);
+    if(!first)pdf.addPage();
+    pdf.addImage(tmp.toDataURL('image/jpeg',0.95),'JPEG',10,mTop,pw,h*mmPerPx);
+    first=false;y+=h;
+  }
+  return new File([pdf.output('blob')],fname,{type:'application/pdf'});
+}
 async function sharePrintRoot(fname,title){
   invBar('⏳ بيجهز الـ PDF… استنى ثواني');
   let file=null,blobUrl=null;
   try{
-    await loadPdfLibs();
-    if(typeof html2canvas!=='function'||!window.jspdf||!window.jspdf.jsPDF)throw new Error('مكتبات PDF محملتش، ممكن النت ضعيف');
-    const el=document.getElementById('print-root');
-    el.style.cssText='display:block;position:fixed;left:-10000px;top:0;width:760px;background:#fff;z-index:-1';
-    const canvas=await html2canvas(el,{scale:2,backgroundColor:'#ffffff'});
-    el.style.cssText='';
-    const pdf=new jspdf.jsPDF({unit:'mm',format:'a4'});
-    const pw=190, phh=canvas.height*pw/canvas.width;
-    pdf.addImage(canvas.toDataURL('image/jpeg',0.92),'JPEG',10,8,pw,Math.min(phh,281));
-    file=new File([pdf.output('blob')],fname,{type:'application/pdf'});
+    file=await captureRootToPdf(fname,title);
     blobUrl=URL.createObjectURL(file);
   }catch(e){invBar(null);alert('مشكلة في تجهيز الـ PDF: '+(e&&e.message?e.message:e));return;}
   if(navigator.canShare&&navigator.canShare({files:[file]})){
@@ -489,17 +512,8 @@ async function shareInvoice(inv,its){
   const waUrl=ph?('https://wa.me/'+ph+'?text='+encodeURIComponent('الفاتورة الرسمية اتنزلت عندك PDF. ارفقها هنا من علامة المشبك.')):'';
   let file=null,blobUrl=null;
   try{
-    await loadPdfLibs();
-    if(typeof html2canvas!=='function'||!window.jspdf||!window.jspdf.jsPDF)throw new Error('مكتبات الفاتورة محملتش، ممكن النت ضعيف');
     renderPrint(inv,its);
-    const el=document.getElementById('print-root');
-    el.style.cssText='display:block;position:fixed;left:-10000px;top:0;width:760px;background:#fff;z-index:-1';
-    const canvas=await html2canvas(el,{scale:2,backgroundColor:'#ffffff'});
-    el.style.cssText='';
-    const pdf=new jspdf.jsPDF({unit:'mm',format:'a4'});
-    const pw=190, phh=canvas.height*pw/canvas.width;
-    pdf.addImage(canvas.toDataURL('image/jpeg',0.92),'JPEG',10,8,pw,Math.min(phh,281));
-    file=new File([pdf.output('blob')],fname,{type:'application/pdf'});
+    file=await captureRootToPdf(fname,'فاتورة شركة لايق رقم '+inv.invoice_no);
     blobUrl=URL.createObjectURL(file);
   }catch(e){
     invBar(null);
@@ -1866,7 +1880,9 @@ async function custDetail(c,back){
     document.getElementById('print-root').innerHTML=`
       <div class="ph2"><div><div class="cname">${COMPANY}</div><div class="csub">كشف حساب عميل</div></div><div class="invno">${fmtDT(new Date().toISOString())}</div></div>
       <p style="font-size:13px;margin-top:6px">العميل: <b>${esc(c.name)}</b>${c.phone?' · '+esc(c.phone):''}${c.area?' · '+esc(c.area):''}</p>
-      <table style="margin-top:10px"><tr><th>الحركة</th><th>التاريخ</th><th>عليه</th><th>الرصيد</th></tr>${body}</table>
+      <table style="margin-top:10px;width:100%;table-layout:fixed;font-size:11.5px">
+        <colgroup><col style="width:44%"><col style="width:20%"><col style="width:18%"><col style="width:18%"></colgroup>
+        <tr><th style="text-align:right">الحركة</th><th style="text-align:right">التاريخ</th><th style="text-align:right">عليه</th><th style="text-align:right">الرصيد</th></tr>${body}</table>
       <div class="tot"><span>الرصيد المتبقي</span><span>${money(lastBal)}</span></div>
       <div class="foot">كشف حساب حتى ${fmtDT(new Date().toISOString())} — ${COMPANY}</div>`;
     sharePrintRoot('كشف-حساب.pdf','كشف حساب');
