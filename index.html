@@ -225,12 +225,14 @@ async function reloadRefs(){
 
 /* ---------------- LOGIN ---------------- */
 function loginPick(){
+  killBoot();
   root.innerHTML=`<div class="top">${LOGO}<h1>${COMPANY}</h1><div class="who">مين إنت؟</div></div>
   <div class="wrap">${ACCOUNTS.map(a=>`<button class="big" data-e="${a.email}"><span class="ic">${a.ic}</span><span>${a.name}<small>اضغط هنا لو إنت ${a.name}</small></span></button>`).join('')}
   <p class="small" style="text-align:center;margin-top:6px">بتسجل دخول مرة واحدة بس على الموبايل ده.</p></div>`;
   root.querySelectorAll('.big').forEach(b=>b.onclick=()=>loginPass(b.dataset.e));
 }
 function loginPass(email){
+  killBoot();
   const a=ACCOUNTS.find(x=>x.email===email);
   root.innerHTML=`<div class="top">${LOGO}<h1>${COMPANY}</h1><div class="who">${a.ic} ${a.name}</div></div>
   <div class="wrap"><button class="back" id="bk">→ رجوع</button>
@@ -253,6 +255,7 @@ function loginPass(email){
 
 /* ---------------- SHELL ---------------- */
 function killBoot(){const b=document.getElementById('boot');if(b)b.remove();}
+setTimeout(killBoot,4000);
 function shell(title,bodyHTML){
   killBoot();
   root.innerHTML=`<div class="top inline">${LOGO}<div><h1>${COMPANY}</h1><div class="who">${esc(profile.display_name)} · <a href="#" id="out">خروج</a></div></div><button id="bell" class="bellbtn" title="الإشعارات">🔔<span id="bellb" class="bbdg" style="display:none"></span></button></div>
