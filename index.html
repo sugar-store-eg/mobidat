@@ -160,6 +160,9 @@ tbody tr:active{background:#f7fbf8}
 </style>
 </head>
 <body>
+<div id="boot" style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#0f7b3f;color:#fff;z-index:99999;font-family:system-ui,-apple-system,Tahoma,sans-serif">
+  <div style="text-align:center"><div style="font-size:23px;font-weight:800;letter-spacing:0">شركة لايق</div><div style="font-size:13px;opacity:.85;margin-top:8px">لحظة…</div></div>
+</div>
 <div id="root"></div>
 <div id="print-root"></div>
 <script>
@@ -249,7 +252,9 @@ function loginPass(email){
 }
 
 /* ---------------- SHELL ---------------- */
+function killBoot(){const b=document.getElementById('boot');if(b)b.remove();}
 function shell(title,bodyHTML){
+  killBoot();
   root.innerHTML=`<div class="top inline">${LOGO}<div><h1>${COMPANY}</h1><div class="who">${esc(profile.display_name)} · <a href="#" id="out">خروج</a></div></div><button id="bell" class="bellbtn" title="الإشعارات">🔔<span id="bellb" class="bbdg" style="display:none"></span></button></div>
   <div class="wrap">${bodyHTML}</div>`;
   document.getElementById('out').onclick=async e=>{e.preventDefault();await sb.auth.signOut();location.reload();};
