@@ -397,7 +397,7 @@ async function myToday(back){
   shell('المندوب',`<button class="back" id="bk">→ رجوع</button>
   <div class="card"><h2>فواتير النهاردة (${list.length})</h2>
     <p style="font-weight:800;margin-bottom:10px">إجمالي: ${money(sum)}</p>
-    ${list.length?`<table><tr><th>رقم</th><th>العميل</th><th>الدفع</th><th>القيمة</th></tr>`+list.map(i=>`<tr><td>${i.invoice_no}</td><td>${esc(i.pest_customers.name)}</td><td>${i.payment_type==='cash'?'كاش':'آجل'}</td><td>${fmt(i.total)}</td></tr>`).join('')+`</table>`:'<p class="small">لسه مفيش فواتير.</p>'}
+    ${list.length?`<table><tr><th>رقم</th><th>العميل</th><th>القيمة</th><th>المدفوع</th><th>الباقي</th></tr>`+list.map(i=>{const pd=i.payment_type==='cash'?+i.total:+(i.paid_amount||0),rm=+i.total-pd;return `<tr><td>${i.invoice_no}</td><td>${esc(i.pest_customers.name)}</td><td><b>${fmt(i.total)}</b></td><td>${fmt(pd)}<div class="cph">${PAY[i.pay_method]||'كاش'}</div></td><td>${rm>0.001?`<b style="color:#c00">${fmt(rm)}</b>`:'✔'}</td></tr>`}).join('')+`</table>`:'<p class="small">لسه مفيش فواتير.</p>'}
   </div>`);
   document.getElementById('bk').onclick=back;
 }
@@ -578,7 +578,7 @@ async function ownerToday(back){
   const list=(invs||[]).filter(i=>cairoDay(new Date(i.created_at))===today);
   shell('المالك',`<button class="back" id="bk">→ رجوع</button>
   <div class="card"><h2>فواتير النهاردة (${list.length})</h2>
-    ${list.length?`<table><tr><th>رقم</th><th>العميل</th><th>العربية</th><th>الدفع</th><th>القيمة</th></tr>`+list.map(i=>`<tr><td>${i.invoice_no}</td><td>${esc(i.pest_customers.name)}</td><td>${esc(i.pest_trucks.name)}</td><td>${i.payment_type==='cash'?'كاش':'آجل'}</td><td>${fmt(i.total)}</td></tr>`).join('')+`</table>`:'<p class="small">مفيش فواتير النهاردة.</p>'}
+    ${list.length?`<table><tr><th>رقم</th><th>العميل</th><th>العربية</th><th>القيمة</th><th>المدفوع</th><th>الباقي</th></tr>`+list.map(i=>{const pd=i.payment_type==='cash'?+i.total:+(i.paid_amount||0),rm=+i.total-pd;return `<tr><td>${i.invoice_no}</td><td>${esc(i.pest_customers.name)}</td><td>${esc(i.pest_trucks.name)}</td><td><b>${fmt(i.total)}</b></td><td>${fmt(pd)}<div class="cph">${PAY[i.pay_method]||'كاش'}</div></td><td>${rm>0.001?`<b style="color:#c00">${fmt(rm)}</b>`:'✔'}</td></tr>`}).join('')+`</table>`:'<p class="small">مفيش فواتير النهاردة.</p>'}
   </div>`);
   document.getElementById('bk').onclick=back;
 }
