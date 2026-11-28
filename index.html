@@ -380,7 +380,7 @@ function renderPrint(inv,its){
   const rows=its.map((it,i)=>`<tr><td>${i+1}</td><td>${esc(it.pest_products.name)}</td><td>${fmt(it.qty)} ${esc(it.pest_products.unit)}</td><td>${fmt(it.unit_price)}</td><td>${fmt(it.qty*it.unit_price)}</td></tr>`).join('');
   document.getElementById('print-root').innerHTML=`
     <div class="ph2"><div><div class="cname">${COMPANY}</div><div class="csub">فاتورة مبيعات</div></div><div class="invno">فاتورة رقم ${inv.invoice_no}</div></div>
-    <p style="font-size:12px;color:#333">التاريخ: ${fmtDT(inv.created_at)} &nbsp;·&nbsp; ${esc(inv.pest_trucks.name)} &nbsp;·&nbsp; الدفع: ${PAY[inv.pay_method]||'كاش'}</p>
+    <p style="font-size:12px;color:#333">التاريخ: ${fmtDT(inv.created_at)} &nbsp;·&nbsp; ${esc((inv.pest_trucks&&inv.pest_trucks.name)||'-')} &nbsp;·&nbsp; الدفع: ${PAY[inv.pay_method]||'كاش'}</p>
     <p style="font-size:13px;margin-top:6px">العميل: <b>${esc(inv.pest_customers.name)}</b>${inv.pest_customers.phone?' &nbsp;·&nbsp; '+esc(inv.pest_customers.phone):''}${inv.pest_customers.area?' &nbsp;·&nbsp; '+esc(inv.pest_customers.area):''}</p>
     <table style="margin-top:10px"><tr><th>م</th><th>الصنف</th><th>الكمية</th><th>السعر</th><th>القيمة</th></tr>${rows}</table>
     <div class="tot"><span>الإجمالي</span><span>${money(inv.total)}</span></div>
@@ -455,7 +455,7 @@ async function myStock(back){
 }
 
 async function myToday(back){
-  const {data:invs}=await sb.from('pest_invoices').select('*, pest_customers(name,phone)').eq('truck_id',profile.truck_id).order('created_at',{ascending:false}).limit(100);
+  const {data:invs}=await sb.from('pest_invoices').select('*, pest_customers(name,phone), pest_trucks(name)').eq('truck_id',profile.truck_id).order('created_at',{ascending:false}).limit(100);
   const today=cairoDay(new Date());
   const list=(invs||[]).filter(i=>cairoDay(new Date(i.created_at))===today);
   const sum=list.reduce((t,i)=>t+ +i.total,0);
