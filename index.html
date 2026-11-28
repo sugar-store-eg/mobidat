@@ -254,7 +254,9 @@ function salesHome(){
   ]);
 }
 
-function saleNew(preset){
+async function saleNew(preset){
+  const {data:__stk}=await sb.from('pest_v_truck_stock').select('product_id,qty').eq('truck_id',profile.truck_id);
+  const HAVE={};(__stk||[]).forEach(r=>{HAVE[r.product_id]=+r.qty||0;});
   shell('المندوب',`<button class="back" id="bk">→ رجوع</button>
   <div class="card"><h2>فاتورة بيع</h2>
     <label>العميل</label>
@@ -327,13 +329,22 @@ function saleNew(preset){
     if(pid){pd.value=pid;pr.value=(products.find(p=>p.id===pid)||{}).price||0;}
     else if(opts.length){pd.value=opts[0].v;pr.value=products[0].price;}
     if(pqty)q.value=pqty;
-    const pk=picker(pd,opts,o=>{pr.value=products.find(p=>p.id===o.v)?.price||0;calc();},'اختار الصنف');
+    const stkLine=document.createElement('div'); stkLine.className='cph'; stkLine.style.marginTop='6px';
+    d.appendChild(stkLine);
+    const othersQty=pid=>{let t=0;items.querySelectorAll('.item').forEach(x=>{if(x!==d&&x.querySelector('.pd').value===pid)t+=+x.querySelector('.q').value||0;});return t;};
+    const avail=()=>(HAVE[pd.value]||0)-othersQty(pd.value);
+    const updStk=()=>{const av=avail();
+      if(av<=0){stkLine.innerHTML='<b style="color:#c00">غير متاح على العربية'+(HAVE[pd.value]?' — كله محجوز في الفاتورة دي':'')+'</b>';stkLine.style.color='#c00';}
+      else{stkLine.textContent='المتاح على العربية: '+fmt(av)+' '+((products.find(p=>p.id===pd.value)||{}).unit||'');stkLine.style.color='';}
+      return av;};
+    const cap=()=>{const av=avail();if(av<0)return;if((+q.value||0)>av&&av>=0){if(av>0)q.value=av;}updStk();};
+    const pk=picker(pd,opts,o=>{pr.value=products.find(p=>p.id===o.v)?.price||0;updStk();cap();calc();},'اختار الصنف');
     d.querySelector('.pk-host').appendChild(pk); pk.refresh();
-    d.querySelector('.mn').onclick=()=>{q.value=Math.max(0.5,(+q.value||1)-0.5);calc();};
-    d.querySelector('.pl').onclick=()=>{q.value=(+q.value||0)+0.5;calc();};
-    q.oninput=calc;
+    d.querySelector('.mn').onclick=()=>{q.value=Math.max(0.5,(+q.value||1)-0.5);updStk();calc();};
+    d.querySelector('.pl').onclick=()=>{const av=avail();let nv=(+q.value||0)+0.5;if(av>0&&nv>av)nv=av;q.value=Math.max(0.5,nv);updStk();calc();};
+    q.oninput=()=>{cap();calc();};
     d.querySelector('.del').onclick=()=>{d.remove();calc();};
-    items.appendChild(d); calc();
+    items.appendChild(d); updStk(); calc();
   }
   document.getElementById('add-it').onclick=addItem; addItem();
   if(preset&&preset.orderId&&preset.custId){
@@ -360,7 +371,9 @@ function saleNew(preset){
   document.getElementById('save').onclick=async()=>{
     const cid=document.getElementById('f-cust').value;
     if(!cid){document.getElementById('fm').innerHTML='<div class="msg err">اختار العميل.</div>';return;}
-    const rows=[...items.querySelectorAll('.item')].map(d=>({product_id:d.querySelector('.pd').value,qty:+d.querySelector('.q').value||0,unit_price:+d.querySelector('.pr').value||0}));
+    const rawRows=[...items.querySelectorAll('.item')].map(d=>({product_id:d.querySelector('.pd').value,qty:+d.querySelector('.q').value||0,unit_price:+d.querySelector('.pr').value||0}));
+    const merged={};rawRows.forEach(r=>{merged[r.product_id]=merged[r.product_id]||{product_id:r.product_id,qty:0,unit_price:r.unit_price};merged[r.product_id].qty+=r.qty;});
+    const rows=rawRows, agg=Object.values(merged);
     if(!rows.length||rows.some(r=>r.qty<=0)){document.getElementById('fm').innerHTML='<div class="msg err">راجع الكميات.</div>';return;}
     const total=rows.reduce((t,r)=>t+r.qty*r.unit_price,0);
     let paid=+document.getElementById('f-paid').value||0;
@@ -371,7 +384,7 @@ function saleNew(preset){
     document.getElementById('save').disabled=true;
     const {data:stk}=await sb.from('pest_v_truck_stock').select('product_id,qty').eq('truck_id',profile.truck_id);
     const have={};(stk||[]).forEach(r=>{have[r.product_id]=+r.qty||0;});
-    const short=rows.filter(r=>(have[r.product_id]||0)+0.001<r.qty);
+    const short=agg.filter(r=>(have[r.product_id]||0)+0.001<r.qty);
     if(short.length){
       const lines=short.map(r=>'• '+((products.find(p=>p.id===r.product_id)||{}).name||'')+': على العربية '+fmt(have[r.product_id]||0)+' والمطلوب '+fmt(r.qty));
       document.getElementById('fm').innerHTML='<div class="msg err">مش هينفع البيع، الكمية أكتر من اللي على العربية:<br>'+lines.join('<br>')+'<br>حمّل العربية من المخزن الأول.</div>';
@@ -1204,20 +1217,82 @@ const BK_TABLES=[
  ['pest_warehouse_in','إدخال المخزن'],['pest_loads','تحميل العربيات'],['pest_returns','المرتجعات'],
  ['pest_invoices','الفواتير'],['pest_invoice_items','بنود الفواتير'],['pest_payments','المدفوعات'],
  ['pest_orders','طلبات العملاء'],['pest_order_items','بنود الطلبات'],['pest_credit_notes','إشعارات الدائن'],['pest_credit_note_items','بنود إشعارات الدائن'],['pest_audit_log','سجل التغييرات'],['pest_profiles','المستخدمين']];
-function bkXML(){
-  return '<!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets>'+BK_TABLES.map(t=>'<x:ExcelWorksheet><x:Name>'+t[1]+'</x:Name><x:WorksheetOptions><x:DisplayRightToLeft/></x:WorksheetOptions></x:ExcelWorksheet>').join('')+'</x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]-->';
+function bkCrc32(bytes){
+  let tbl=bkCrc32.t;
+  if(!tbl){tbl=bkCrc32.t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=(c&1)?(0xEDB88320^(c>>>1)):(c>>>1);tbl[n]=c>>>0;}}
+  let crc=0xFFFFFFFF;
+  for(let i=0;i<bytes.length;i++)crc=tbl[(crc^bytes[i])&0xFF]^(crc>>>8);
+  return (crc^0xFFFFFFFF)>>>0;
 }
-function bkSheet(rows,err){
+function bkZip(files){
+  const enc=new TextEncoder(); const chunks=[]; const centrals=[]; let offset=0;
+  for(const f of files){
+    const name=enc.encode(f.name); const crc=bkCrc32(f.data);
+    const local=new Uint8Array(30+name.length+f.data.length);
+    const dv=new DataView(local.buffer);
+    dv.setUint32(0,0x04034b50,true); dv.setUint16(4,20,true); dv.setUint16(6,0x0800,true);
+    dv.setUint16(8,0,true); dv.setUint16(10,0,true); dv.setUint16(12,0x21,true);
+    dv.setUint32(14,crc,true); dv.setUint32(18,f.data.length,true); dv.setUint32(22,f.data.length,true);
+    dv.setUint16(26,name.length,true); dv.setUint16(28,0,true);
+    local.set(name,30); local.set(f.data,30+name.length);
+    const off0=offset; chunks.push(local); offset+=local.length;
+    const c=new Uint8Array(46+name.length);
+    const cd=new DataView(c.buffer);
+    cd.setUint32(0,0x02014b50,true); cd.setUint16(4,20,true); cd.setUint16(6,20,true); cd.setUint16(8,0x0800,true);
+    cd.setUint16(10,0,true); cd.setUint16(12,0,true); cd.setUint16(14,0x21,true);
+    cd.setUint32(16,crc,true); cd.setUint32(20,f.data.length,true); cd.setUint32(24,f.data.length,true);
+    cd.setUint16(28,name.length,true); cd.setUint16(30,0,true); cd.setUint16(32,0,true);
+    cd.setUint16(34,0,true); cd.setUint16(36,0,true); cd.setUint32(38,0,true);
+    cd.setUint32(42,off0,true);
+    c.set(name,46); centrals.push(c);
+  }
+  let cdSize=0; centrals.forEach(c=>cdSize+=c.length);
+  const end=new Uint8Array(22); const ed=new DataView(end.buffer);
+  ed.setUint32(0,0x06054b50,true); ed.setUint16(4,0,true); ed.setUint16(6,0,true);
+  ed.setUint16(8,files.length,true); ed.setUint16(10,files.length,true);
+  ed.setUint32(12,cdSize,true); ed.setUint32(16,offset,true); ed.setUint16(20,0,true);
+  const all=new Uint8Array(offset+cdSize+22); let pos=0;
+  chunks.forEach(c=>{all.set(c,pos);pos+=c.length;});
+  centrals.forEach(c=>{all.set(c,pos);pos+=c.length;});
+  all.set(end,pos);
+  return all;
+}
+function bkXmlEsc(v){return String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g,'');}
+function bkColL(n){let s='';while(n>0){const m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=Math.floor((n-1)/26);}return s;}
+function bkSheetXml(rows,err){
   const cols=rows.length?Object.keys(rows[0]):[];
-  if(!cols.length) return '<table><tr><td>'+esc(err||'مفيش بيانات')+'</td></tr></table>';
-  const th=cols.map(c=>'<td style="background:#0f7b3f;color:#fff;font-weight:700">'+esc(c)+'</td>').join('');
-  const body=rows.map(r=>'<tr>'+cols.map(c=>'<td>'+esc(r[c]===null||r[c]===undefined?'':r[c])+'</td>').join('')+'</tr>').join('');
-  return '<table><tr>'+th+'</tr>'+body+'</table>';
+  let out='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView rightToLeft="1" workbookViewId="0"/></sheetViews><sheetData>';
+  if(!cols.length){
+    out+='<row r="1"><c r="A1" t="inlineStr"><is><t>'+bkXmlEsc(err||'مفيش بيانات')+'</t></is></c></row>';
+  }else{
+    out+='<row r="1">'+cols.map((c,i)=>'<c r="'+bkColL(i+1)+'1" t="inlineStr"><is><t>'+bkXmlEsc(c)+'</t></is></c>').join('')+'</row>';
+    rows.forEach((r,ri)=>{
+      out+='<row r="'+(ri+2)+'">'+cols.map((c,i)=>{
+        const v=r[c]; if(v===null||v===undefined||v==='')return '';
+        const ref=bkColL(i+1)+(ri+2);
+        if(typeof v==='number'&&isFinite(v))return '<c r="'+ref+'"><v>'+v+'</v></c>';
+        return '<c r="'+ref+'" t="inlineStr"><is><t>'+bkXmlEsc(v)+'</t></is></c>';
+      }).join('')+'</row>';
+    });
+  }
+  return out+'</sheetData></worksheet>';
+}
+function bkXlsx(sheets){
+  const enc=new TextEncoder();
+  const escN=n=>bkXmlEsc(n).replace(/[\[\]\:\*\?\/\\]/g,'').slice(0,31)||'Sheet';
+  const wb='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'+sheets.map((x,i)=>'<sheet name="'+escN(x.name)+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>').join('')+'</sheets></workbook>';
+  const rels='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+sheets.map((x,i)=>'<Relationship Id="rId'+(i+1)+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet'+(i+1)+'.xml"/>').join('')+'<Relationship Id="rId'+(sheets.length+1)+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>';
+  const ct='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'+sheets.map((x,i)=>'<Override PartName="/xl/worksheets/sheet'+(i+1)+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('')+'</Types>';
+  const rootRels='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>';
+  const styles='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts><fills count="1"><fill><patternFill patternType="none"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="1"><xf/></cellXfs></styleSheet>';
+  const files=[{name:'[Content_Types].xml',data:enc.encode(ct)},{name:'_rels/.rels',data:enc.encode(rootRels)},{name:'xl/workbook.xml',data:enc.encode(wb)},{name:'xl/_rels/workbook.xml.rels',data:enc.encode(rels)},{name:'xl/styles.xml',data:enc.encode(styles)}];
+  sheets.forEach((x,i)=>files.push({name:'xl/worksheets/sheet'+(i+1)+'.xml',data:enc.encode(x.xml)}));
+  return bkZip(files);
 }
 async function backupAll(back){
   shell('المالك',`<button class="back" id="bk">→ رجوع</button>
   <div class="card"><h2>💾 نسخة احتياطية</h2>
-    <p class="small">بينزّل كل بيانات الشركة في ملف إكسل واحد — كل جدول في صفحة لوحده.</p>
+    <p class="small">بينزّل كل بيانات الشركة في ملف إكسل حقيقي (.xlsx) — كل جدول في صفحة لوحده، وبيفتح في إكسل وجوجل شيتس وعلى الموبايل.</p>
     <p class="small">احفظ الملف بره الموقع (تليفونك أو جوجل درايف). لو حصلت مشكلة في السيرفر، الملف ده هو اللي ترجع منه.</p>
     <button class="big go" id="bkgo">نزّل النسخة دلوقتي</button>
     <div id="bkst" class="small" style="margin-top:10px"></div>
@@ -1226,7 +1301,7 @@ async function backupAll(back){
   document.getElementById('bkgo').onclick=async()=>{
     const st=document.getElementById('bkst'), btn=document.getElementById('bkgo');
     btn.disabled=true; btn.style.opacity=.6;
-    let parts='';
+    const sheets=[];
     for(let i=0;i<BK_TABLES.length;i++){
       const [t,label]=BK_TABLES[i];
       st.textContent='بيجهّز: '+label+' ('+(i+1)+'/'+BK_TABLES.length+')';
@@ -1238,16 +1313,16 @@ async function backupAll(back){
         if(!data||data.length<1000)break;
         from+=1000;
       }
-      parts+=bkSheet(rows,err);
+      sheets.push({name:label, xml:bkSheetXml(rows,err)});
     }
-    const html='<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8">'+bkXML()+'<style>td{font-family:Arial;font-size:12px;border:1px solid #ddd;padding:2px}</style></head><body>'+parts+'</body></html>';
-    const blob=new Blob(['\ufeff'+html],{type:'application/vnd.ms-excel;charset=utf-8'});
+    const bytes=bkXlsx(sheets);
+    const blob=new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
     const a=document.createElement('a');
     a.href=URL.createObjectURL(blob);
-    a.download='لايق-نسخة-'+cairoDay(new Date())+'.xls';
+    a.download='لايق-نسخة-'+cairoDay(new Date())+'.xlsx';
     document.body.appendChild(a); a.click();
     setTimeout(()=>{try{URL.revokeObjectURL(a.href);a.remove();}catch(e){}},3000);
-    st.innerHTML='<b style="color:#0f7b3f">✔ الملف نزل. احفظه على تليفونك أو ارفعه على درايف.</b>';
+    st.innerHTML='<b style="color:#0f7b3f">✔ الملف نزل ('+sheets.length+' صفحة). افتحه في إكسل أو ارفعه على جوجل درايف وهيفتح في شيتس.</b>';
     btn.disabled=false; btn.style.opacity=1;
   };
 }
