@@ -971,7 +971,8 @@ async function storeHome(){
     homeBtn('🚚','تحميل عربية','اطلع بضاعة من المخزن لعربية',()=>moveStock('load',storeHome),true),
     homeBtn('⏳','صلاحية قريبة','بضاعة قربت تنتهي','حددناها ٩٠ يوم',()=>expirySoon(storeHome)),
     homeBtn('📉','نواقص المخزن','أصناف تحت حد الأمان',()=>lowStock(storeHome)),
-    homeBtn('📨','ملاحظات المندوبين',nNotes?('عندك '+nNotes+' ملاحظة جديدة'):'كل الملاحظات اتقرت',()=>notesPage(storeHome),nNotes>0),
+    homeBtn('📨','الملاحظات',nNotes?('عندك '+nNotes+' ملاحظة جديدة'):'كل الملاحظات اتقرت',()=>notesPage(storeHome),nNotes>0),
+    homeBtn('✍️','ملاحظة للمالك','اكتب للمالك أي حاجة عن المخزن',()=>storeNoteNew(storeHome)),
     homeBtn('📋','مهام من المالك',nTasks?('عندك '+nTasks+' مهمة مفتوحة'):'مفيش مهام مفتوحة',()=>staffTasks(storeHome),nTasks>0),
     homeBtn('↩️','استلام مرتجع','الباقي راجع من عربية',()=>moveStock('ret',storeHome),true),
   ]);
@@ -1616,7 +1617,39 @@ async function noteNew(back){
     const {error}=await sb.from('pest_tasks').insert({body,target:'mgmt',kind:'note',reason,invoice_id:iid,created_by:me.id,sender_name:profile.display_name||'',audio_path:apath,audio_dur:v?v.dur:null});
     if(error){document.getElementById('nm').innerHTML='<div class="msg err">ما اتبعتتش: '+esc(error.message)+'</div>';document.getElementById('ns').disabled=false;return;}
     try{const u=(await roleUids('owner')).concat(await roleUids('storekeeper'));const tn=(trucks.find(t=>t.id===profile.truck_id)||{}).name||'مندوب';await notify(u,'note','ملاحظة من '+tn+' 📨',body.slice(0,140)+(v?' · رسالة صوتية '+v.dur+'ث':''),iid,null);}catch(e){}
-    shell('ملاحظة للإدارة',`<div class="card done"><div class="tick">📨</div><div class="no">اتبعتت للإدارة ✔</div><p class="small">المالك والمخزن هيشوفوها في ملاحظات المندوبين.</p><div id="dn" style="margin-top:14px"></div></div>`);
+    shell('ملاحظة للإدارة',`<div class="card done"><div class="tick">📨</div><div class="no">اتبعتت للإدارة ✔</div><p class="small">المالك والمخزن هيشوفوها في شاشة الملاحظات.</p><div id="dn" style="margin-top:14px"></div></div>`);
+    document.getElementById('dn').appendChild(homeBtn('🏠','الرئيسية','',back));
+  };
+}
+const SREASONS=['نقص في صنف','بضاعة تالفة','مشكلة في تحميل عربية','مشكلة في مرتجع','أخرى'];
+async function storeNoteNew(back){
+  shell('ملاحظة للمالك',`<button class="back" id="bk">→ رجوع</button>
+  <div class="card"><h2>✍️ ابعت ملاحظة للمالك</h2>
+    <label>الموضوع</label>
+    <div id="rz">${SREASONS.map((r,i)=>`<button class="rz${i===0?' sel':''}" data-i="${i}" style="margin:4px 4px 0 0;padding:10px 12px;border-radius:12px;border:1.5px solid var(--line);background:#fff;font-family:inherit;font-size:14px">${esc(r)}</button>`).join('')}</div>
+    <label style="margin-top:10px">التفاصيل</label>
+    <textarea id="nt" rows="4" style="width:100%;font-family:inherit;font-size:16px;border:1.5px solid var(--line);border-radius:14px;padding:10px;resize:vertical" placeholder="مثال: صنف كذا خلص من المخزن ومحتاج توريد"></textarea>
+    <div id="vhost" style="margin-top:12px"></div>
+    <div id="nm"></div>
+    <button class="big go" id="ns">ابعت للمالك</button>
+  </div>`);
+  document.getElementById('bk').onclick=back;
+  document.querySelectorAll('.rz').forEach(b=>b.onclick=()=>{document.querySelectorAll('.rz').forEach(x=>{x.classList.remove('sel');x.style.borderColor='var(--line)';x.style.background='#fff';});b.classList.add('sel');b.style.borderColor='var(--g)';b.style.background='var(--gl)';});
+  attachVoiceRecorder('vhost');
+  document.getElementById('ns').onclick=async()=>{
+    const sel=document.querySelector('.rz.sel');
+    const reason=SREASONS[+sel.dataset.i];
+    const txt=document.getElementById('nt').value.trim();
+    const v=window.__voice;
+    if(!txt && !v){ document.getElementById('nm').innerHTML='<div class="msg err">اكتب التفاصيل أو سجل رسالة صوتية</div>'; return; }
+    const body='[المخزن] '+reason+(txt?' — '+txt:'')+(v?' 🎙️':'');
+    document.getElementById('ns').disabled=true;
+    let apath=null;
+    if(v){ try{ apath=await uploadVoice(v.blob,'mgmt',v.ext); }catch(e){ document.getElementById('nm').innerHTML='<div class="msg err">الصوت ما اتحفظش: '+esc(e.message||e)+'</div>'; document.getElementById('ns').disabled=false; return; } }
+    const {error}=await sb.from('pest_tasks').insert({body,target:'mgmt',kind:'note',reason,invoice_id:null,created_by:me.id,sender_name:profile.display_name||'المخزن',audio_path:apath,audio_dur:v?v.dur:null});
+    if(error){document.getElementById('nm').innerHTML='<div class="msg err">ما اتبعتتش: '+esc(error.message)+'</div>';document.getElementById('ns').disabled=false;return;}
+    try{const u=await roleUids('owner');await notify(u,'note','ملاحظة من المخزن 📨',(reason+(txt?' · '+txt:'')).slice(0,140)+(v?' · رسالة صوتية '+v.dur+'ث':''),null,null);}catch(e){}
+    shell('ملاحظة للمالك',`<div class="card done"><div class="tick">📨</div><div class="no">وصلت للمالك ✔</div><p class="small">هتلاقيها في شاشة الملاحظات، والمالك هيتشعر بيها على طول.</p><div id="dn" style="margin-top:14px"></div></div>`);
     document.getElementById('dn').appendChild(homeBtn('🏠','الرئيسية','',back));
   };
 }
@@ -1625,15 +1658,19 @@ async function notesPage(back){
   const ids=[...new Set((rows||[]).map(r=>r.invoice_id).filter(Boolean))];
   let imap={};
   if(ids.length){try{const {data:ii}=await sb.from('pest_invoices').select('id,invoice_no').in('id',ids);(ii||[]).forEach(i=>imap[i.id]=i.invoice_no);}catch(e){}}
-  shell('ملاحظات المندوبين',`<button class="back" id="bk">→ رجوع</button>
-  <div class="card"><h2>📨 ملاحظات المندوبين (${(rows||[]).filter(r=>r.status!=='done').length} مفتوحة)</h2>
+  const RROLE={owner:'المالك',storekeeper:'المخزن',sales:'مندوب'};
+  let RMAP={};
+  const uids=[...new Set((rows||[]).map(r=>r.created_by).filter(Boolean))];
+  if(uids.length){try{const {data:pp}=await sb.from('pest_profiles').select('user_id,role').in('user_id',uids);(pp||[]).forEach(p=>RMAP[p.user_id]=p.role);}catch(e){}}
+  shell('الملاحظات',`<button class="back" id="bk">→ رجوع</button>
+  <div class="card"><h2>📨 الملاحظات (${(rows||[]).filter(r=>r.status!=='done').length} مفتوحة)</h2>
   ${rows&&rows.length?rows.map(r=>`<div class="item" style="text-align:right;${r.status==='done'?'opacity:.55':''}">
     <div style="font-weight:700;font-size:16px">${esc(r.reason||'ملاحظة')}</div>
     <div class="small" style="margin-top:2px">${esc(r.body||'')}</div>
-    <div class="cph" style="margin:4px 0">${esc(r.sender_name||'مندوب')} · ${fmtDT(r.created_at)}${r.invoice_id&&imap[r.invoice_id]?' · فاتورة '+imap[r.invoice_id]:''}${r.read_at?' · اتقرت '+fmtDT(r.read_at):''}</div>
+    <div class="cph" style="margin:4px 0">${esc(r.sender_name||'مستخدم')}${r.created_by===me.id?' (أنت)':' · '+(RROLE[RMAP[r.created_by]]||'')} · ${fmtDT(r.created_at)}${r.invoice_id&&imap[r.invoice_id]?' · فاتورة '+imap[r.invoice_id]:''}${r.read_at?' · اتقرت '+fmtDT(r.read_at):''}</div>
     ${r.audio_path?`<button class="pv" data-p="${r.audio_path}" style="margin:4px 0;padding:8px 12px;border-radius:12px;border:1.5px solid var(--g);background:#fff;color:var(--g);font-family:inherit;font-size:14px;font-weight:800;cursor:pointer">▶️ اسمع الرسالة${r.audio_dur?' ('+r.audio_dur+'ث)':''}</button>`:''}
     ${r.status!=='done'?`<button class="big go" data-id="${r.id}" data-s="${r.status==='sent'?'read':'done'}" style="padding:8px;font-size:14px">${r.status==='sent'?'تم الاطلاع ✔':'تم الحل ✔✔'}</button>`:'<div class="cph" style="color:#0f7b3f;font-weight:800">اتحلت ✔</div>'}
-  </div>`).join(''):'<p class="small" style="text-align:center;padding:14px">مفيش ملاحظات من المندوبين.</p>'}
+  </div>`).join(''):'<p class="small" style="text-align:center;padding:14px">مفيش ملاحظات لسه.</p>'}
   </div>`);
   document.getElementById('bk').onclick=back;
   document.querySelectorAll('.pv').forEach(b=>b.onclick=()=>playVoice(b.dataset.p));
@@ -1973,7 +2010,7 @@ async function ownerHome(){
   hm.appendChild(homeBtn('💾','نسخة احتياطية','كل البيانات في ملف إكسل',()=>backupAll(ownerHome)));
   hm.appendChild(homeBtn('📋','سجل التغييرات','إلغاء وتعديل وإشعارات الدائن',()=>ownerAudit(ownerHome)));
   hm.appendChild(homeBtn('📋','مهام للفريق','ابعت مهمة للمخزن أو عربية، وتابع التنفيذ',()=>tasksPage(ownerHome)));
-  hm.appendChild(homeBtn('📨','ملاحظات المندوبين',nNotes?('عندك '+nNotes+' ملاحظة جديدة'):'كل الملاحظات اتقرت',()=>notesPage(ownerHome),nNotes>0));
+  hm.appendChild(homeBtn('📨','الملاحظات',nNotes?('عندك '+nNotes+' ملاحظة جديدة'):'كل الملاحظات اتقرت',()=>notesPage(ownerHome),nNotes>0));
 }
 
 async function ownerToday(back){
