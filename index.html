@@ -1042,6 +1042,61 @@ async function notify(uids,type,title,body,invoiceId,taskId){
   try{const rows=[...new Set((uids||[]).filter(u=>u&&u!==me.id))].map(u=>({user_id:u,type,title,body:body||'',invoice_id:invoiceId||null,task_id:taskId||null}));
   if(rows.length)await sb.from('pest_notifications').insert(rows);}catch(e){}
 }
+async function uploadVoice(blob,target,ext){
+  const path=target+'/'+(crypto.randomUUID?crypto.randomUUID():('v'+Date.now()+Math.random().toString(36).slice(2)))+'.'+(ext||'webm');
+  const {error}=await sb.storage.from('pest-voice').upload(path,blob,{contentType:blob.type||'audio/webm'});
+  if(error)throw error;
+  return path;
+}
+async function playVoice(path){
+  try{
+    const {data,error}=await sb.storage.from('pest-voice').createSignedUrl(path,3600);
+    if(error||!data||!data.signedUrl){alert('الصوت مش متاح دلوقتي.');return;}
+    const a=new Audio(data.signedUrl); await a.play();
+  }catch(e){alert('الصوت مش اتشغل.');}
+}
+function attachVoiceRecorder(hostId){
+  const host=document.getElementById(hostId); if(!host)return;
+  window.__voice=null;
+  host.innerHTML=`<button id="vrec" style="padding:10px 14px;border-radius:14px;border:1.5px solid var(--g);background:#fff;color:var(--g);font-family:inherit;font-size:15px;font-weight:800;cursor:pointer">🎙️ سجّل رسالة صوتية</button><div id="vprev"></div>`;
+  const btn=document.getElementById('vrec'), prev=document.getElementById('vprev');
+  let rec=null,chunks=[],stream=null,t0=0,timer=null;
+  btn.onclick=async()=>{
+    if(rec&&rec.state==='recording'){ try{rec.stop();}catch(e){} return; }
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||typeof MediaRecorder==='undefined'){ prev.innerHTML='<div class="msg err">الموبايل ده مش بيدعم التسجيل من المتصفح.</div>'; return; }
+    try{ stream=await navigator.mediaDevices.getUserMedia({audio:true}); }
+    catch(e){ prev.innerHTML='<div class="msg err">الميكروفون مش متاح. لازم تسمح للموقع باستخدام الميكروفون من إعدادات المتصفح.</div>'; return; }
+    let mt='';
+    try{
+      if(MediaRecorder.isTypeSupported){
+        if(MediaRecorder.isTypeSupported('audio/webm;codecs=opus'))mt='audio/webm;codecs=opus';
+        else if(MediaRecorder.isTypeSupported('audio/mp4'))mt='audio/mp4';
+        else if(MediaRecorder.isTypeSupported('audio/webm'))mt='audio/webm';
+      }
+    }catch(e){}
+    try{ rec=mt?new MediaRecorder(stream,{mimeType:mt}):new MediaRecorder(stream); }catch(e){ try{rec=new MediaRecorder(stream);}catch(e2){ prev.innerHTML='<div class="msg err">التسجيل مش شغال على المتصفح ده.</div>'; return; } }
+    chunks=[];
+    rec.ondataavailable=e=>{ if(e.data&&e.data.size)chunks.push(e.data); };
+    rec.onstop=()=>{
+      clearInterval(timer);
+      const dur=Math.max(1,Math.round((Date.now()-t0)/1000));
+      const type=rec.mimeType||mt||'audio/webm';
+      const blob=new Blob(chunks,{type});
+      const url=URL.createObjectURL(blob);
+      const ext=type.indexOf('mp4')>=0?'m4a':'webm';
+      window.__voice={blob,dur,ext};
+      prev.innerHTML=`<audio controls src="${url}" style="width:100%;margin-top:8px"></audio>
+        <div class="cph">مدة التسجيل: ${dur} ثانية</div>
+        <button id="vrr" style="margin-top:6px;padding:8px 12px;border-radius:12px;border:1.5px solid var(--line);background:#fff;font-family:inherit;font-size:14px;cursor:pointer">🔄 سجّل تاني</button>`;
+      document.getElementById('vrr').onclick=()=>{window.__voice=null;prev.innerHTML='';btn.textContent='🎙️ سجّل رسالة صوتية';};
+      btn.textContent='🎙️ سجّل من جديد';
+      if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}
+    };
+    rec.start(); t0=Date.now();
+    btn.textContent='⏹️ وقّف التسجيل';
+    timer=setInterval(()=>{const sec=Math.round((Date.now()-t0)/1000);btn.textContent='⏹️ وقّف التسجيل ('+sec+'ث)';},500);
+  };
+}
 async function notifyLowStock(truckId,truckName,pids){
   try{
     if(!truckId)return;
@@ -1238,6 +1293,7 @@ async function tasksPage(back){
     <textarea id="tb" rows="3" style="width:100%;font-family:inherit;font-size:16px;border:1.5px solid var(--line);border-radius:14px;padding:10px;resize:vertical"></textarea>
     <label style="margin-top:8px">لمين؟</label>
     <div id="tgts">${canTargets.map(t=>`<label class="small" style="display:block;margin:4px 0"><input type="checkbox" value="${t.v}"> ${esc(t.label)}</label>`).join('')}</div>
+    <div id="vhost" style="margin-top:12px"></div>
     <div id="tm"></div>
     <button class="big go" id="tsend">ابعت المهمة</button>
   </div>
@@ -1245,14 +1301,18 @@ async function tasksPage(back){
   ${rows&&rows.length?`<table><tr><th>المهمة</th><th>لمين</th><th>الحالة</th></tr>`+rows.map(r=>`<tr><td>${esc(r.body)}<div class="cph">${esc(r.sender_name||'')} · ${fmtDT(r.created_at)}</div></td><td>${esc(tgtLabel(r.target))}</td><td><b>${STL[r.status]||r.status}</b><div class="cph">${r.done_at?'اتعملت '+fmtDT(r.done_at):(r.read_at?'اتقرت '+fmtDT(r.read_at):'')}</div></td></tr>`).join('')+`</table>`:'<p class="small">مفيش مهام لسه.</p>'}
   </div>`);
   document.getElementById('bk').onclick=back;
+  attachVoiceRecorder('vhost');
   document.getElementById('tsend').onclick=async()=>{
-    const body=document.getElementById('tb').value.trim();
+    const v=window.__voice;
+    const body=document.getElementById('tb').value.trim()||(v?'رسالة صوتية':'');
     const ts=[...document.querySelectorAll('#tgts input:checked')].map(c=>c.value);
     if(!body){document.getElementById('tm').innerHTML='<div class="msg err">اكتب المهمة الأول.</div>';return;}
     if(!ts.length){document.getElementById('tm').innerHTML='<div class="msg err">اختار مين المفروض يشوفها.</div>';return;}
-    const {error}=await sb.from('pest_tasks').insert(ts.map(t=>({body,target:t,created_by:me.id,sender_name:profile.display_name||''})));
+    let __paths={};
+    if(v){for(const t of ts){try{__paths[t]=await uploadVoice(v.blob,t,v.ext);}catch(e){}}}
+    const {error}=await sb.from('pest_tasks').insert(ts.map(t=>({body,target:t,created_by:me.id,sender_name:profile.display_name||'',audio_path:__paths[t]||null,audio_dur:v?v.dur:null})));
     if(error){document.getElementById('tm').innerHTML='<div class="msg err">ما اتبعتتش: '+esc(error.message)+'</div>';return;}
-    try{let __r=[];for(const t of ts){__r=__r.concat(t==='store'?await roleUids('storekeeper'):await truckRepUids(t));}await notify(__r,'task','مهمة جديدة من '+(profile.display_name||'الإدارة'),body.slice(0,140),null,null);}catch(e){}
+    try{let __r=[];for(const t of ts){__r=__r.concat(t==='store'?await roleUids('storekeeper'):await truckRepUids(t));}await notify(__r,'task','مهمة جديدة من '+(profile.display_name||'الإدارة'),body.slice(0,140)+(v?' · رسالة صوتية '+v.dur+'ث':''),null,null);}catch(e){}
     tasksPage(back);
   };
 }
@@ -1264,11 +1324,13 @@ async function staffTasks(back){
   ${rows.length?rows.map(r=>`<div class="item" style="text-align:right">
     <div style="font-weight:700;font-size:16px">${esc(r.body)}</div>
     <div class="cph" style="margin:4px 0">من: ${esc(r.sender_name||'المالك')} · ${fmtDT(r.created_at)}</div>
+    ${r.audio_path?`<button class="pv" data-p="${r.audio_path}" style="margin:4px 0;padding:8px 12px;border-radius:12px;border:1.5px solid var(--g);background:#fff;color:var(--g);font-family:inherit;font-size:14px;font-weight:800;cursor:pointer">▶️ اسمع الرسالة${r.audio_dur?' ('+r.audio_dur+'ث)':''}</button>`:''}
     ${r.status==='sent'?`<button class="big go" data-id="${r.id}" data-s="read" style="padding:10px;font-size:15px">وصلتني ✔</button>`
       :`<button class="big go" data-id="${r.id}" data-s="done" style="padding:10px;font-size:15px">تم ✔✔</button>`}
   </div>`).join(''):'<p class="small">مفيش مهام مفتوحة. كله تمام 👌</p>'}
   </div>`);
   document.getElementById('bk').onclick=back;
+  document.querySelectorAll('.pv').forEach(b=>b.onclick=()=>playVoice(b.dataset.p));
   document.querySelectorAll('[data-s]').forEach(b=>b.onclick=async()=>{
     b.disabled=true;
     const upd=b.dataset.s==='read'?{status:'read',read_at:new Date().toISOString()}:{status:'done',done_at:new Date().toISOString()};
@@ -1290,21 +1352,26 @@ async function noteNew(back){
     <textarea id="nt" rows="3" style="width:100%;font-family:inherit;font-size:16px;border:1.5px solid var(--line);border-radius:14px;padding:10px;resize:vertical" placeholder="اكتب أي تفاصيل تفيد الإدارة"></textarea>
     <label>فاتورة (اختياري)</label>
     <select id="ni"><option value="">مفيش فاتورة</option>${invs.map(i=>`<option value="${i.id}">${i.invoice_no} — ${esc(i.pest_customers?i.pest_customers.name:'')}</option>`).join('')}</select>
+    <div id="vhost" style="margin-top:12px"></div>
     <div id="nm"></div>
     <button class="big go" id="ns">ابعت الملاحظة</button>
   </div>`);
   document.getElementById('bk').onclick=back;
   document.querySelectorAll('.rz').forEach(b=>b.onclick=()=>{document.querySelectorAll('.rz').forEach(x=>{x.classList.remove('sel');x.style.borderColor='var(--line)';x.style.background='#fff';});b.classList.add('sel');b.style.borderColor='var(--g)';b.style.background='var(--gl)';});
+  attachVoiceRecorder('vhost');
   document.getElementById('ns').onclick=async()=>{
     const sel=document.querySelector('.rz.sel');
     const reason=NREASONS[+sel.dataset.i];
     const txt=document.getElementById('nt').value.trim();
     const iid=document.getElementById('ni').value||null;
-    const body=reason+(txt?' — '+txt:'');
+    const v=window.__voice;
+    const body=reason+(txt?' — '+txt:'')+(v?' 🎙️':'');
     document.getElementById('ns').disabled=true;
-    const {error}=await sb.from('pest_tasks').insert({body,target:'mgmt',kind:'note',reason,invoice_id:iid,created_by:me.id,sender_name:profile.display_name||''});
+    let apath=null;
+    if(v){ try{ apath=await uploadVoice(v.blob,'mgmt',v.ext); }catch(e){ document.getElementById('nm').innerHTML='<div class="msg err">الصوت ما اتحفظش: '+esc(e.message||e)+'</div>'; document.getElementById('ns').disabled=false; return; } }
+    const {error}=await sb.from('pest_tasks').insert({body,target:'mgmt',kind:'note',reason,invoice_id:iid,created_by:me.id,sender_name:profile.display_name||'',audio_path:apath,audio_dur:v?v.dur:null});
     if(error){document.getElementById('nm').innerHTML='<div class="msg err">ما اتبعتتش: '+esc(error.message)+'</div>';document.getElementById('ns').disabled=false;return;}
-    try{const u=(await roleUids('owner')).concat(await roleUids('storekeeper'));const tn=(trucks.find(t=>t.id===profile.truck_id)||{}).name||'مندوب';await notify(u,'note','ملاحظة من '+tn+' 📨',body.slice(0,140),iid,null);}catch(e){}
+    try{const u=(await roleUids('owner')).concat(await roleUids('storekeeper'));const tn=(trucks.find(t=>t.id===profile.truck_id)||{}).name||'مندوب';await notify(u,'note','ملاحظة من '+tn+' 📨',body.slice(0,140)+(v?' · رسالة صوتية '+v.dur+'ث':''),iid,null);}catch(e){}
     shell('ملاحظة للإدارة',`<div class="card done"><div class="tick">📨</div><div class="no">اتبعتت للإدارة ✔</div><p class="small">المالك والمخزن هيشوفوها في ملاحظات المندوبين.</p><div id="dn" style="margin-top:14px"></div></div>`);
     document.getElementById('dn').appendChild(homeBtn('🏠','الرئيسية','',back));
   };
@@ -1320,10 +1387,12 @@ async function notesPage(back){
     <div style="font-weight:700;font-size:16px">${esc(r.reason||'ملاحظة')}</div>
     <div class="small" style="margin-top:2px">${esc(r.body||'')}</div>
     <div class="cph" style="margin:4px 0">${esc(r.sender_name||'مندوب')} · ${fmtDT(r.created_at)}${r.invoice_id&&imap[r.invoice_id]?' · فاتورة '+imap[r.invoice_id]:''}${r.read_at?' · اتقرت '+fmtDT(r.read_at):''}</div>
+    ${r.audio_path?`<button class="pv" data-p="${r.audio_path}" style="margin:4px 0;padding:8px 12px;border-radius:12px;border:1.5px solid var(--g);background:#fff;color:var(--g);font-family:inherit;font-size:14px;font-weight:800;cursor:pointer">▶️ اسمع الرسالة${r.audio_dur?' ('+r.audio_dur+'ث)':''}</button>`:''}
     ${r.status!=='done'?`<button class="big go" data-id="${r.id}" data-s="${r.status==='sent'?'read':'done'}" style="padding:8px;font-size:14px">${r.status==='sent'?'تم الاطلاع ✔':'تم الحل ✔✔'}</button>`:'<div class="cph" style="color:#0f7b3f;font-weight:800">اتحلت ✔</div>'}
   </div>`).join(''):'<p class="small" style="text-align:center;padding:14px">مفيش ملاحظات من المندوبين.</p>'}
   </div>`);
   document.getElementById('bk').onclick=back;
+  document.querySelectorAll('.pv').forEach(b=>b.onclick=()=>playVoice(b.dataset.p));
   document.querySelectorAll('[data-s]').forEach(b=>b.onclick=async()=>{
     b.disabled=true;
     const upd=b.dataset.s==='read'?{status:'read',read_at:new Date().toISOString()}:{status:'done',done_at:new Date().toISOString()};
