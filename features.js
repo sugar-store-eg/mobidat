@@ -221,3 +221,51 @@ window.salesHome=async function(){await _sh();window.__lowBack=window.salesHome;
  const n=await dueCount();
  addTiles([homeBtn('💰','تحصيل النهاردة','العملاء اللي عليهم فلوس',()=>collectToday(window.salesHome),false,n)]);};
 })();
+;(function(){
+const st=document.createElement('style');
+st.textContent=`#print-root .ph2{background:#0b0b0b;border:0;border-bottom:4px solid #c9a227;border-radius:12px 12px 0 0;padding:14px 18px;margin:0 0 12px;color:#e8c458}
+#print-root .ph2 .lg{display:flex;align-items:center;gap:12px}
+#print-root .ph2 .lg img{width:64px;height:64px;border-radius:12px;display:block}
+#print-root .cname{color:#e8c458;font-size:26px}
+#print-root .csub{color:#c9c9c9;font-size:12px}
+#print-root .invno{border:1.5px solid #c9a227;color:#e8c458;background:#161616}
+#print-root th{background:#0b0b0b;color:#e8c458;border-bottom:2px solid #c9a227;padding:6px}
+#print-root td{padding:6px;border-bottom:1px solid #e5dcc0}
+#print-root tr:nth-child(even) td{background:#fbf7e8}
+#print-root .tot{background:#0b0b0b;color:#e8c458;border:1.5px solid #c9a227}
+#print-root .foot{border-top:2px solid #c9a227;color:#7a6a2a}`;
+document.head.appendChild(st);
+const _rp=window.renderPrint||renderPrint;
+window.renderPrint=renderPrint=function(inv,its){
+ _rp(inv,its);
+ const h=document.querySelector('#print-root .ph2');
+ if(h&&!h.querySelector('.lg')){const l=h.firstElementChild;const w=document.createElement('div');w.className='lg';w.innerHTML='<img src="icon-192.png" alt="">';w.appendChild(l);h.insertBefore(w,h.firstChild);}
+};
+async function capPng(){
+ await loadPdfLibs();
+ try{await document.fonts.ready;await document.fonts.load('700 16px Cairo');}catch(e){}
+ const el=document.getElementById('print-root');const prev=el.getAttribute('style')||'';
+ el.style.cssText='display:block;position:fixed;left:-10000px;top:0;width:820px;min-width:820px;background:#fff;z-index:-1;direction:rtl;font-family:Cairo,system-ui,sans-serif;color:#111';
+ await new Promise(r=>setTimeout(r,200));
+ let c;try{c=await html2canvas(el,{scale:2,backgroundColor:'#ffffff',windowWidth:820,useCORS:true});}finally{el.setAttribute('style',prev);}
+ return await new Promise(r=>c.toBlob(r,'image/png'));
+}
+window.shareInvoiceImg=async function(inv,its){
+ invBar('⏳ بيجهز صورة الفاتورة…');
+ try{
+ renderPrint(inv,its);
+ const b=await capPng();const f=new File([b],'فاتورة-لايق-'+inv.invoice_no+'.png',{type:'image/png'});
+ if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:'فاتورة شركة لايق رقم '+inv.invoice_no});invBar(null);return;}catch(e){if(e&&e.name==='AbortError'){invBar(null);return;}}}
+ const u=URL.createObjectURL(f);
+ invBar('✅ الصورة جاهزة<div style="display:flex;gap:8px;margin-top:8px"><a href="'+u+'" download="'+f.name+'" style="flex:1;background:#c9a227;color:#000;border-radius:10px;padding:13px;font-weight:800;text-decoration:none">⬇️ تحميل الصورة</a><button id="ib-x" style="background:#334155;border:0;color:#fff;border-radius:10px;padding:12px 14px;font-size:15px">✖</button></div>');
+ document.getElementById('ib-x').onclick=()=>invBar(null);
+ }catch(e){invBar(null);alert('مشكلة في تجهيز الصورة: '+(e&&e.message||e));}
+};
+const _sd=window.saleDone||saleDone;
+window.saleDone=saleDone=async function(id,back){
+ await _sd(id,back);
+ try{const {data:inv}=await sb.from('pest_invoices').select('*, pest_customers(name,phone,area), pest_trucks(name)').eq('id',id).single();
+ const {data:its}=await sb.from('pest_invoice_items').select('*, pest_products(name,unit)').eq('invoice_id',id);
+ const dn=document.getElementById('dn');if(dn&&inv){const b=homeBtn('🖼️','ابعت الفاتورة صورة','لو الـ PDF مش مناسب',()=>shareInvoiceImg(inv,its),true);dn.insertBefore(b,dn.children[2]||null);}}catch(e){}
+};
+})();
