@@ -79,7 +79,105 @@ async function lowAlert(){
   putAlert(alertCard('lal','📉 أصناف المخزن تحت الحد الأدنى',[rows.length+' صنف محتاج شراء'+(out?' ('+out+' خلصان)':'')+'.'],()=>restockList(window.__lowBack||ownerHome)));
  }catch(e){}
 }
-const _so=window.storeHome, _oh=window.ownerHome;
+
+/* ---------- 3) مديونيات: كشف حساب + تحصيل النهاردة ---------- */
+const AGE_LATE=30, AGE_SOON=21;
+async function debtData(){
+ const [{data:bal},{data:inv},{data:trs}]=await Promise.all([
+  sb.from('pest_v_customer_balance').select('customer_id,name,phone,area,balance').gt('balance',0),
+  sb.from('pest_invoices').select('id,invoice_no,truck_id,customer_id,total,created_at').eq('payment_type','credit').eq('delivered',true).eq('canceled',false).order('created_at',{ascending:true}),
+  sb.from('pest_trucks').select('id,name')]);
+ const tn={};(trs||[]).forEach(t=>{tn[t.id]=t.name;});
+ const today=cairoDay(new Date()), now=new Date(today+'T00:00:00Z').getTime();
+ const byC={};(inv||[]).forEach(i=>{(byC[i.customer_id]=byC[i.customer_id]||[]).push(i);});
+ return (bal||[]).map(c=>{
+  let left=+c.balance;const open=[];
+  const list=(byC[c.customer_id]||[]).slice().reverse();
+  for(const i of list){if(left<=0.005)break;const r=Math.min(left,+i.total);open.push({inv:i,rem:r});left-=r;}
+  open.reverse();
+  const days=d=>Math.round((now-new Date(cairoDay(new Date(d))+'T00:00:00Z').getTime())/864e5);
+  open.forEach(o=>{o.age=days(o.inv.created_at);});
+  const oldest=open[0];
+  return {...c,balance:+c.balance,open,age:oldest?oldest.age:0,truck:oldest?oldest.inv.truck_id:null,truckName:oldest?(tn[oldest.inv.truck_id]||''):'',unexplained:left>0.005?left:0};
+ });
+}
+const ageTag=a=>a>AGE_LATE?`<b style="color:var(--redInk)">متأخر ${a} يوم</b>`:(a>=AGE_SOON?`<b style="color:var(--accInk)">قرّب (${a} يوم)</b>`:`<span class="small">${a} يوم</span>`);
+const dmy=d=>{const q=cairoDay(new Date(d)).split('-');return q[2]+'/'+q[1]+'/'+q[0];};
+async function customerStatement(cid,back){
+ const [{data:c},{data:inv},{data:pays},{data:cns}]=await Promise.all([
+  sb.from('pest_v_customer_balance').select('customer_id,name,phone,area,balance').eq('customer_id',cid).maybeSingle(),
+  sb.from('pest_invoices').select('id,invoice_no,total,created_at,payment_type,delivered,canceled').eq('customer_id',cid).order('created_at',{ascending:true}),
+  sb.from('pest_payments').select('amount,method,created_at').eq('customer_id',cid).order('created_at',{ascending:true}),
+  sb.from('pest_credit_notes').select('credit_no,total,created_at').eq('customer_id',cid)]);
+ if(!c){shell('كشف حساب',`<button class="back" id="bk">→ رجوع</button><div class="card">العميل مش موجود.</div>`);document.getElementById('bk').onclick=back;return;}
+ const dd=(await debtData()).find(x=>x.customer_id===cid);
+ const open=dd?dd.open:[];
+ const ev=[];
+ (inv||[]).filter(i=>i.delivered&&!i.canceled).forEach(i=>ev.push({t:i.created_at,l:'فاتورة '+i.invoice_no+(i.payment_type==='credit'?' (آجل)':' (كاش)'),d:i.payment_type==='credit'?+i.total:0,k:0}));
+ (pays||[]).forEach(p=>ev.push({t:p.created_at,l:'دفعة '+({cash:'كاش',wallet:'محفظة',instapay:'انستاباي'}[p.method]||''),c:+p.amount,k:1}));
+ (cns||[]).forEach(n=>ev.push({t:n.created_at,l:'إشعار دائن '+n.credit_no,c:+n.total,k:2}));
+ ev.sort((a,b)=>new Date(a.t)-new Date(b.t));
+ let run=0;const mv=ev.map(e=>{run+=(e.d||0)-(e.c||0);return `<tr><td class="small">${dmy(e.t)}</td><td>${esc(e.l)}</td><td>${e.d?money(e.d):''}</td><td>${e.c?money(e.c):''}</td><td><b>${money(run)}</b></td></tr>`;}).join('');
+ const ot=open.length?open.map(o=>`<tr><td>${esc(String(o.inv.invoice_no))}</td><td class="small">${dmy(o.inv.created_at)}</td><td>${money(o.rem)}</td><td>${ageTag(o.age)}</td></tr>`).join(''):'<tr><td colspan="4">مفيش فواتير مفتوحة 👌</td></tr>';
+ shell('كشف حساب',`<button class="back" id="bk">→ رجوع</button>
+ <div class="card"><h2>${esc(c.name)}</h2>
+ <p class="small">${esc(c.area||'')} ${c.phone?'· <a href="tel:'+esc(c.phone)+'">'+esc(c.phone)+'</a>':''}</p>
+ <div class="stat" style="margin:8px 0"><div class="v" style="color:${+c.balance>0?'var(--redInk)':'var(--gd)'}">${money(c.balance)}</div><div class="l">المتبقي على العميل</div></div>
+ <h2 style="margin-top:10px">الفواتير المفتوحة (الأقدم أول)</h2>
+ <table><tr><th>الفاتورة</th><th>التاريخ</th><th>المتبقي</th><th>العمر</th></tr>${ot}</table>
+ <p class="small" style="margin-top:6px">التسديد بيتحسب على أقدم فاتورة الأول.</p>
+ <button class="big go" id="st-c">تحصيل دفعة من ${esc(c.name)}</button>
+ <button class="big" id="st-w">إرسال الكشف على واتساب</button>
+ <h2 style="margin-top:14px">حركة الحساب</h2>
+ <table><tr><th>التاريخ</th><th>البيان</th><th>عليه</th><th>له</th><th>الرصيد</th></tr>${mv||'<tr><td colspan="5">مفيش حركة.</td></tr>'}</table>
+ </div>`);
+ document.getElementById('bk').onclick=back;
+ document.getElementById('st-c').onclick=async()=>{await collect(()=>customerStatement(cid,back));const s=document.getElementById('c-c');if(s)s.value=cid;};
+ document.getElementById('st-w').onclick=()=>{
+  const t='كشف حساب - شركة لايق\n'+c.name+'\nالمتبقي: '+fmt(c.balance)+' ج.م\n'+open.map(o=>'فاتورة '+o.inv.invoice_no+' ('+dmy(o.inv.created_at)+'): '+fmt(o.rem)+' ج.م').join('\n');
+  window.open((c.phone?'https://wa.me/'+String(c.phone).replace(/[^0-9]/g,'').replace(/^0/,'20'):'https://wa.me/')+'?text='+encodeURIComponent(t),'_blank');};
+}
+async function customerPick(back){
+ const rows=(await debtData()).sort((a,b)=>b.balance-a.balance);
+ const {data:all}=await sb.from('pest_customers').select('id,name').order('name');
+ shell('كشف حساب',`<button class="back" id="bk">→ رجوع</button>
+ <div class="card"><h2>كشف حساب عميل</h2><input id="cp-q" placeholder="ابحث باسم العميل..." style="margin-bottom:8px"><div id="cp-l"></div></div>`);
+ document.getElementById('bk').onclick=back;
+ const bal={};rows.forEach(r=>{bal[r.customer_id]=r.balance;});
+ const norm=s=>String(s||'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي');
+ const draw=()=>{const t=norm(document.getElementById('cp-q').value.trim());
+  const hits=(all||[]).filter(c=>!t||norm(c.name).includes(t)).sort((a,b)=>(bal[b.id]||0)-(bal[a.id]||0));
+  document.getElementById('cp-l').innerHTML=hits.map(c=>`<button type="button" class="item cp-i" data-c="${c.id}" style="display:flex;justify-content:space-between;width:100%;font-family:inherit"><b>${esc(c.name)}</b><span>${bal[c.id]?money(bal[c.id]):'-'}</span></button>`).join('')||'<p class="small">مفيش نتايج.</p>';
+  document.querySelectorAll('.cp-i').forEach(b=>b.onclick=()=>customerStatement(b.dataset.c,()=>customerPick(back)));};
+ document.getElementById('cp-q').oninput=draw;draw();
+}
+async function collectToday(back){
+ const isRep=profile&&profile.role==='sales';
+ let rows=await debtData();
+ if(isRep)rows=rows.filter(r=>r.truck===profile.truck_id);
+ const groups={};rows.forEach(r=>{(groups[r.truckName||'غير محدد']=groups[r.truckName||'غير محدد']||[]).push(r);});
+ const rank=r=>r.age>AGE_LATE?0:(r.age>=AGE_SOON?1:2);
+ const html=Object.keys(groups).sort().map(g=>{
+  const L=groups[g].sort((a,b)=>rank(a)-rank(b)||b.age-a.age||b.balance-a.balance);
+  const tot=L.reduce((t,x)=>t+x.balance,0);
+  return `<div class="card"><h2>🚚 ${esc(g)} <span class="small">· ${L.length} عميل · ${money(tot)}</span></h2>
+  ${L.map(r=>`<div class="item cs-i" data-c="${r.customer_id}" style="text-align:right;cursor:pointer"><div style="display:flex;justify-content:space-between"><b>${esc(r.name)}</b><b>${money(r.balance)}</b></div>
+  <div class="small">${esc(r.area||'')} ${r.phone?'· <a href="tel:'+esc(r.phone)+'" onclick="event.stopPropagation()">'+esc(r.phone)+'</a>':''}</div><div>${ageTag(r.age)} <span class="small">· أقدم فاتورة من ${r.open[0]?dmy(r.open[0].inv.created_at):''}</span></div></div>`).join('')}</div>`;}).join('');
+ shell('تحصيل النهاردة',`<button class="back" id="bk">→ رجوع</button>
+ <div class="card"><h2>💰 تحصيل النهاردة</h2><p class="small">العملاء اللي عليهم فلوس، مقسّمين على المندوب (حسب أقدم فاتورة مفتوحة). المتأخر (أكتر من ${AGE_LATE} يوم) أول، وبعده اللي قرّب (${AGE_SOON}-${AGE_LATE} يوم). اضغط على العميل لكشف حسابه.</p></div>
+ ${html||'<div class="card">مفيش حد عليه فلوس 👌</div>'}`);
+ document.getElementById('bk').onclick=back;
+ document.querySelectorAll('.cs-i').forEach(b=>b.onclick=()=>customerStatement(b.dataset.c,()=>collectToday(back)));
+}
+window.customerStatement=customerStatement;window.collectToday=collectToday;window.customerPick=customerPick;
+function addTiles(list){const hm=document.getElementById('hm');if(hm)list.forEach(b=>hm.appendChild(b));}
+async function dueCount(){try{const r=await debtData();const isRep=profile&&profile.role==='sales';return (isRep?r.filter(x=>x.truck===profile.truck_id):r).filter(x=>x.age>AGE_LATE).length;}catch(e){return 0;}}
+const _so=window.storeHome, _oh=window.ownerHome, _sh=window.salesHome;
 window.storeHome=async function(){await _so();window.__lowBack=window.storeHome;lowAlert();};
-window.ownerHome=async function(){await _oh();window.__lowBack=window.ownerHome;lowAlert();};
+window.ownerHome=async function(){await _oh();window.__lowBack=window.ownerHome;lowAlert();
+ const n=await dueCount();
+ addTiles([homeBtn('💰','تحصيل النهاردة','مين تحصّل منه',()=>collectToday(window.ownerHome),false,n),homeBtn('📒','كشف حساب عميل','الأقدم أول',()=>customerPick(window.ownerHome))]);};
+window.salesHome=async function(){await _sh();
+ const n=await dueCount();
+ addTiles([homeBtn('💰','تحصيل النهاردة','العملاء اللي عليهم فلوس',()=>collectToday(window.salesHome),false,n)]);};
 })();
