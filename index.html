@@ -616,21 +616,53 @@ async function overdueCustomers(back){
 
 async function ownerClosings(back){
   const day=cairoDay(new Date());
-  const [{data:trs},{data:cls}]=await Promise.all([
+  const [{data:trs},{data:cls},{data:stk},{data:chk},{data:wos}]=await Promise.all([
     sb.from('pest_trucks').select('id,name').order('name'),
-    sb.from('pest_closings').select('*').eq('day',day)]);
+    sb.from('pest_closings').select('*').eq('day',day),
+    sb.from('pest_v_truck_stock').select('truck_id,qty'),
+    sb.from('pest_return_checks').select('id,truck_id,created_at,pest_return_check_items(id,expected,received,stays,diff)').order('created_at',{ascending:false}).limit(30),
+    sb.from('pest_writeoffs').select('item_id,qty')]);
   const rows=(trs||[]).map(t=>{
     const c=(cls||[]).find(x=>x.truck_id===t.id);
     if(!c)return `<tr><td><b>${esc(t.name)}</b></td><td class="small">لسه ما اتقفلتش</td><td>-</td><td>-</td><td>-</td></tr>`;
     const diff=+c.handed_cash-+c.expected_cash;
     return `<tr><td><b>${esc(t.name)}</b></td><td>${money(c.expected_cash)}</td><td>${money(c.handed_cash)}</td><td style="color:${Math.abs(diff)<0.01?'var(--gd)':'var(--red)'}"><b>${money(diff)}</b></td><td class="small">${esc(c.note||'')}</td></tr>`;
   }).join('');
+  const wo={};(wos||[]).forEach(w=>{wo[w.item_id]=w;});
+  const goods=(trs||[]).map(t=>{
+    const left=(stk||[]).filter(r=>r.truck_id===t.id&&+r.qty>0.0001).length;
+    const todays=(chk||[]).filter(c=>c.truck_id===t.id&&cairoDay(new Date(c.created_at))===day);
+    let st,det='';
+    if(!todays.length){
+      st=left?`<b style="color:var(--redInk)">لسه ما اتسلمش ⏳</b>`:`<b style="color:var(--gray)">مفيش بضاعة على العربية</b>`;
+      det=left?`<div class="small">متوقع يرجع ${left} صنف</div>`:'';
+    }else{
+      const its=todays.flatMap(c=>c.pest_return_check_items||[]);
+      const short=its.filter(i=>+i.diff<-0.0001);
+      const openS=short.filter(i=>!wo[i.id]).length, wroteN=short.filter(i=>wo[i.id]).length;
+      const stayN=its.filter(i=>+i.stays>0).length;
+      st=openS?`<b style="color:var(--redInk)">اتسلم وفيه نقص ⚠️</b>`:`<b style="color:var(--gd)">اتسلم ✔</b>`;
+      det=`<div class="small">آخر استلام ${fmtDT(todays[0].created_at)} · ${its.length} صنف</div>`
+        +(openS?`<div class="small" style="color:var(--redInk);font-weight:800">نقص مفتوح: ${openS} صنف</div>`:'')
+        +(wroteN?`<div class="small">اتشطب: ${wroteN} صنف</div>`:'')
+        +(stayN?`<div class="small">فاضل على العربية: ${stayN} صنف</div>`:'')
+        +(!openS&&!wroteN&&!stayN?`<div class="small">مطابق للمتوقع</div>`:'');
+      if(left)det+=`<div class="small">رصيد العربية دلوقتي: ${left} صنف</div>`;
+    }
+    return `<div class="item" style="text-align:right"><b>${esc(t.name)}</b> — ${st}${det}</div>`;
+  }).join('');
   shell('تقفيل العربيات',`<button class="back" id="bk">→ رجوع</button>
   <div class="card"><h2>تقفيل النهاردة</h2>
     <p class="small" style="margin-bottom:8px">المفروض = كاش الفواتير + الكاش اللي اتقبض من العملاء.</p>
     <table><tr><th>العربية</th><th>المفروض</th><th>اتسلّم</th><th>الفرق</th><th>ملاحظة</th></tr>${rows||'<tr><td colspan="5">مفيش عربيات</td></tr>'}</table>
+  </div>
+  <div class="card"><h2>البضاعة (المرتجع)</h2>
+    <p class="small" style="margin-bottom:8px">هل المندوب سلّم كل البضاعة المخزن؟ حسب عدّ أمين المخزن، مش حسب السيستم.</p>
+    ${goods||'<p class="small">مفيش عربيات</p>'}
+    <button class="big go" id="gd">تفاصيل الاستلام والنقص</button>
   </div>`);
   document.getElementById('bk').onclick=back;
+  document.getElementById('gd').onclick=()=>expectedReturns(()=>ownerClosings(back));
 }
 
 async function salesHome(){
