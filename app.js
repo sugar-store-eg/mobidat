@@ -1048,7 +1048,7 @@ async function moveStock(kind,back,fixedTruck){
  sb.from('pest_v_truck_stock').select('product_id,qty').eq('truck_id',tid)]);
  const tot={},days={};
  (iv||[]).forEach(i=>{const d=cairoDay(new Date(i.created_at));if(d===today)return;(i.pest_invoice_items||[]).forEach(x=>{tot[x.product_id]=(tot[x.product_id]||0)+ +x.qty;(days[x.product_id]=days[x.product_id]||new Set()).add(d);});});
- const van={};(vs||[]).forEach(r=>{van[r.product_id]=+r.qty;});
+ const van={};(vs||[]).forEach(r=>{van[r.product_id]=Math.max(0,+r.qty);});
  const out={};
  Object.keys(tot).forEach(pid=>{const avg=tot[pid]/days[pid].size;const need=Math.ceil(avg*2)/2;const z=Math.max(0,need-(van[pid]||0));out[pid]={avg,van:van[pid]||0,z:Math.ceil(z*2)/2,nd:days[pid].size};});
  return SUG[tid]=out;};
