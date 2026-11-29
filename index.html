@@ -1301,8 +1301,12 @@ async function auditLog(action,invoiceId,details){
 async function roleUids(role){try{const {data}=await sb.from('pest_profiles').select('user_id').eq('role',role);return (data||[]).map(r=>r.user_id);}catch(e){return [];}}
 async function truckRepUids(truckId){try{const {data}=await sb.from('pest_profiles').select('user_id').eq('role','sales').eq('truck_id',truckId);return (data||[]).map(r=>r.user_id);}catch(e){return [];}}
 async function notify(uids,type,title,body,invoiceId,taskId){
-  try{const rows=[...new Set((uids||[]).filter(u=>u&&u!==me.id))].map(u=>({user_id:u,type,title,body:body||'',invoice_id:invoiceId||null,task_id:taskId||null}));
-  if(rows.length){const __r=await sb.from('pest_notifications').insert(rows);if(__r&&__r.error)console.warn('notify failed',__r.error.message);}}catch(e){console.warn('notify',e);}
+  try{
+    const us=[...new Set((uids||[]).filter(u=>u&&u!==me.id))];
+    if(!us.length)return;
+    const {error}=await sb.rpc('pest_notify',{p_users:us,p_type:type,p_title:title,p_body:body||'',p_invoice:invoiceId||null,p_task:taskId||null});
+    if(error)console.warn('notify failed',error.message);
+  }catch(e){console.warn('notify',e);}
 }
 async function uploadVoice(blob,target,ext){
   const path=target+'/'+(crypto.randomUUID?crypto.randomUUID():('v'+Date.now()+Math.random().toString(36).slice(2)))+'.'+(ext||'webm');
