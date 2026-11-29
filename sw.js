@@ -1,4 +1,4 @@
-const CACHE='mobidat-v8';
+const CACHE='mobidat-v9';
 const ASSETS=['./','./index.html','./manifest.webmanifest','./icon-192.png','./icon-512.png','./fa-plex1.css','./fa-plex2.css','./fa-almarai.css','./fa-tajawal.css'];
 const CDN=['cdn.jsdelivr.net','cdnjs.cloudflare.com','fonts.googleapis.com','fonts.gstatic.com'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)).then(()=>self.skipWaiting()));});
