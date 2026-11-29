@@ -172,12 +172,52 @@ async function collectToday(back){
 window.customerStatement=customerStatement;window.collectToday=collectToday;window.customerPick=customerPick;
 function addTiles(list){const hm=document.getElementById('hm');if(hm)list.forEach(b=>hm.appendChild(b));}
 async function dueCount(){try{const r=await debtData();const isRep=profile&&profile.role==='sales';return (isRep?r.filter(x=>x.truck===profile.truck_id):r).filter(x=>x.age>AGE_LATE).length;}catch(e){return 0;}}
-const _so=window.storeHome, _oh=window.ownerHome, _sh=window.salesHome;
-window.storeHome=async function(){await _so();window.__lowBack=window.storeHome;lowAlert();};
-window.ownerHome=async function(){await _oh();window.__lowBack=window.ownerHome;lowAlert();
+
+/* ---------- 4) صلاحية: الأقرب انتهاءً الأول (FEFO) + تنبيه ---------- */
+const EXP_ALERT=60;
+async function expRows(truckOnly){
+ let q=sb.from('pest_v_expiry').select('truck_id,truck_name,product_id,name,unit,expiry,qty_left,days_left').gt('qty_left',0).order('expiry');
+ if(truckOnly)q=q.eq('truck_id',truckOnly);
+ const {data}=await q;return data||[];
+}
+function expTag(d){return d<0?`<b style="color:var(--redInk)">خلصت صلاحيتها من ${-d} يوم</b>`:(d<=30?`<b style="color:var(--red)">باقي ${d} يوم</b>`:`<b style="color:var(--accInk)">باقي ${d} يوم</b>`);}
+async function expirySoon2(back){
+ const isRep=profile&&profile.role==='sales';
+ let rows=[];try{rows=await expRows(isRep?profile.truck_id:null);}catch(e){}
+ const soon=rows.filter(r=>+r.days_left<=90).sort((a,b)=>a.days_left-b.days_left);
+ const groups=[['منتهية الصلاحية ⛔',r=>r.days_left<0],['أقل من ٣٠ يوم 🔴',r=>r.days_left>=0&&r.days_left<=30],['من ٣١ لـ ٦٠ يوم 🟠',r=>r.days_left>30&&r.days_left<=60],['من ٦١ لـ ٩٠ يوم 🟡',r=>r.days_left>60&&r.days_left<=90]];
+ const body=groups.map(([t,f])=>{const L=soon.filter(f);if(!L.length)return '';
+  return `<h2 style="margin-top:12px">${t}</h2><table><tr><th>الصنف</th><th>الانتهاء</th><th>الباقي</th><th>الكمية</th></tr>${L.map(r=>`<tr><td><b>${esc(r.name)}</b><div class="cph">${esc(r.truck_name||'')}</div></td><td class="small">${dmy(r.expiry+'T12:00:00')}</td><td>${expTag(+r.days_left)}</td><td>${fmt(r.qty_left)} ${esc(r.unit||'')}</td></tr>`).join('')}</table>`;}).join('');
+ shell('الصلاحية',`<button class="back" id="bk">→ رجوع</button>
+ <div class="card"><h2>⏳ الصلاحية (٩٠ يوم)</h2>
+ <p class="small">بيتحسب من تاريخ الانتهاء اللي بيتكتب وقت تحميل العربية. السيستم بيعتبر إن المبيعات بتخرج من الدفعة الأقرب انتهاءً الأول (FEFO)، فلازم المندوب يبيع منها الأول. تنبيه الشاشة الرئيسية بيظهر لما الصلاحية تبقى ${EXP_ALERT} يوم أو أقل.</p>
+ ${body||'<p style="margin-top:8px">مفيش حاجة قربت تنتهي 👌</p>'}</div>`);
+ document.getElementById('bk').onclick=back;
+}
+window.expirySoon=expirySoon2;
+async function expAlert(){
+ try{const isRep=profile&&profile.role==='sales';
+  const rows=(await expRows(isRep?profile.truck_id:null)).filter(r=>+r.days_left<=EXP_ALERT);
+  if(!rows.length)return;
+  const gone=rows.filter(r=>+r.days_left<0).length;
+  const n=new Set(rows.map(r=>r.product_id+'|'+r.truck_id)).size;
+  putAlert(alertCard('eal','⏳ بضاعة قربت تنتهي',[n+' صنف صلاحيته '+EXP_ALERT+' يوم أو أقل'+(gone?' ('+gone+' دفعة منتهية فعلاً)':'')+'.'],()=>expirySoon2(window.__lowBack||ownerHome)));
+ }catch(e){}
+}
+async function expHint(){
+ try{const rows=(await expRows(profile.truck_id)).filter(r=>+r.days_left<=90).sort((a,b)=>a.days_left-b.days_left).slice(0,8);
+  if(!rows.length)return;
+  const lab=document.querySelector('.card label');if(!lab)return;
+  lab.insertAdjacentHTML('beforebegin',`<details style="margin-bottom:10px;border:1.5px solid var(--red);border-radius:12px;padding:8px 10px;background:#fdecec"><summary style="font-weight:800;color:var(--redInk);cursor:pointer">⏳ بيع الأقرب انتهاءً الأول (${rows.length} دفعة)</summary>${rows.map(r=>`<div style="display:flex;justify-content:space-between;margin-top:6px"><span><b>${esc(r.name)}</b> · ${fmt(r.qty_left)}</span><span>${expTag(+r.days_left)}</span></div>`).join('')}<div class="small" style="margin-top:6px">الدفعة المنتهية متتباعش.</div></details>`);
+ }catch(e){}
+}
+const _so=window.storeHome, _oh=window.ownerHome, _sh=window.salesHome, _sn=window.saleNew;
+window.saleNew=async function(p){await _sn(p);expHint();};
+window.storeHome=async function(){await _so();window.__lowBack=window.storeHome;lowAlert();expAlert();};
+window.ownerHome=async function(){await _oh();window.__lowBack=window.ownerHome;lowAlert();expAlert();
  const n=await dueCount();
  addTiles([homeBtn('💰','تحصيل النهاردة','مين تحصّل منه',()=>collectToday(window.ownerHome),false,n),homeBtn('📒','كشف حساب عميل','الأقدم أول',()=>customerPick(window.ownerHome))]);};
-window.salesHome=async function(){await _sh();
+window.salesHome=async function(){await _sh();window.__lowBack=window.salesHome;expAlert();
  const n=await dueCount();
  addTiles([homeBtn('💰','تحصيل النهاردة','العملاء اللي عليهم فلوس',()=>collectToday(window.salesHome),false,n)]);};
 })();
