@@ -197,7 +197,7 @@ h2{font-size:16px;margin-bottom:12px}
 table tr:nth-child(even) td{background:#fbfdfc}
 .loginhero{padding:34px 16px 26px;text-align:center;border-radius:0 0 30px 30px;background:linear-gradient(150deg,#0a5c30 0%,#128a47 55%,#17a055 100%);color:#fff;position:relative;overflow:hidden}
 .loginhero:after{content:'';position:absolute;inset:auto -20% -50% -20%;height:180px;background:radial-gradient(closest-side,rgba(255,255,255,.18),transparent)}
-.loginhero .lg{width:74px;height:74px;margin:0 auto 12px;filter:drop-shadow(0 8px 18px rgba(0,0,0,.22))}
+.loginhero .logo{display:block;width:74px;height:74px;margin:0 auto 12px;filter:drop-shadow(0 8px 18px rgba(0,0,0,.22))}
 .loginhero h1{font-size:24px;font-weight:900;letter-spacing:.2px}
 .loginhero p{font-size:13px;opacity:.9;margin-top:6px;font-weight:700}
 .rolecard{display:flex;align-items:center;gap:13px;width:100%;background:#fff;border:1px solid var(--line);border-radius:18px;padding:14px;margin-bottom:10px;font-family:inherit;cursor:pointer;box-shadow:var(--sh1);text-align:right;transition:transform var(--t),box-shadow var(--t),border-color var(--t)}
@@ -307,7 +307,7 @@ function loginPick(){
   <div class="wrap"><div class="sec"><b>مين إنت؟</b></div>
   ${ACCOUNTS.map(a=>{const g=ico(a.ic);return `<button class="rolecard" data-e="${a.email}"><span class="ri">${g?('<svg viewBox="0 0 24 24">'+g+'</svg>'):a.ic}</span><span class="rt"><b>${a.name}</b><small>ادخل بحساب ${a.name}</small></span><span class="chev2">‹</span></button>`;}).join('')}
   <p class="small" style="text-align:center;margin-top:10px">بتسجل دخول مرة واحدة بس على الموبايل ده.</p></div>`;
-  root.querySelectorAll('.big').forEach(b=>b.onclick=()=>loginPass(b.dataset.e));
+  root.querySelectorAll('.rolecard').forEach(b=>b.onclick=()=>loginPass(b.dataset.e));
 }
 function loginPass(email){
   killBoot();
@@ -2476,7 +2476,7 @@ async function boot(){
   else ownerHome();
 }
 boot();
-if('serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.serviceWorker.register('./sw.js').catch(()=>{});});}
+if('serviceWorker' in navigator){const had=!!navigator.serviceWorker.controller;let rl=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!rl){rl=true;location.reload();}});window.addEventListener('load',()=>{navigator.serviceWorker.register('./sw.js').then(r=>r.update()).catch(()=>{});});}
 </script>
 </body>
 </html>
