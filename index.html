@@ -195,6 +195,8 @@ h2{font-size:16px;margin-bottom:12px}
 .sec b{font-size:14px;color:var(--gray);font-weight:800;letter-spacing:.2px}
 .card{box-shadow:0 1px 2px rgba(20,35,26,.04),0 6px 18px rgba(20,35,26,.05)}
 table tr:nth-child(even) td{background:#fbfdfc}
+.truckbar{display:flex;align-items:center;justify-content:center;gap:10px;color:#fff;border-radius:14px;padding:12px;margin:2px 0 12px;font-size:19px;font-weight:800;box-shadow:0 6px 16px rgba(0,0,0,.16)}
+.msg.warn{background:#fff7ed;border:1px solid #fed7aa;color:#7c2d12;border-radius:14px;padding:12px;margin-top:8px}
 .loginhero{padding:34px 16px 26px;text-align:center;border-radius:0 0 30px 30px;background:linear-gradient(150deg,#0a5c30 0%,#128a47 55%,#17a055 100%);color:#fff;position:relative;overflow:hidden}
 .loginhero:after{content:'';position:absolute;inset:auto -20% -50% -20%;height:180px;background:radial-gradient(closest-side,rgba(255,255,255,.18),transparent)}
 .loginhero .logo{display:block;width:74px;height:74px;margin:0 auto 12px;filter:drop-shadow(0 8px 18px rgba(0,0,0,.22))}
@@ -1069,14 +1071,14 @@ async function storeHome(){
   const nTasks=await openTaskCount();
   const nNotes=await openNoteCount();
   mountHome('المخزن',[
-    homeBtn('🚚','تحميل عربية','اطلع بضاعة من المخزن لعربية',()=>moveStock('load',storeHome),true),
+    ...(trucks.length?trucks.map(t=>homeBtn('🚚','تحميل '+t.name,'بضاعة من المخزن لـ'+t.name,()=>moveStock('load',storeHome,t.id),true)):[homeBtn('🚚','تحميل عربية','اطلع بضاعة من المخزن لعربية',()=>moveStock('load',storeHome),true)]),
     homeBtn('⏳','صلاحية قريبة','بضاعة قربت تنتهي','حددناها ٩٠ يوم',()=>expirySoon(storeHome)),
     homeBtn('📉','نواقص المخزن','أصناف تحت حد الأمان',()=>lowStock(storeHome)),
     homeBtn('📨','الملاحظات',nNotes?('عندك '+nNotes+' ملاحظة جديدة'):'كل الملاحظات اتقرت',()=>notesPage(storeHome),nNotes>0),
     homeBtn('✍️','ملاحظة للمالك','اكتب للمالك أي حاجة عن المخزن',()=>storeNoteNew(storeHome)),
     homeBtn('💵','مرتبي','مرتبك وسلفك والباقي',()=>myPayroll(storeHome)),
     homeBtn('📋','مهام من المالك',nTasks?('عندك '+nTasks+' مهمة مفتوحة'):'مفيش مهام مفتوحة',()=>staffTasks(storeHome),nTasks>0),
-    homeBtn('↩️','استلام مرتجع','الباقي راجع من عربية',()=>moveStock('ret',storeHome),true),
+    ...(trucks.length?trucks.map(t=>homeBtn('↩️','مرتجع '+t.name,'عدّ الباقي راجع من '+t.name,()=>moveStock('ret',storeHome,t.id))):[homeBtn('↩️','استلام مرتجع','الباقي راجع من عربية',()=>moveStock('ret',storeHome),true)]),
   ]);
   const hm=document.getElementById('hm');
   const d=document.createElement('details'); d.style.marginTop='8px';
@@ -1092,7 +1094,10 @@ async function storeHome(){
   m.appendChild(homeBtn('📤','مهمة للمندوبين','ابعت تعليمات لعربية 1 أو 2',()=>tasksPage(storeHome)));
 }
 
-async function moveStock(kind,back){
+async function moveStock(kind,back,fixedTruck){
+  const ft=(kind==='load'||kind==='ret')&&fixedTruck?trucks.find(t=>t.id===fixedTruck):null;
+  const ftName=ft?ft.name:'';
+  const ftCol=(function(){const i=trucks.findIndex(t=>t.id===fixedTruck);return ['#0f7b3f','#b45309','#1d4ed8','#7c3aed'][(i<0?0:i)%4];})();
   const titles={load:'تحميل عربية',ret:'مرتجع من عربية',win:'توريد للمخزن'};
   let avail={};
   if(kind!=='win'){
@@ -1100,8 +1105,9 @@ async function moveStock(kind,back){
     (data||[]).forEach(r=>{avail[(kind==='load'?r.product_id:r.truck_id+'|'+r.product_id)]=r;});
   }
   shell('المخزن',`<button class="back" id="bk">→ رجوع</button>
-  <div class="card"><h2>${titles[kind]}</h2>
-    ${kind!=='win'?`<label>العربية</label><select id="m-t">${trucks.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select>`:''}
+  <div class="card"><h2>${titles[kind]}${ftName?' — '+esc(ftName):''}</h2>
+    ${ft?`<div class="truckbar" style="background:${ftCol}"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7h11v9H2z"/><path d="M13 10h4l3 3v3h-7z"/><circle cx="6" cy="18" r="1.8"/><circle cx="17" cy="18" r="1.8"/></svg><b>${esc(ftName)}</b></div><input type="hidden" id="m-t" value="${ft.id}">`:''}
+    ${kind!=='win'&&!ft?`<label>العربية</label><select id="m-t">${trucks.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select>`:''}
     <label>الصنف</label>
     <input type="hidden" id="m-p"><div id="m-p-host"></div>
     <p class="small" id="m-a" style="margin:4px 0 2px"></p>
@@ -1138,9 +1144,17 @@ async function moveStock(kind,back){
   if(kind!=='win')document.getElementById('m-t').onchange=showA; showA();
   document.getElementById('mn').onclick=()=>{q.value=Math.max(0.5,(+q.value||1)-0.5);};
   document.getElementById('pl').onclick=()=>{q.value=(+q.value||0)+0.5;};
+  let __ok=false;
   document.getElementById('m-s').onclick=async()=>{
     const qty=+q.value||0;
     if(qty<=0){document.getElementById('mm').innerHTML='<div class="msg err">اكتب كمية صحيحة.</div>';return;}
+    if(kind==='load'&&ft&&!__ok){
+      const pn=(products.find(p=>p.id===document.getElementById('m-p').value)||{}).name||'الصنف';
+      document.getElementById('mm').innerHTML=`<div class="msg warn" style="border:1.5px solid ${ftCol};color:#111;background:#fff;text-align:center">هتحمّل <b>${fmt(qty)} ${esc(pn)}</b> على <b style="color:${ftCol}">${esc(ftName)}</b><div style="margin-top:10px"><button id="cfy" style="background:${ftCol};color:#fff;border:0;border-radius:12px;padding:12px 16px;font-size:16px;font-weight:800;font-family:inherit;margin-left:6px">أيوه، سجّل على ${esc(ftName)}</button><button id="cfn" style="background:#fff;color:#5a6b61;border:1.5px solid #dfe8e2;border-radius:12px;padding:12px 16px;font-size:16px;font-weight:700;font-family:inherit">لأ، رجوع</button></div></div>`;
+      document.getElementById('cfn').onclick=()=>{document.getElementById('mm').innerHTML='';};
+      document.getElementById('cfy').onclick=()=>{__ok=true;document.getElementById('m-s').click();};
+      return;
+    }
     let body,table;
     if(kind==='load'){const __e=document.getElementById('m-e');table='pest_loads';body={truck_id:document.getElementById('m-t').value,product_id:document.getElementById('m-p').value,qty,created_by:me.id,expiry:(__e&&__e.value)?__e.value:null};
       const r=avail[body.product_id]; if(r&&qty> +r.qty){document.getElementById('mm').innerHTML='<div class="msg err">الكمية أكتر من رصيد المخزن ('+fmt(r.qty)+').</div>';return;}}
@@ -1152,7 +1166,7 @@ async function moveStock(kind,back){
     shell('المخزن',`<div class="card done"><div class="tick">✅</div><div class="no">اتسجل</div>
       <div id="dn" style="margin-top:14px"></div></div>`);
     const dn=document.getElementById('dn');
-    dn.appendChild(homeBtn('🔁','تسجيل تاني','من نفس الشاشة',()=>moveStock(kind,back)));
+    dn.appendChild(homeBtn('🔁','تسجيل تاني','من نفس الشاشة',()=>moveStock(kind,back,ft?ft.id:null)));
     dn.appendChild(homeBtn('🏠','الرئيسية','',back));
   };
 }
