@@ -224,12 +224,12 @@ table tr:nth-child(even) td{background:#fbfdfc}
 .tile.go .ic2{background:rgba(255,255,255,.16);color:#fff}
 .tile.go b{color:#fff}
 .tile .bdg{position:absolute;top:7px;left:7px;background:#c62828;color:#fff;border-radius:99px;min-width:20px;height:20px;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;padding:0 5px;box-shadow:0 2px 6px rgba(0,0,0,.2)}
-.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:40;background:#fff;border-top:1px solid var(--line);display:flex;padding:5px 2px calc(5px + env(safe-area-inset-bottom));box-shadow:0 -4px 18px rgba(0,0,0,.07)}
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:40;background:#fff;border-top:1px solid var(--line);display:flex;padding:7px 2px calc(9px + env(safe-area-inset-bottom));box-shadow:0 -4px 18px rgba(0,0,0,.07)}
 .tabbar button{flex:1;background:none;border:0;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 1px;font-family:inherit;font-size:10.5px;font-weight:800;color:#7d8c84;position:relative;cursor:pointer;line-height:1.1}
 .tabbar button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .tabbar button.on{color:var(--g)}
 .tabbar button .tbdg{position:absolute;top:1px;right:16%;background:#c62828;color:#fff;border-radius:99px;min-width:16px;height:16px;font-size:10px;display:flex;align-items:center;justify-content:center;padding:0 4px;font-weight:800}
-body{padding-bottom:76px}
+body{padding-bottom:86px}
 </style>
 <style>/* Layeq: Arabic handwriting face (Aref Ruqaa, arabic subset). Digits and Latin stay on Cairo. */
 @font-face{font-family:'Layeq';font-style:normal;font-weight:400;font-display:swap;src:url(https://fonts.gstatic.com/s/arefruqaa/v26/WwkbxPW1E165rajQKDulIIIoVeo5.woff2) format('woff2');unicode-range:U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0898-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC;}
@@ -371,6 +371,7 @@ function shell(title,bodyHTML){
   <div class="wrap">${bodyHTML}</div>`;
   document.getElementById('out').onclick=async e=>{e.preventDefault();await sb.auth.signOut();location.reload();};
   const __bl=document.getElementById('bell'); if(__bl){__bl.onclick=()=>notifsPage(homeForRole()); updateBell();}
+  if(window.__TABS)addTabs(window.__TABS,false);
 }
 function homeBtn(ic,title,sub,fn,big,badge){
   const b=document.createElement('button'); b.className='tile'+(big?' go':'');
@@ -380,10 +381,11 @@ function homeBtn(ic,title,sub,fn,big,badge){
   b.onclick=fn; return b;
 }
 function signOutNow(){sb.auth.signOut().then(()=>location.reload());}
-function addTabs(items){
+function addTabs(items,hl){
   const old=document.querySelector('.tabbar'); if(old)old.remove();
+  window.__TABS=items;
   const bar=document.createElement('div'); bar.className='tabbar';
-  bar.innerHTML=items.map((t,i)=>{const g=ico(t.ic);return `<button data-i="${i}" class="${t.on?'on':''}">${g?('<svg viewBox="0 0 24 24">'+g+'</svg>'):''}<span>${t.label}</span>${(t.badge>0)?`<span class="tbdg">${t.badge}</span>`:''}</button>`;}).join('');
+  bar.innerHTML=items.map((t,i)=>{const g=ico(t.ic);return `<button data-i="${i}" class="${(hl!==false&&t.on)?'on':''}">${g?('<svg viewBox="0 0 24 24">'+g+'</svg>'):''}<span>${t.label}</span>${(t.badge>0)?`<span class="tbdg">${t.badge}</span>`:''}</button>`;}).join('');
   items.forEach((t,i)=>{const el=bar.querySelector('button[data-i="'+i+'"]'); el.onclick=()=>{bar.remove();t.fn();};});
   document.body.appendChild(bar);
 }
