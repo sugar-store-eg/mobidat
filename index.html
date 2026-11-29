@@ -134,7 +134,7 @@ tbody tr:active{background:var(--card2)}
 .pk .ph{color:#9aa7ae;font-weight:600}
 .pk .chev{color:var(--gray);font-size:13px}
 .pk-overlay{position:fixed;inset:0;background:var(--card);z-index:50;display:flex;flex-direction:column;font-family:inherit;animation:rise .18s both}
-.pk-overlay .pk-head{padding:12px 14px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:center;position:sticky;top:0;background:#fff}
+.pk-overlay .pk-head{padding:12px 14px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:center;position:sticky;top:0;background:var(--card)}
 .pk-overlay .pk-head input{flex:1}
 .pk-overlay .pk-x{background:var(--bg);border:1px solid var(--line);border-radius:12px;width:46px;height:46px;font-size:18px;cursor:pointer;color:var(--gray);font-family:inherit}
 .pk-list{flex:1;overflow-y:auto;padding:6px 0}
@@ -144,7 +144,7 @@ tbody tr:active{background:var(--card2)}
 .pk-none{padding:30px;text-align:center;color:var(--gray);font-weight:600}
 .fold{display:flex;align-items:center;gap:13px;width:100%;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;margin-bottom:11px;cursor:pointer;font-family:inherit;text-align:right;box-shadow:var(--sh1);transition:transform var(--t),box-shadow var(--t)}
 .fold:active{transform:scale(.985);box-shadow:none}
-.fold.today{background:linear-gradient(135deg,#ffffff,var(--gl));border-color:var(--gl)}
+.fold.today{background:linear-gradient(135deg,var(--card),var(--gl));border-color:var(--gl)}
 .fold .fico{width:50px;height:50px;min-width:50px;border-radius:15px;background:var(--gl);display:flex;align-items:center;justify-content:center}
 .fold .fico svg{width:28px;height:28px}
 .fold .fmain{flex:1;min-width:0}
@@ -2162,7 +2162,7 @@ async function notifsPage(back){
   const {data:rows}=await sb.from('pest_notifications').select('*').eq('user_id',me.id).order('created_at',{ascending:false}).limit(80);
   shell('الإشعارات',`<button class="back" id="bk">→ رجوع</button>
   <div class="card"><h2>🔔 الإشعارات</h2>
-  ${rows&&rows.length?rows.map(r=>`<div class="item notif" data-id="${r.id}" data-inv="${r.invoice_id||''}" style="text-align:right;cursor:pointer;${r.read_at?'':'background:#eff6ff;border:1.5px solid #bfdbfe'}">
+  ${rows&&rows.length?rows.map(r=>`<div class="item notif" data-id="${r.id}" data-inv="${r.invoice_id||''}" style="text-align:right;cursor:pointer;${r.read_at?'':'background:var(--gl);border:1.5px solid var(--g)'}">
     <div style="font-weight:700;font-size:16px">${NICONS[r.type]||'🔔'} ${esc(r.title)}</div>
     ${r.body?`<div class="small">${esc(r.body)}</div>`:''}
     <div class="cph" style="margin-top:4px">${fmtDT(r.created_at)}${r.read_at?'':' · <b style="color:#1d4ed8">جديد</b>'}</div>
