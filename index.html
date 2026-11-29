@@ -584,7 +584,7 @@ async function saleNew(preset){
   function addItem(pid,pqty){
     const usedQ=id=>{let t=0;items.querySelectorAll('.item').forEach(x=>{if(x.querySelector('.pd').value===id)t+=(+x.querySelector('.q').value||0);});return t;};
     if(pid&&!(((HAVE[pid]||0)-usedQ(pid))>0.0001))return false;
-    const freeOpts=AVAILP.filter(p=>(((HAVE[p.id]||0)-usedQ(p.id))>0.0001)).map(p=>({v:p.id,label:p.name,sub:fmt(p.price)}));
+    const freeOpts=AVAILP.filter(p=>(((HAVE[p.id]||0)-usedQ(p.id))>0.0001)).map(p=>({v:p.id,label:p.name,sub:'متاح '+fmt((HAVE[p.id]||0)-usedQ(p.id))}));
     if(!pid&&!freeOpts.length)return false;
     const d=document.createElement('div'); d.className='item';
     d.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
