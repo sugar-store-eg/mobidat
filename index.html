@@ -468,7 +468,7 @@ function defaultTabs(){
   if(r==='storekeeper')return [
     {ic:'🏠',label:'الرئيسية',on:1,fn:storeHome},
     ...(trucks.length?trucks.map(t=>({ic:'🚚',label:'تحميل '+String(t.name).replace('عربية','').trim(),fn:()=>moveStock('load',storeHome,t.id)})):[{ic:'🚚',label:'تحميل',fn:()=>moveStock('load',storeHome)}]),
-    {ic:'📨',label:'الملاحظات',fn:()=>notesPage(storeHome)},
+    {ic:'↩️',label:'المرتجع',fn:()=>expectedReturns(storeHome)},
     {ic:'🚪',label:'خروج',fn:signOutNow}];
   return [
     {ic:'🏠',label:'الرئيسية',on:1,fn:ownerHome},
@@ -643,6 +643,7 @@ async function salesHome(){
     homeBtn('📋','مهام المالك','',()=>staffTasks(salesHome),false,nTasks),
     homeBtn('📝','طلبات العملاء','طلب قبل ما العربية تتحمل',()=>ordersPage(salesHome)),
     homeBtn('📦','بضاعة عربيتي','الموجود معاك دلوقتي',()=>myStock(salesHome)),
+    homeBtn('↩️','المرتجع المتوقع','اللي المفروض يرجع المخزن',()=>expectedReturns(salesHome)),
     homeBtn('📁','الفواتير','كل يوم في فولدر، وافتح PDF',()=>invoicesByDay(salesHome)),
     homeBtn('💵','مرتبي','مرتبك وسلفك والباقي',()=>myPayroll(salesHome)),
     homeBtn('🎨','المظهر','الشكل والألوان',()=>themeScreen(salesHome)),
@@ -1225,12 +1226,12 @@ async function storeHome(){
     homeBtn('✍️','ملاحظة للمالك','اكتب للمالك أي حاجة عن المخزن',()=>storeNoteNew(storeHome)),
     homeBtn('💵','مرتبي','مرتبك وسلفك والباقي',()=>myPayroll(storeHome)),
     homeBtn('📋','مهام المالك','',()=>staffTasks(storeHome),false,nTasks),
-    ...(trucks.length?trucks.map(t=>homeBtn('↩️','مرتجع '+t.name,'عدّ الباقي راجع من '+t.name,()=>moveStock('ret',storeHome,t.id))):[homeBtn('↩️','استلام مرتجع','الباقي راجع من عربية',()=>moveStock('ret',storeHome),true)]),
+    homeBtn('↩️','المرتجع المتوقع','الباقي على كل عربية واستلامه',()=>expectedReturns(storeHome),true),
     homeBtn('🎨','المظهر','الشكل والألوان',()=>themeScreen(storeHome)),
   ],[
     {ic:'🏠',label:'الرئيسية',on:1,fn:storeHome},
     ...(trucks.length?trucks.map(t=>({ic:'🚚',label:'تحميل '+String(t.name).replace('عربية','').trim(),fn:()=>moveStock('load',storeHome,t.id)})):[{ic:'🚚',label:'تحميل',fn:()=>moveStock('load',storeHome)}]),
-    {ic:'📨',label:'الملاحظات',badge:nNotes,fn:()=>notesPage(storeHome)},
+    {ic:'↩️',label:'المرتجع',fn:()=>expectedReturns(storeHome)},
     {ic:'🚪',label:'خروج',fn:signOutNow},
   ]);
   const hm=document.getElementById('hm');
@@ -1238,6 +1239,7 @@ async function storeHome(){
   d.innerHTML='<summary class="small" style="text-align:center;padding:8px">توريد ومنتجات وأرصدة ▾</summary><div id="more" class="grid"></div>';
   hm.appendChild(d);
   const m=d.querySelector('#more');
+  m.appendChild(homeBtn('↩️','مرتجع صنف واحد','تسجيل صنف بصنف',()=>moveStock('ret',storeHome)));
   m.appendChild(homeBtn('📥','توريد للمخزن','بضاعة جديدة داخلة المخزن',()=>moveStock('win',storeHome)));
   m.appendChild(homeBtn('📝','طلبات العملاء','اللي العملاء طالبوه قبل التحميل',()=>ordersPage(storeHome)));
   m.appendChild(homeBtn('📁','الفواتير','كل يوم في فولدر، وافتح PDF',()=>invoicesByDay(storeHome)));
@@ -1321,6 +1323,79 @@ async function moveStock(kind,back,fixedTruck){
     const dn=document.getElementById('dn'); dn.className='grid';
     dn.appendChild(homeBtn('🔁','تسجيل تاني','من نفس الشاشة',()=>moveStock(kind,back,ft?ft.id:null)));
     dn.appendChild(homeBtn('🏠','الرئيسية','',back));
+  };
+}
+
+
+/* ===== المرتجع المتوقع (محسوب من التحميل - المبيع) ===== */
+const RDIFF=d=>d<-0.0001?`<b style="color:var(--redInk)">ناقص ${fmt(-d)}</b>`:(d>0.0001?`<b style="color:var(--accInk)">زيادة ${fmt(d)}</b>`:`<b style="color:var(--gd)">مطابق ✔</b>`);
+async function expectedReturns(back){
+  const isRep=profile&&profile.role==='sales';
+  const [{data:stk},{data:chk}]=await Promise.all([
+    sb.from('pest_v_truck_stock').select('truck_id,product_id,name,qty,unit'),
+    sb.from('pest_return_checks').select('id,truck_id,created_at,pest_return_check_items(product_id,expected,received,diff)').order('created_at',{ascending:false}).limit(12)]);
+  const pname={};products.forEach(p=>{pname[p.id]=p;});
+  const tl=isRep?trucks.filter(t=>t.id===profile.truck_id):trucks;
+  const cards=tl.map(t=>{
+    const rows=(stk||[]).filter(r=>r.truck_id===t.id&&+r.qty>0.0001).sort((a,b)=>String(a.name).localeCompare(String(b.name),'ar'));
+    const last=(chk||[]).find(c=>c.truck_id===t.id);
+    const ld=last?(last.pest_return_check_items||[]).filter(i=>Math.abs(+i.diff)>0.0001):[];
+    return `<div class="card"><h2>🚚 ${esc(t.name)}</h2>
+      ${rows.length?`<table><tr><th>الصنف</th><th>المتوقع يرجع</th></tr>${rows.map(r=>`<tr><td><b>${esc(r.name)}</b></td><td>${fmt(r.qty)} ${esc(r.unit||'')}</td></tr>`).join('')}</table>`:'<p class="small">مفيش بضاعة متوقع ترجع من العربية دي حسب السيستم 👌</p>'}
+      <p class="small" style="margin-top:8px">محسوب أوتوماتيك: اللي اتحمّل − اللي اتباع − اللي اتسلّم قبل كده. مش بيأكد البضاعة الفعلية، العدّ بيتم عند استلام المخزن.</p>
+      ${last?`<p class="small" style="margin-top:6px">آخر استلام: ${fmtDT(last.created_at)} — ${ld.length?'<b style="color:var(--redInk)">فيه فرق ⚠️</b>':'<b style="color:var(--gd)">مطابق ✔</b>'}</p>`:''}
+      ${(!isRep&&rows.length)?`<button class="big go" data-t="${t.id}" id="rc-${t.id}">استلام مرتجع ${esc(t.name)}</button>`:''}
+    </div>`;}).join('');
+  const hist=(chk||[]).filter(c=>isRep||true).map(c=>{
+    const tn=(trucks.find(t=>t.id===c.truck_id)||{}).name||'';
+    const its=(c.pest_return_check_items||[]);const bad=its.filter(i=>Math.abs(+i.diff)>0.0001);
+    return `<div class="item" style="text-align:right"><b>${esc(tn)}</b> · ${fmtDT(c.created_at)} · ${its.length} صنف
+      ${bad.length?`<table style="margin-top:6px"><tr><th>الصنف</th><th>المتوقع</th><th>المستلم</th><th>الفرق</th></tr>${bad.map(i=>`<tr><td>${esc((pname[i.product_id]||{}).name||'')}</td><td>${fmt(i.expected)}</td><td>${fmt(i.received)}</td><td>${RDIFF(+i.diff)}</td></tr>`).join('')}</table>`:'<div class="small" style="color:var(--gd)">مطابق ✔</div>'}</div>`;}).join('');
+  shell('المرتجع المتوقع',`<button class="back" id="bk">→ رجوع</button>${cards||'<div class="card">مفيش عربيات.</div>'}
+    <div class="card"><h2>سجل الاستلام</h2>${hist||'<p class="small">لسه ما حصلش استلام.</p>'}</div>`);
+  document.getElementById('bk').onclick=back;
+  tl.forEach(t=>{const b=document.getElementById('rc-'+t.id);if(b)b.onclick=()=>receiveReturns(t.id,()=>expectedReturns(back));});
+}
+async function receiveReturns(truckId,back){
+  const t=trucks.find(x=>x.id===truckId)||{name:''};
+  const {data:stk}=await sb.from('pest_v_truck_stock').select('product_id,name,qty,unit').eq('truck_id',truckId);
+  const rows=(stk||[]).filter(r=>+r.qty>0.0001).sort((a,b)=>String(a.name).localeCompare(String(b.name),'ar'));
+  if(!rows.length){shell('استلام مرتجع',`<button class="back" id="bk">→ رجوع</button><div class="card"><h2>${esc(t.name)}</h2><p>مفيش بضاعة متوقع ترجع حسب السيستم.</p></div>`);document.getElementById('bk').onclick=back;return;}
+  shell('استلام مرتجع',`<button class="back" id="bk">→ رجوع</button>
+  <div class="card"><h2>↩️ استلام مرتجع — ${esc(t.name)}</h2>
+    <p class="small">عدّ البضاعة اللي وصلت واكتب الكمية قدّام كل صنف. لو كله مطابق للمتوقع اضغط الزرار.</p>
+    <button class="big" id="rv-all" style="padding:12px;font-size:15px;justify-content:center">✔ كله مطابق للمتوقع</button>
+    <table><tr><th>الصنف</th><th>المتوقع</th><th>المستلم</th><th>الفرق</th></tr>
+    ${rows.map((r,i)=>`<tr><td><b>${esc(r.name)}</b><div class="cph">${esc(r.unit||'')}</div></td><td>${fmt(r.qty)}</td><td><input class="rv-q" data-i="${i}" type="number" min="0" step="0.5" inputmode="decimal" style="width:80px"></td><td class="rv-d" data-i="${i}">-</td></tr>`).join('')}</table>
+    <div id="rv-m"></div>
+    <button class="big go" id="rv-s">ثبّت الاستلام</button>
+  </div>`);
+  document.getElementById('bk').onclick=back;
+  const ins=[...document.querySelectorAll('.rv-q')];
+  const upd=i=>{const v=ins[i].value;const c=document.querySelector('.rv-d[data-i="'+i+'"]');c.innerHTML=v===''?'-':RDIFF((+v)-(+rows[i].qty));};
+  ins.forEach((el,i)=>el.addEventListener('input',()=>upd(i)));
+  document.getElementById('rv-all').onclick=()=>{ins.forEach((el,i)=>{el.value=rows[i].qty;upd(i);});};
+  let sure=false;
+  document.getElementById('rv-s').onclick=async()=>{
+    const m=document.getElementById('rv-m');
+    if(ins.some(el=>el.value==='')){m.innerHTML='<div class="msg err">اكتب المستلم لكل الأصناف (اكتب 0 لو ما وصلش حاجة) أو اضغط "كله مطابق".</div>';return;}
+    const rec=ins.map(el=>+el.value);
+    if(rec.some((v,i)=>v<0||v>+rows[i].qty+0.0001)){m.innerHTML='<div class="msg err">فيه كمية أكبر من المتوقع على العربية. راجع العدّ.</div>';return;}
+    const bad=rows.map((r,i)=>({r,d:rec[i]-(+r.qty),rec:rec[i]})).filter(x=>Math.abs(x.d)>0.0001);
+    if(bad.length&&!sure){
+      m.innerHTML=`<div class="msg warn" style="border:1.5px solid var(--red)"><b>فيه فرق في ${bad.length} صنف:</b><br>${bad.map(x=>esc(x.r.name)+': '+RDIFF(x.d)).join('<br>')}<div style="margin-top:8px">هيتسجل الفرق وتتبلغ الإدارة. تثبّت؟</div></div>`;
+      sure=true;document.getElementById('rv-s').textContent='أيوه، ثبّت مع الفرق';return;}
+    document.getElementById('rv-s').disabled=true;
+    const items=rows.map((r,i)=>({product_id:r.product_id,received:rec[i]}));
+    const {error}=await sb.rpc('pest_receive_returns',{p_truck:truckId,p_items:items});
+    if(error){m.innerHTML='<div class="msg err">ما اتسجلش: '+esc(error.message)+'</div>';document.getElementById('rv-s').disabled=false;return;}
+    try{if(bad.length){const u=await roleUids('owner');await notify(u,'return_done','فرق في مرتجع '+t.name+' ⚠️',bad.map(x=>x.r.name+(x.d<0?' ناقص ':' زيادة ')+fmt(Math.abs(x.d))).join('، ').slice(0,200),null,null);}else{await notify(await roleUids('owner'),'return_done','اتستلم مرتجع '+t.name+' ✔','كل الأصناف مطابقة',null,null);}}catch(e){}
+    shell('استلام مرتجع',`<div class="card done"><div class="tick">${bad.length?'⚠️':'✅'}</div><div class="no">اتسجل الاستلام</div>
+      ${bad.length?`<table style="margin-top:10px"><tr><th>الصنف</th><th>المتوقع</th><th>المستلم</th><th>الفرق</th></tr>${bad.map(x=>`<tr><td>${esc(x.r.name)}</td><td>${fmt(x.r.qty)}</td><td>${fmt(x.rec)}</td><td>${RDIFF(x.d)}</td></tr>`).join('')}</table>`:'<p class="small">كله مطابق للمتوقع.</p>'}
+      <div id="dn" style="margin-top:14px"></div></div>`);
+    const dn=document.getElementById('dn');dn.className='grid';
+    dn.appendChild(homeBtn('↩️','المرتجع المتوقع','',()=>expectedReturns(back)));
+    dn.appendChild(homeBtn('🏠','الرئيسية','',()=>(profile.role==='owner'?ownerHome:storeHome)()));
   };
 }
 
@@ -2155,7 +2230,7 @@ async function myPayroll(back){
 }
 
 /* ---------------- NOTIFICATIONS ---------------- */
-const NICONS={order_new:'📝',invoice_new:'🧾',delivered:'✅',invoice_edit:'✏️',invoice_cancel:'🚫',credit_note:'↩️',truck_load:'🚚',payment:'💰',stock_low:'⚠️',task:'📋',note:'💬',eod:'📊'};
+const NICONS={order_new:'📝',invoice_new:'🧾',delivered:'✅',invoice_edit:'✏️',invoice_cancel:'🚫',credit_note:'↩️',truck_load:'🚚',payment:'💰',stock_low:'⚠️',task:'📋',note:'💬',eod:'📊',return_done:'↩️'};
 function homeForRole(){return profile.role==='sales'?salesHome:(profile.role==='storekeeper'?storeHome:ownerHome);}
 async function updateBell(){try{const b=document.getElementById('bellb');if(!b)return;const {count}=await sb.from('pest_notifications').select('id',{count:'exact',head:true}).eq('user_id',me.id).is('read_at',null);const n=count||0;b.style.display=n?'flex':'none';b.textContent=n>99?'99+':n;}catch(e){}}
 async function notifsPage(back){
@@ -2317,7 +2392,7 @@ async function backupAll(back){
     const d=iso=>{try{const x=new Date(iso);const p=n=>String(n).padStart(2,'0');return p(x.getDate())+'/'+p(x.getMonth()+1)+'/'+x.getFullYear()+' '+p(x.getHours())+':'+p(x.getMinutes());}catch(e){return '';}};
     const ROLES={owner:'مالك',storekeeper:'مشرف مخزن',sales:'مندوب'};
     const STL2={sent:'اتبعتت',read:'اتقرت',done:'اتعملت'};
-    const TYPES={order_new:'طلب جديد',invoice_new:'فاتورة جديدة',delivered:'تسليم',invoice_edit:'تعديل فاتورة',invoice_cancel:'إلغاء فاتورة',credit_note:'إشعار دائن',truck_load:'تحميل عربية',payment:'تحصيل',stock_low:'نواقص',task:'مهمة',note:'ملاحظة'};
+    const TYPES={order_new:'طلب جديد',invoice_new:'فاتورة جديدة',delivered:'تسليم',invoice_edit:'تعديل فاتورة',invoice_cancel:'إلغاء فاتورة',credit_note:'إشعار دائن',truck_load:'تحميل عربية',payment:'تحصيل',stock_low:'نواقص',task:'مهمة',note:'ملاحظة',return_done:'استلام مرتجع'};
     const step=async(label,fn)=>{st.textContent='بيجهّز: '+label;await new Promise(r=>setTimeout(r,10));sheets.push(await fn());};
 
     st.textContent='بيحمّل البيانات…';
@@ -2500,6 +2575,7 @@ async function ownerHome(){
   document.getElementById('out').onclick=async e=>{e.preventDefault();await sb.auth.signOut();location.reload();};
   const hm=document.getElementById('hm');
   hm.appendChild(homeBtn('📁','الفواتير','كل يوم في فولدر، وافتح PDF',()=>invoicesByDay(ownerHome),true));
+  hm.appendChild(homeBtn('↩️','المرتجع المتوقع','الباقي على كل عربية وفروق الاستلام',()=>expectedReturns(ownerHome)));
   hm.appendChild(homeBtn('🚚','حركة العربيات','المحمّل واللي اتسلّم والباقي',()=>trucksDash(ownerHome)));
   hm.appendChild(homeBtn('📝','طلبات العملاء','الطلبات المفتوحة قبل التحميل',()=>ordersPage(ownerHome)));
   hm.appendChild(homeBtn('📊','الأرصدة','المخزن وكل عربية لوحدها',()=>storeStocks(ownerHome)));
