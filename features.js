@@ -315,5 +315,5 @@ async function repPerf(back){
 }
 window.repPerf=repPerf;
 const _oh=window.ownerHome;
-window.ownerHome=async function(){await _oh();addTiles([homeBtn('📈','أداء المناديب','مبيعات وتحصيل ومرتجع',()=>repPerf(window.ownerHome))]);};
+window.ownerHome=async function(){await _oh();{const hm=document.getElementById('hm');if(hm)hm.appendChild(homeBtn('📈','أداء المناديب','مبيعات وتحصيل ومرتجع',()=>repPerf(window.ownerHome)));}};
 })();
