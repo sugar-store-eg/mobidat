@@ -1136,7 +1136,7 @@ async function storeHome(){
     {ic:'🚪',label:'خروج',fn:signOutNow},
   ]);
   const hm=document.getElementById('hm');
-  const d=document.createElement('details'); d.style.marginTop='8px';
+  const d=document.createElement('details'); d.style.marginTop='8px'; d.style.gridColumn='1/-1';
   d.innerHTML='<summary class="small" style="text-align:center;padding:8px">توريد ومنتجات وأرصدة ▾</summary><div id="more" class="grid"></div>';
   hm.appendChild(d);
   const m=d.querySelector('#more');
