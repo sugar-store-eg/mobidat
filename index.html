@@ -520,6 +520,7 @@ async function salesHome(){
 async function saleNew(preset){
   const {data:__stk}=await sb.from('pest_v_truck_stock').select('product_id,qty').eq('truck_id',profile.truck_id);
   const HAVE={};(__stk||[]).forEach(r=>{HAVE[r.product_id]=+r.qty||0;});
+  const AVAILP=products.filter(p=>(HAVE[p.id]||0)>0.0001);
   shell('المندوب',`<button class="back" id="bk">→ رجوع</button>
   <div class="card"><h2>فاتورة بيع</h2>
     <label>العميل</label>
@@ -581,6 +582,10 @@ async function saleNew(preset){
     };
   }
   function addItem(pid,pqty){
+    const usedQ=id=>{let t=0;items.querySelectorAll('.item').forEach(x=>{if(x.querySelector('.pd').value===id)t+=(+x.querySelector('.q').value||0);});return t;};
+    if(pid&&!(((HAVE[pid]||0)-usedQ(pid))>0.0001))return false;
+    const freeOpts=AVAILP.filter(p=>(((HAVE[p.id]||0)-usedQ(p.id))>0.0001)).map(p=>({v:p.id,label:p.name,sub:fmt(p.price)}));
+    if(!pid&&!freeOpts.length)return false;
     const d=document.createElement('div'); d.className='item';
     d.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
         <input type="hidden" class="pd"><div class="pk-host" style="flex:1"></div>
@@ -588,9 +593,9 @@ async function saleNew(preset){
       <div class="qty" style="margin-top:10px"><button type="button" class="mn">−</button><input class="q" type="number" min="0.5" step="0.5" value="1" inputmode="decimal"><button type="button" class="pl">+</button></div>
       <input class="pr" type="hidden">`;
     const pd=d.querySelector('.pd'), q=d.querySelector('.q'), pr=d.querySelector('.pr');
-    const opts=products.map(p=>({v:p.id,label:p.name,sub:fmt(p.price)}));
+    const opts=freeOpts;
     if(pid){pd.value=pid;pr.value=(products.find(p=>p.id===pid)||{}).price||0;}
-    else if(opts.length){pd.value=opts[0].v;pr.value=products[0].price;}
+    else if(opts.length){pd.value=opts[0].v;pr.value=(products.find(p=>p.id===opts[0].v)||{}).price||0;}
     if(pqty)q.value=pqty;
     const stkLine=document.createElement('div'); stkLine.className='cph'; stkLine.style.marginTop='6px';
     d.appendChild(stkLine);
@@ -607,9 +612,13 @@ async function saleNew(preset){
     d.querySelector('.pl').onclick=()=>{const av=avail();let nv=(+q.value||0)+0.5;if(av>0&&nv>av)nv=av;q.value=Math.max(0.5,nv);updStk();calc();};
     q.oninput=()=>{cap();calc();};
     d.querySelector('.del').onclick=()=>{d.remove();calc();};
-    items.appendChild(d); updStk(); calc();
+    items.appendChild(d); updStk(); calc(); return true;
   }
-  document.getElementById('add-it').onclick=addItem; addItem();
+  document.getElementById('add-it').onclick=()=>{if(addItem()===false){const f=document.getElementById('fm');if(f)f.innerHTML='<div class="msg ok">كل اللي على العربية اتضاف للفاتورة دي.</div>';}};
+  if(addItem()===false){
+    items.innerHTML='<div class="msg ok" style="text-align:center;line-height:1.7">العربية لسه فاضية<br><span class="small">مفيش أي صنف محمّل على العربية دي. كلم المخزن يحمّل العربية الأول.</span></div>';
+    document.getElementById('add-it').style.display='none';
+  }
   if(preset&&preset.orderId&&preset.custId){
     custHidden.value=preset.custId; cpk.refresh();
     items.querySelectorAll('.item').forEach(x=>x.remove());
