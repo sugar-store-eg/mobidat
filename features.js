@@ -269,3 +269,51 @@ window.saleDone=saleDone=async function(id,back){
  const dn=document.getElementById('dn');if(dn&&inv){const b=homeBtn('🖼️','ابعت الفاتورة صورة','لو الـ PDF مش مناسب',()=>shareInvoiceImg(inv,its),true);dn.insertBefore(b,dn.children[2]||null);}}catch(e){}
 };
 })();
+;(function(){
+let per='7';
+async function repPerf(back){
+ const n=per==='all'?3650:+per; const start=per==='0'?cairoDay(new Date()):cairoDay(new Date(Date.now()-(n)*864e5));
+ const since=new Date(Date.now()-(n+2)*864e5).toISOString();
+ const inD=r=>cairoDay(new Date(r.created_at))>=start;
+ const [pr,iv,py,ld,rt,cn]=await Promise.all([
+  sb.from('pest_profiles').select('user_id,display_name,role,truck_id').eq('role','sales'),
+  sb.from('pest_invoices').select('id,truck_id,total,paid_amount,payment_type,created_at,created_by').eq('delivered',true).eq('canceled',false).gte('created_at',since).limit(5000),
+  sb.from('pest_payments').select('amount,invoice_id,created_by,created_at').is('invoice_id',null).gte('created_at',since).limit(5000),
+  sb.from('pest_loads').select('truck_id,qty,created_at').gte('created_at',since).limit(10000),
+  sb.from('pest_returns').select('truck_id,qty,created_at').gte('created_at',since).limit(10000),
+  sb.from('pest_credit_notes').select('invoice_id,total,created_at').gte('created_at',since).limit(2000)]);
+ const reps=(pr.data||[]);
+ const rows=reps.map(p=>{
+  const myI=(iv.data||[]).filter(r=>inD(r)&&(r.truck_id===p.truck_id));
+  const sales=myI.reduce((t,r)=>t+ +r.total,0);
+  const cashIn=myI.reduce((t,r)=>t+(r.payment_type==='cash'?+r.total:+(r.paid_amount||0)),0);
+  const credit=sales-cashIn;
+  const debtCol=(py.data||[]).filter(r=>inD(r)&&r.created_by===p.user_id).reduce((t,r)=>t+ +r.amount,0);
+  const loaded=(ld.data||[]).filter(r=>inD(r)&&r.truck_id===p.truck_id).reduce((t,r)=>t+ +r.qty,0);
+  const ret=(rt.data||[]).filter(r=>inD(r)&&r.truck_id===p.truck_id).reduce((t,r)=>t+ +r.qty,0);
+  return {name:p.display_name||'مندوب',truck:(trucks.find(t=>t.id===p.truck_id)||{}).name||'',cnt:myI.length,sales,cashIn,credit,debtCol,loaded,ret,rate:loaded>0?ret/loaded*100:null};
+ }).sort((a,b)=>b.sales-a.sales);
+ const lbl={'0':'النهاردة','7':'آخر 7 أيام','30':'آخر 30 يوم','all':'الكل'};
+ const best=rows[0]&&rows[0].sales>0?rows[0].name:null;
+ const card=r=>`<div class="card" style="margin-bottom:12px;${r.name===best?'border:2px solid #c9a227':''}">
+ <div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">${esc(r.name)}${r.name===best?' 🏆':''}</b><span class="small">${esc(r.truck)}</span></div>
+ <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">
+ <div class="kpi"><div class="kh">المبيعات</div><div class="kv" style="font-weight:800">${money(r.sales)}</div><div class="ks">${r.cnt} فاتورة</div></div>
+ <div class="kpi"><div class="kh">اتقبض من المبيعات</div><div class="kv" style="font-weight:800">${money(r.cashIn)}</div><div class="ks">آجل ${money(r.credit)}</div></div>
+ <div class="kpi"><div class="kh">تحصيل ديون قديمة</div><div class="kv" style="font-weight:800">${money(r.debtCol)}</div></div>
+ <div class="kpi"><div class="kh">نسبة المرتجع</div><div class="kv" style="font-weight:800;color:${r.rate!=null&&r.rate>20?'var(--redInk)':'inherit'}">${r.rate==null?'—':fmt(Math.round(r.rate*10)/10)+'%'}</div><div class="ks">رجّع ${fmt(r.ret)} من ${fmt(r.loaded)}</div></div>
+ </div></div>`;
+ const tot=rows.reduce((a,r)=>({s:a.s+r.sales,c:a.c+r.cashIn,d:a.d+r.debtCol}),{s:0,c:0,d:0});
+ shell('الأداء',`<button class="back" id="rpb">→ رجوع</button>
+ <div class="card"><h3>📈 أداء المناديب</h3>
+ <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0">${Object.keys(lbl).map(k=>`<button class="pill rp" data-k="${k}" style="padding:9px 14px;border-radius:999px;border:1.5px solid ${k===per?'#c9a227':'var(--line)'};background:${k===per?'#0b0b0b':'var(--card)'};color:${k===per?'#e8c458':'inherit'};font-family:inherit;font-weight:700">${lbl[k]}</button>`).join('')}</div>
+ <p class="small">الإجمالي (${lbl[per]}): مبيعات ${money(tot.s)} · مقبوض ${money(tot.c)} · تحصيل ديون ${money(tot.d)}</p></div>
+ ${rows.length?rows.map(card).join(''):'<div class="card">مفيش مناديب.</div>'}
+ <p class="small" style="margin:8px 4px">المبيعات = الفواتير المسلّمة وغير الملغية. نسبة المرتجع = اللي رجع للمخزن ÷ اللي اتحمّل على العربية في نفس الفترة (بتبقى دقيقة أكتر على فترات أطول). الأرقام دي من تسجيل الفواتير والجرد، مش من عدّ فعلي للبضاعة.</p>`);
+ document.getElementById('rpb').onclick=()=>back();
+ document.querySelectorAll('.rp').forEach(b=>b.onclick=()=>{per=b.dataset.k;repPerf(back);});
+}
+window.repPerf=repPerf;
+const _oh=window.ownerHome;
+window.ownerHome=async function(){await _oh();addTiles([homeBtn('📈','أداء المناديب','مبيعات وتحصيل ومرتجع',()=>repPerf(window.ownerHome))]);};
+})();
