@@ -1018,9 +1018,11 @@ async function moveStock(kind,back,fixedTruck){
  <div class="card"><h2>${titles[kind]}${ftName?' — '+esc(ftName):''}</h2>
  ${ft?`<div class="truckbar" style="background:${ftCol}"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7h11v9H2z"/><path d="M13 10h4l3 3v3h-7z"/><circle cx="6" cy="18" r="1.8"/><circle cx="17" cy="18" r="1.8"/></svg><b>${esc(ftName)}</b></div><input type="hidden" id="m-t" value="${ft.id}">`:''}
  ${kind!=='win'&&!ft?`<label>العربية</label><select id="m-t">${trucks.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select>`:''}
+ ${kind==='load'?'<div id="m-sl"></div>':''}
  <label>الصنف</label>
  <input type="hidden" id="m-p"><div id="m-p-host"></div>
  <p class="small" id="m-a" style="margin:4px 0 2px"></p>
+ ${kind==='load'?'<div id="m-sg" style="margin:2px 0 6px"></div>':''}
  <p class="small" id="m-note" style="margin:0 0 8px"></p>
  <button class="big" id="m-exp" style="display:none;padding:12px;font-size:15px;justify-content:center"></button>
  <label>الكمية</label>
@@ -1035,14 +1037,39 @@ async function moveStock(kind,back,fixedTruck){
  const mpHidden=document.getElementById('m-p');
  const mopts=products.map(p=>({v:p.id,label:p.name}));
  if(mopts.length)mpHidden.value=mopts[0].v;
- document.getElementById('m-p-host').appendChild(picker(mpHidden,mopts,()=>showA(),'اختار الصنف'));
+ const pkBtn=picker(mpHidden,mopts,()=>showA(),'اختار الصنف');
+ document.getElementById('m-p-host').appendChild(pkBtn);
+ const SUG={};
+ const getSug=async tid=>{
+ if(SUG[tid])return SUG[tid];
+ const since=new Date(Date.now()-14*864e5).toISOString(), today=cairoDay(new Date());
+ const [{data:iv},{data:vs}]=await Promise.all([
+ sb.from('pest_invoices').select('created_at,pest_invoice_items(product_id,qty)').eq('truck_id',tid).eq('delivered',true).eq('canceled',false).gte('created_at',since),
+ sb.from('pest_v_truck_stock').select('product_id,qty').eq('truck_id',tid)]);
+ const tot={},days={};
+ (iv||[]).forEach(i=>{const d=cairoDay(new Date(i.created_at));if(d===today)return;(i.pest_invoice_items||[]).forEach(x=>{tot[x.product_id]=(tot[x.product_id]||0)+ +x.qty;(days[x.product_id]=days[x.product_id]||new Set()).add(d);});});
+ const van={};(vs||[]).forEach(r=>{van[r.product_id]=+r.qty;});
+ const out={};
+ Object.keys(tot).forEach(pid=>{const avg=tot[pid]/days[pid].size;const need=Math.ceil(avg*2)/2;const z=Math.max(0,need-(van[pid]||0));out[pid]={avg,van:van[pid]||0,z:Math.ceil(z*2)/2,nd:days[pid].size};});
+ return SUG[tid]=out;};
+ const showSug=async()=>{
+ const box=document.getElementById('m-sg'),lst=document.getElementById('m-sl');if(!box)return;
+ const tid=document.getElementById('m-t')?document.getElementById('m-t').value:fixedTruck;
+ let sg={};try{sg=await getSug(tid);}catch(e){}
+ const pid=document.getElementById('m-p').value,r=sg[pid];
+ box.innerHTML=r?`<div class="msg" style="background:var(--gl);border:1.5px solid var(--g);color:var(--ink);text-align:right">💡 مبيعات العربية دي من الصنف: متوسط <b>${fmt(Math.round(r.avg*10)/10)}</b> في اليوم (آخر ١٤ يوم، ${r.nd} يوم بيع) · على العربية دلوقتي <b>${fmt(r.van)}</b><br>المقترح تحميله: <b>${fmt(r.z)}</b>${r.z>0?` <button type="button" id="sgu" style="margin-top:6px;padding:8px 14px;border-radius:10px;border:0;background:var(--g);color:#fff;font-family:inherit;font-weight:800">استخدم الاقتراح</button>`:' (العربية مغطّاة)'}</div>`:'<p class="small">مفيش مبيعات سابقة للصنف ده على العربية دي، فمفيش اقتراح. اكتب الكمية بنفسك.</p>';
+ const u=document.getElementById('sgu');if(u)u.onclick=()=>{document.getElementById('m-q').value=r.z;};
+ const top=Object.entries(sg).filter(([k,v])=>v.z>0).sort((a,b)=>b[1].z-a[1].z).slice(0,12);
+ lst.innerHTML=top.length?`<details style="margin-bottom:10px"><summary style="font-weight:800;cursor:pointer">💡 اقتراح التحميل (${top.length} صنف)</summary><div class="small" style="margin:6px 0">اضغط على الصنف يتحدد ومعاه الكمية المقترحة، وتقدر تعدّلها.</div>${top.map(([k,v])=>`<button type="button" class="sgi" data-p="${k}" style="display:flex;justify-content:space-between;width:100%;padding:10px;margin:3px 0;border-radius:10px;border:1.5px solid var(--line);background:var(--card);font-family:inherit"><span>${esc((products.find(p=>p.id===k)||{}).name||'')}</span><b>${fmt(v.z)}</b></button>`).join('')}</details>`:'';
+ lst.querySelectorAll('.sgi').forEach(b=>b.onclick=()=>{mpHidden.value=b.dataset.p;pkBtn.refresh();showA();document.getElementById('m-q').value=sg[b.dataset.p].z;});
+ };
  const showA=()=>{
  const el=document.getElementById('m-a'), nt=document.getElementById('m-note'), eb=document.getElementById('m-exp');
  if(kind==='win'){el.textContent='';nt.textContent='';eb.style.display='none';return;}
  const r=kind==='load'?avail[document.getElementById('m-p').value]:avail[document.getElementById('m-t').value+'|'+document.getElementById('m-p').value];
  if(kind==='load'){
  el.textContent=r?'المتاح في المخزن حسب السيستم: '+fmt(r.qty)+' '+(r.unit||''):'';
- nt.textContent='';eb.style.display='none';
+ nt.textContent='';eb.style.display='none';showSug();
  } else {
  el.textContent=r?'المتوقع على العربية حسب حسابات السيستم: '+fmt(r.qty)+' '+(r.unit||''):'مفيش كمية متوقعة من الصنف ده على العربية حسب السيستم';
  nt.textContent='السيستم بيحسب من التحميل والمبيعات بس. عدّ البضاعة بنفسك: لو مطابق للمتوقع اضغط الزرار، لو مختلف اكتب اللي عديته.';
