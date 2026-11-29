@@ -371,7 +371,7 @@ function shell(title,bodyHTML){
   <div class="wrap">${bodyHTML}</div>`;
   document.getElementById('out').onclick=async e=>{e.preventDefault();await sb.auth.signOut();location.reload();};
   const __bl=document.getElementById('bell'); if(__bl){__bl.onclick=()=>notifsPage(homeForRole()); updateBell();}
-  if(window.__TABS)addTabs(window.__TABS,false);
+  if(window.__TABS)addTabs(window.__TABS,false); else if(profile)addTabs(defaultTabs(),false);
 }
 function homeBtn(ic,title,sub,fn,big,badge){
   const b=document.createElement('button'); b.className='tile'+(big?' go':'');
@@ -381,6 +381,26 @@ function homeBtn(ic,title,sub,fn,big,badge){
   b.onclick=fn; return b;
 }
 function signOutNow(){sb.auth.signOut().then(()=>location.reload());}
+function defaultTabs(){
+  const r=(profile&&profile.role)||'owner';
+  if(r==='sales')return [
+    {ic:'🏠',label:'الرئيسية',on:1,fn:salesHome},
+    {ic:'🧾',label:'بيع جديد',fn:saleNew},
+    {ic:'💰',label:'تحصيل',fn:()=>collect(salesHome)},
+    {ic:'📋',label:'المهام',fn:()=>staffTasks(salesHome)},
+    {ic:'🚪',label:'خروج',fn:signOutNow}];
+  if(r==='storekeeper')return [
+    {ic:'🏠',label:'الرئيسية',on:1,fn:storeHome},
+    ...(trucks.length?trucks.map(t=>({ic:'🚚',label:'تحميل '+String(t.name).replace('عربية','').trim(),fn:()=>moveStock('load',storeHome,t.id)})):[{ic:'🚚',label:'تحميل',fn:()=>moveStock('load',storeHome)}]),
+    {ic:'📨',label:'الملاحظات',fn:()=>notesPage(storeHome)},
+    {ic:'🚪',label:'خروج',fn:signOutNow}];
+  return [
+    {ic:'🏠',label:'الرئيسية',on:1,fn:ownerHome},
+    {ic:'📊',label:'ملخص اليوم',fn:()=>eodSummary(ownerHome)},
+    {ic:'🔔',label:'الإشعارات',fn:()=>notifsPage(ownerHome)},
+    {ic:'📋',label:'المهام',fn:()=>tasksPage(ownerHome)},
+    {ic:'🚪',label:'خروج',fn:signOutNow}];
+}
 function addTabs(items,hl){
   const old=document.querySelector('.tabbar'); if(old)old.remove();
   window.__TABS=items;
