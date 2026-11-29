@@ -212,6 +212,24 @@ table tr:nth-child(even) td{background:#fbfdfc}
 .rolecard .chev2{color:#c3d0c8;font-size:20px;font-weight:900}
 
 .top .who,.big small,label,.small,.crow .cph,.cph,.fold .fmain small,.pill,.prow,.bbdg,.brand .who,.rolechip,.kpi .kh,.kpi .ks,.bcol span,.bcol .bv,.rolecard .rt small,table th,table td,#print-root *{font-family:'Cairo',Tahoma,Arial,sans-serif}
+
+/* app grid + bottom tabs */
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
+.tile{position:relative;background:#fff;border:1px solid var(--line);border-radius:18px;padding:14px 6px 12px;display:flex;flex-direction:column;align-items:center;gap:9px;font-family:inherit;cursor:pointer;box-shadow:var(--sh1);min-height:104px;justify-content:flex-start;text-align:center;transition:transform .12s,border-color .12s}
+.tile:active{transform:scale(.97)}
+.tile .ic2{width:46px;height:46px;min-height:46px;border-radius:14px;background:var(--gl);display:flex;align-items:center;justify-content:center;color:var(--g)}
+.tile .ic2 svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.tile b{font-size:13px;font-weight:700;line-height:1.3;color:var(--ink)}
+.tile.go{background:var(--g);border-color:var(--g)}
+.tile.go .ic2{background:rgba(255,255,255,.16);color:#fff}
+.tile.go b{color:#fff}
+.tile .bdg{position:absolute;top:7px;left:7px;background:#c62828;color:#fff;border-radius:99px;min-width:20px;height:20px;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;padding:0 5px;box-shadow:0 2px 6px rgba(0,0,0,.2)}
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:40;background:#fff;border-top:1px solid var(--line);display:flex;padding:5px 2px calc(5px + env(safe-area-inset-bottom));box-shadow:0 -4px 18px rgba(0,0,0,.07)}
+.tabbar button{flex:1;background:none;border:0;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 1px;font-family:inherit;font-size:10.5px;font-weight:800;color:#7d8c84;position:relative;cursor:pointer;line-height:1.1}
+.tabbar button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.tabbar button.on{color:var(--g)}
+.tabbar button .tbdg{position:absolute;top:1px;right:16%;background:#c62828;color:#fff;border-radius:99px;min-width:16px;height:16px;font-size:10px;display:flex;align-items:center;justify-content:center;padding:0 4px;font-weight:800}
+body{padding-bottom:76px}
 </style>
 <style>/* Layeq: Arabic handwriting face (Aref Ruqaa, arabic subset). Digits and Latin stay on Cairo. */
 @font-face{font-family:'Layeq';font-style:normal;font-weight:400;font-display:swap;src:url(https://fonts.gstatic.com/s/arefruqaa/v26/WwkbxPW1E165rajQKDulIIIoVeo5.woff2) format('woff2');unicode-range:U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0898-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC;}
@@ -229,6 +247,10 @@ const SUPA_URL='https://yomiwucdhbnkktafijpo.supabase.co';
 const SUPA_KEY='sb_publishable_k7Z5ugAwF0YVybO9xYjkTQ_JnlfWLf2';
 const COMPANY='شركة لايق';
 const ICO={
+'🏠':'<path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5h4v5"/>',
+'🔔':'<path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>',
+'🚪':'<path d="M14 3H6v18h8"/><path d="M18 8l4 4-4 4"/><path d="M22 12H10"/>',
+'📈':'<path d="M3 17l6-6 4 4 8-8"/><path d="M21 7v5h-5"/>',
 '📁':'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
 '🚚':'<path d="M2 7h11v9H2z"/><path d="M13 10h4l3 3v3h-7z"/><circle cx="6" cy="18.5" r="1.7"/><circle cx="16.5" cy="18.5" r="1.7"/>',
 '📝':'<path d="M5 3h9l5 5v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 3v5h5"/><path d="M8 13h7M8 17h5"/>',
@@ -343,22 +365,33 @@ function killBoot(){const b=document.getElementById('boot');if(b)b.remove();}
 setTimeout(killBoot,4000);
 function shell(title,bodyHTML){
   killBoot();
+  const __tb=document.querySelector('.tabbar'); if(__tb)__tb.remove();
   const ROLEL={owner:'المالك',storekeeper:'المخزن',sales:'مندوب'};
   root.innerHTML=`<div class="top inline"><div class="brand">${LOGO}<div class="bt"><h1>${COMPANY}</h1><div class="who">${esc(profile.display_name)} ${(ROLEL[profile.role]&&ROLEL[profile.role]!==profile.display_name)?'<span class="rolechip">'+ROLEL[profile.role]+'</span>':''} · <a href="#" id="out">خروج</a></div></div></div><button id="bell" class="bellbtn" title="الإشعارات"><svg class="bellic" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/></svg><span id="bellb" class="bbdg" style="display:none"></span></button></div>
   <div class="wrap">${bodyHTML}</div>`;
   document.getElementById('out').onclick=async e=>{e.preventDefault();await sb.auth.signOut();location.reload();};
   const __bl=document.getElementById('bell'); if(__bl){__bl.onclick=()=>notifsPage(homeForRole()); updateBell();}
 }
-function homeBtn(ic,title,sub,fn,big){
-  const b=document.createElement('button'); b.className='big'+(big?' go':'');
+function homeBtn(ic,title,sub,fn,big,badge){
+  const b=document.createElement('button'); b.className='tile'+(big?' go':'');
   const g=ico(ic);
-  b.innerHTML=`<span class="ic">${g?('<svg viewBox="0 0 24 24">'+g+'</svg>'):ic}</span><span>${title}${sub?`<small>${sub}</small>`:''}</span>`;
+  b.innerHTML=`<span class="ic2">${g?('<svg viewBox="0 0 24 24">'+g+'</svg>'):ic}</span><b>${title}</b>${(badge>0)?`<span class="bdg">${badge}</span>`:''}`;
+  if(sub)b.title=String(sub).replace(/<[^>]*>/g,'');
   b.onclick=fn; return b;
 }
-function mountHome(title,btns){
-  shell(title,'<div id="hm"></div>');
+function signOutNow(){sb.auth.signOut().then(()=>location.reload());}
+function addTabs(items){
+  const old=document.querySelector('.tabbar'); if(old)old.remove();
+  const bar=document.createElement('div'); bar.className='tabbar';
+  bar.innerHTML=items.map((t,i)=>{const g=ico(t.ic);return `<button data-i="${i}" class="${t.on?'on':''}">${g?('<svg viewBox="0 0 24 24">'+g+'</svg>'):''}<span>${t.label}</span>${(t.badge>0)?`<span class="tbdg">${t.badge}</span>`:''}</button>`;}).join('');
+  items.forEach((t,i)=>{const el=bar.querySelector('button[data-i="'+i+'"]'); el.onclick=()=>{bar.remove();t.fn();};});
+  document.body.appendChild(bar);
+}
+function mountHome(title,btns,tabs){
+  shell(title,'<div class="grid" id="hm"></div>');
   const hm=document.getElementById('hm');
   btns.forEach(b=>hm.appendChild(b));
+  if(tabs)addTabs(tabs);
 }
 
 /* ---------------- SALES ---------------- */
@@ -507,13 +540,19 @@ async function salesHome(){
   mountHome('المندوب',[
     homeBtn('🧾','بيع جديد','اعمل فاتورة لعميل',saleNew,true),
     homeBtn('💰','تحصيل فلوس','سجل دفعة من عميل',()=>collect(salesHome),true),
-    homeBtn('📨','ملاحظة للإدارة','العميل مش موجود؟ حاجة ما اتسلمتش؟',()=>noteNew(salesHome),true),
+    homeBtn('📨','ملاحظة للإدارة','العميل مش موجود؟ حاجة ما اتسلمتش؟',()=>noteNew(salesHome)),
     homeBtn('🧾','تقفيل اليوم','سلّم كاش العربية',()=>closeDay(salesHome)),
-    homeBtn('📋','مهام من المالك',nTasks?('عندك '+nTasks+' مهمة مفتوحة'):'مفيش مهام مفتوحة',()=>staffTasks(salesHome),nTasks>0),
+    homeBtn('📋','مهام المالك','',()=>staffTasks(salesHome),false,nTasks),
     homeBtn('📝','طلبات العملاء','طلب قبل ما العربية تتحمل',()=>ordersPage(salesHome)),
     homeBtn('📦','بضاعة عربيتي','الموجود معاك دلوقتي',()=>myStock(salesHome)),
     homeBtn('📁','الفواتير','كل يوم في فولدر، وافتح PDF',()=>invoicesByDay(salesHome)),
     homeBtn('💵','مرتبي','مرتبك وسلفك والباقي',()=>myPayroll(salesHome)),
+  ],[
+    {ic:'🏠',label:'الرئيسية',on:1,fn:salesHome},
+    {ic:'🧾',label:'بيع جديد',fn:saleNew},
+    {ic:'💰',label:'تحصيل',fn:()=>collect(salesHome)},
+    {ic:'📋',label:'المهام',badge:nTasks,fn:()=>staffTasks(salesHome)},
+    {ic:'🚪',label:'خروج',fn:signOutNow},
   ]);
 }
 
@@ -829,7 +868,7 @@ async function saleDone(invId,back){
     ${inv.delivered?'':'<div class="msg" style="margin-top:14px;background:#fff7ed;color:#b45309">⏳ الفاتورة دي لسه ما اتسلمتش. البضاعة ما بتنزلش من العربية غير لما تدوس «تسليم».</div>'}
     <div id="dn" style="margin-top:16px"></div>
   </div>`);
-  const dn=document.getElementById('dn');
+  const dn=document.getElementById('dn'); dn.className='grid';
   if(!inv.delivered){
     dn.appendChild(homeBtn('✅','تسليم للعميل','ينزل البضاعة من العربية',async()=>{
       const r=await deliverInvoice(inv.id);
@@ -1083,15 +1122,20 @@ async function storeHome(){
     ...(trucks.length?trucks.map(t=>homeBtn('🚚','تحميل '+t.name,'بضاعة من المخزن لـ'+t.name,()=>moveStock('load',storeHome,t.id),true)):[homeBtn('🚚','تحميل عربية','اطلع بضاعة من المخزن لعربية',()=>moveStock('load',storeHome),true)]),
     homeBtn('⏳','صلاحية قريبة','بضاعة قربت تنتهي','حددناها ٩٠ يوم',()=>expirySoon(storeHome)),
     homeBtn('📉','نواقص المخزن','أصناف تحت حد الأمان',()=>lowStock(storeHome)),
-    homeBtn('📨','الملاحظات',nNotes?('عندك '+nNotes+' ملاحظة جديدة'):'كل الملاحظات اتقرت',()=>notesPage(storeHome),nNotes>0),
+    homeBtn('📨','الملاحظات','',()=>notesPage(storeHome),false,nNotes),
     homeBtn('✍️','ملاحظة للمالك','اكتب للمالك أي حاجة عن المخزن',()=>storeNoteNew(storeHome)),
     homeBtn('💵','مرتبي','مرتبك وسلفك والباقي',()=>myPayroll(storeHome)),
-    homeBtn('📋','مهام من المالك',nTasks?('عندك '+nTasks+' مهمة مفتوحة'):'مفيش مهام مفتوحة',()=>staffTasks(storeHome),nTasks>0),
+    homeBtn('📋','مهام المالك','',()=>staffTasks(storeHome),false,nTasks),
     ...(trucks.length?trucks.map(t=>homeBtn('↩️','مرتجع '+t.name,'عدّ الباقي راجع من '+t.name,()=>moveStock('ret',storeHome,t.id))):[homeBtn('↩️','استلام مرتجع','الباقي راجع من عربية',()=>moveStock('ret',storeHome),true)]),
+  ],[
+    {ic:'🏠',label:'الرئيسية',on:1,fn:storeHome},
+    ...(trucks.length?trucks.map(t=>({ic:'🚚',label:'تحميل '+String(t.name).replace('عربية','').trim(),fn:()=>moveStock('load',storeHome,t.id)})):[{ic:'🚚',label:'تحميل',fn:()=>moveStock('load',storeHome)}]),
+    {ic:'📨',label:'الملاحظات',badge:nNotes,fn:()=>notesPage(storeHome)},
+    {ic:'🚪',label:'خروج',fn:signOutNow},
   ]);
   const hm=document.getElementById('hm');
   const d=document.createElement('details'); d.style.marginTop='8px';
-  d.innerHTML='<summary class="small" style="text-align:center;padding:8px">توريد ومنتجات وأرصدة ▾</summary><div id="more"></div>';
+  d.innerHTML='<summary class="small" style="text-align:center;padding:8px">توريد ومنتجات وأرصدة ▾</summary><div id="more" class="grid"></div>';
   hm.appendChild(d);
   const m=d.querySelector('#more');
   m.appendChild(homeBtn('📥','توريد للمخزن','بضاعة جديدة داخلة المخزن',()=>moveStock('win',storeHome)));
@@ -1174,7 +1218,7 @@ async function moveStock(kind,back,fixedTruck){
     if(kind==='load'){try{const __u=(await truckRepUids(body.truck_id)).concat(await roleUids('owner'));const __tn=(trucks.find(t=>t.id===body.truck_id)||{}).name||'عربية';const __pn=(products.find(p=>p.id===body.product_id)||{}).name||'صنف';await notify(__u,'truck_load','تحميل '+__tn+' 🚚',__pn+' · الكمية '+fmt(qty)+' · بواسطة '+(profile.display_name||''),null,null);}catch(e){}}
     shell('المخزن',`<div class="card done"><div class="tick">✅</div><div class="no">اتسجل</div>
       <div id="dn" style="margin-top:14px"></div></div>`);
-    const dn=document.getElementById('dn');
+    const dn=document.getElementById('dn'); dn.className='grid';
     dn.appendChild(homeBtn('🔁','تسجيل تاني','من نفس الشاشة',()=>moveStock(kind,back,ft?ft.id:null)));
     dn.appendChild(homeBtn('🏠','الرئيسية','',back));
   };
@@ -1632,7 +1676,7 @@ async function creditNew(inv,its,back){
     await auditLog('credit',inv.id,{invoice_no:inv.invoice_no,credit_no:cn.credit_no,total,reason,to_truck:document.getElementById('ctk').checked});
     try{const __u=(await roleUids('owner')).concat(await truckRepUids(inv.truck_id));await notify(__u,'credit_note','إشعار دائن رقم '+cn.credit_no,'على فاتورة '+inv.invoice_no+' بقيمة '+money(total),inv.id,null);}catch(e){}
     shell('إشعار دائن',`<div class="card done"><div class="tick">↩️</div><div class="no">اتسجل إشعار دائن رقم ${cn.credit_no}</div><p class="small">بقيمة ${money(total)} على فاتورة ${inv.invoice_no}</p><div id="dn" style="margin-top:16px"></div></div>`);
-    document.getElementById('dn').appendChild(homeBtn('🏠','رجوع للفاتورة','',back));
+    (document.getElementById('dn').className='grid',document.getElementById('dn')).appendChild(homeBtn('🏠','رجوع للفاتورة','',back));
   };
 }
 
@@ -1747,7 +1791,7 @@ async function noteNew(back){
     if(error){document.getElementById('nm').innerHTML='<div class="msg err">ما اتبعتتش: '+esc(error.message)+'</div>';document.getElementById('ns').disabled=false;return;}
     try{const u=(await roleUids('owner')).concat(await roleUids('storekeeper'));const tn=(trucks.find(t=>t.id===profile.truck_id)||{}).name||'مندوب';await notify(u,'note','ملاحظة من '+tn+' 📨',body.slice(0,140)+(v?' · رسالة صوتية '+v.dur+'ث':''),iid,null);}catch(e){}
     shell('ملاحظة للإدارة',`<div class="card done"><div class="tick">📨</div><div class="no">اتبعتت للإدارة ✔</div><p class="small">المالك والمخزن هيشوفوها في شاشة الملاحظات.</p><div id="dn" style="margin-top:14px"></div></div>`);
-    document.getElementById('dn').appendChild(homeBtn('🏠','الرئيسية','',back));
+    (document.getElementById('dn').className='grid',document.getElementById('dn')).appendChild(homeBtn('🏠','الرئيسية','',back));
   };
 }
 const SREASONS=['نقص في صنف','بضاعة تالفة','مشكلة في تحميل عربية','مشكلة في مرتجع','أخرى'];
@@ -1779,7 +1823,7 @@ async function storeNoteNew(back){
     if(error){document.getElementById('nm').innerHTML='<div class="msg err">ما اتبعتتش: '+esc(error.message)+'</div>';document.getElementById('ns').disabled=false;return;}
     try{const u=await roleUids('owner');await notify(u,'note','ملاحظة من المخزن 📨',(reason+(txt?' · '+txt:'')).slice(0,140)+(v?' · رسالة صوتية '+v.dur+'ث':''),null,null);}catch(e){}
     shell('ملاحظة للمالك',`<div class="card done"><div class="tick">📨</div><div class="no">وصلت للمالك ✔</div><p class="small">هتلاقيها في شاشة الملاحظات، والمالك هيتشعر بيها على طول.</p><div id="dn" style="margin-top:14px"></div></div>`);
-    document.getElementById('dn').appendChild(homeBtn('🏠','الرئيسية','',back));
+    (document.getElementById('dn').className='grid',document.getElementById('dn')).appendChild(homeBtn('🏠','الرئيسية','',back));
   };
 }
 async function notesPage(back){
@@ -2352,7 +2396,7 @@ async function ownerHome(){
   </div>
   <div class="card"><h2>مبيعات آخر ٧ أيام</h2><div class="chart">${bars}</div></div>
   <div class="sec"><b>الإدارة والعمليات</b></div>
-  <div id="hm"></div>`);
+  <div class="grid" id="hm"></div>`);
   document.getElementById('out').onclick=async e=>{e.preventDefault();await sb.auth.signOut();location.reload();};
   const hm=document.getElementById('hm');
   hm.appendChild(homeBtn('📁','الفواتير','كل يوم في فولدر، وافتح PDF',()=>invoicesByDay(ownerHome),true));
@@ -2370,7 +2414,15 @@ async function ownerHome(){
   hm.appendChild(homeBtn('📋','سجل التغييرات','إلغاء وتعديل وإشعارات الدائن',()=>ownerAudit(ownerHome)));
   hm.appendChild(homeBtn('📋','مهام للفريق','ابعت مهمة للمخزن أو عربية، وتابع التنفيذ',()=>tasksPage(ownerHome)));
   hm.appendChild(homeBtn('👥','الموظفين والمرتبات','مرتبات وسلف كل قسم والشهر',()=>payrollHome(ownerHome)));
-  hm.appendChild(homeBtn('📨','الملاحظات',nNotes?('عندك '+nNotes+' ملاحظة جديدة'):'كل الملاحظات اتقرت',()=>notesPage(ownerHome),nNotes>0));
+  hm.appendChild(homeBtn('📨','الملاحظات','',()=>notesPage(ownerHome),false,nNotes));
+  const nb=+((document.getElementById('bellb')||{}).textContent||0);
+  addTabs([
+    {ic:'🏠',label:'الرئيسية',on:1,fn:ownerHome},
+    {ic:'📊',label:'ملخص اليوم',fn:()=>eodSummary(ownerHome)},
+    {ic:'🔔',label:'الإشعارات',badge:nb,fn:()=>notifsPage(ownerHome)},
+    {ic:'📋',label:'المهام',fn:()=>tasksPage(ownerHome)},
+    {ic:'🚪',label:'خروج',fn:signOutNow},
+  ]);
 }
 
 async function ownerToday(back){
