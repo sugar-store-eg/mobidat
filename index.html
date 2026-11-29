@@ -2657,6 +2657,12 @@ async function ownerHome(){
  const nNotes=await openNoteCount();
  const today=cairoDay(new Date());
  const days=[];for(let i=0;i<7;i++){const d=new Date();d.setDate(d.getDate()-i);days.push(cairoDay(d));}
+ let gAlert='';
+ try{
+ const [tr,cl,ck,sk]=await Promise.all([sb.from('pest_trucks').select('id,name').order('name'),sb.from('pest_closings').select('truck_id').eq('day',today),sb.from('pest_return_checks').select('truck_id,created_at').order('created_at',{ascending:false}).limit(30),sb.from('pest_v_truck_stock').select('truck_id,qty')]);
+ const late=(tr.data||[]).filter(t=>(cl.data||[]).some(c=>c.truck_id===t.id)&&!(ck.data||[]).some(c=>c.truck_id===t.id&&cairoDay(new Date(c.created_at))===today)&&(sk.data||[]).some(r=>r.truck_id===t.id&&+r.qty>0.0001));
+ if(late.length)gAlert=`<div id="gal" style="background:#fdecec;border:2px solid var(--red);border-radius:16px;padding:14px;margin-bottom:12px;text-align:right;cursor:pointer"><b style="color:var(--redInk);font-size:17px">⚠️ بضاعة لسه ما اتسلمتش</b><div style="color:var(--redInk);margin-top:4px">${late.map(t=>esc(t.name)).join(' و ')}: قفلت الكاش ولسه البضاعة ما رجعتش المخزن. اضغط للتفاصيل.</div></div>`;
+ }catch(e){}
  const [{data:ds},{data:cb}]=await Promise.all([
  sb.from('pest_v_daily_sales').select('*').in('day',days),
  sb.from('pest_v_customer_balance').select('*').gt('balance',0)]);
@@ -2669,7 +2675,7 @@ async function ownerHome(){
  const bars=[...days].reverse().map(d=>{const v=agg[d].total;const h=Math.max(5,Math.round(v/mx*62));return `<div class="bcol"><div class="bv">${v?fmt(Math.round(v)):''}</div><i style="height:${h}px"${d===today?' class="on"':''}></i><span>${d.slice(8,10)}</span></div>`;}).join('');
  const dlt=(Y.total>0)?Math.round(((T.total-Y.total)/Y.total)*100):null;
  const dtxt=(dlt===null)?'مفيش مبيعات امبارح':(dlt>=0?`<span class="up">▲ ${dlt}%</span> عن امبارح`:`<span class="down">▼ ${Math.abs(dlt)}%</span> عن امبارح`);
- shell('المالك',`
+ shell('المالك',`${gAlert}
  <div class="kpis">
  <div class="kpi hero"><div class="kh"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg> مبيعات النهاردة</div><div class="kv">${money(T.total)}</div><div class="ks">${T.invs} فاتورة · ${dtxt}</div></div>
  <div class="kpi"><div class="kh"><svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9v6M18 9v6"/></svg> المحصل النهاردة</div><div class="kv">${money(coll)}</div><div class="ks">كاش ${fmt(T.pc)} · محفظة ${fmt(T.pw)} · انستاباي ${fmt(T.pi)}</div></div>
@@ -2679,6 +2685,7 @@ async function ownerHome(){
  <div class="card"><h2>مبيعات آخر ٧ أيام</h2><div class="chart">${bars}</div></div>
  <div class="sec"><b>الإدارة والعمليات</b></div>
  <div class="grid" id="hm"></div>`);
+ {const g=document.getElementById('gal');if(g)g.onclick=()=>ownerClosings(ownerHome);}
  document.getElementById('out').onclick=async e=>{e.preventDefault();await sb.auth.signOut();location.reload();};
  const hm=document.getElementById('hm');
  hm.appendChild(homeBtn('📁','الفواتير','كل يوم في فولدر، وافتح PDF',()=>invoicesByDay(ownerHome),true));
