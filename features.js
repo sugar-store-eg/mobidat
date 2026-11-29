@@ -317,3 +317,41 @@ window.repPerf=repPerf;
 const _oh=window.ownerHome;
 window.ownerHome=async function(){await _oh();{const hm=document.getElementById('hm');if(hm)hm.appendChild(homeBtn('📈','أداء المناديب','مبيعات وتحصيل ومرتجع',()=>repPerf(window.ownerHome)));}};
 })();
+
+/* ===== النسخ التلقائية اليومية ===== */
+(function(){
+const orig=window.backupAll;
+function fmt(d){const p=String(d).split('-');return p.length==3?p[2]+'/'+p[1]+'/'+p[0]:d;}
+async function loadList(box){
+ box.innerHTML='<div class="small">بيحمّل…</div>';
+ const {data,error}=await sb.from('pest_backups').select('day,created_at').order('day',{ascending:false});
+ if(error){box.innerHTML='<div class="small" style="color:var(--redInk)">مش قادر يحمّل القايمة</div>';return;}
+ if(!data.length){box.innerHTML='<div class="small">لسه مفيش نسخ تلقائية. أول نسخة هتتعمل الليلة الساعة 3 الفجر، أو دوس "اعمل نسخة دلوقتي".</div>';return;}
+ box.innerHTML=data.map(r=>{const t=new Date(r.created_at);const hh=t.toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit',timeZone:'Africa/Cairo'});
+  return `<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-top:1px solid var(--line,#ddd)"><div><b>${fmt(r.day)}</b><div class="small">اتعملت ${hh}</div></div><button class="big" data-day="${r.day}" style="width:auto;padding:8px 14px;font-size:15px">⬇️ إكسل</button></div>`;}).join('');
+ box.querySelectorAll('button[data-day]').forEach(b=>b.onclick=async()=>{
+  const day=b.dataset.day; b.disabled=true; b.textContent='…';
+  const {data:row,error:e}=await sb.from('pest_backups').select('data').eq('day',day).single();
+  if(e||!row){b.textContent='فشل';b.disabled=false;return;}
+  window.__bkSnap=row.data; window.__bkDay=day;
+  const go=document.getElementById('bkgo'); go.click();
+  const t0=Date.now(); await new Promise(r=>setTimeout(r,300));
+  while(go.disabled&&Date.now()-t0<60000) await new Promise(r=>setTimeout(r,300));
+  window.__bkSnap=null; window.__bkDay=null; b.textContent='⬇️ إكسل'; b.disabled=false;
+ });
+}
+window.backupAll=function(back){
+ orig(back);
+ const st=document.getElementById('bkst'); if(!st)return;
+ const card=st.parentElement.parentElement;
+ const c=document.createElement('div'); c.className='card';
+ c.innerHTML=`<h2>🗓️ النسخ التلقائية</h2><p class="small">السيستم بياخد نسخة كاملة كل ليلة لوحده وبيحتفظ بآخر 30 يوم. دوس على أي يوم تنزّله إكسل.</p><button class="big" id="bknow">اعمل نسخة دلوقتي</button><div id="bkmsg" class="small" style="margin:8px 0"></div><div id="bklist"></div><p class="small" style="margin-top:10px">⚠️ النسخ دي محفوظة جوه نفس السيستم. نزّل نسخة إكسل على موبايلك كل أسبوع كأمان إضافي.</p>`;
+ card.parentElement.insertBefore(c,card.nextSibling);
+ const list=c.querySelector('#bklist'); loadList(list);
+ c.querySelector('#bknow').onclick=async()=>{
+  const m=c.querySelector('#bkmsg'); m.textContent='بيعمل النسخة…';
+  const {error}=await sb.rpc('pest_make_backup_now');
+  m.innerHTML=error?'<span style="color:var(--redInk)">فشل: '+error.message+'</span>':'<b style="color:var(--g)">✔ النسخة اتعملت</b>'; loadList(list);
+ };
+};
+})();
