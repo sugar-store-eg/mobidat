@@ -2228,6 +2228,7 @@ function bkXlsx(sheets){
  return bkZip(files);
 }
 async function bkAll(t){
+ if(window.__bkSnap){const r=window.__bkSnap[t]; return {rows:Array.isArray(r)?r:[],err:''};}
  const rows=[]; let from=0;
  for(;;){ const {data,error}=await sb.from(t).select('*').range(from,from+999); if(error)return {rows,err:error.message}; rows.push(...(data||[])); if(!data||data.length<1000)break; from+=1000; }
  return {rows,err:''};
@@ -2393,7 +2394,7 @@ async function backupAll(back){
  const blob=new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
  const a=document.createElement('a');
  a.href=URL.createObjectURL(blob);
- a.download='لايق-نسخة-'+cairoDay(new Date())+'.xlsx';
+ a.download='لايق-نسخة-'+(window.__bkDay||cairoDay(new Date()))+'.xlsx';
  document.body.appendChild(a); a.click();
  setTimeout(()=>{try{URL.revokeObjectURL(a.href);a.remove();}catch(e){}},3000);
  st.innerHTML='<b style="color:var(--g)">✔ الملف نزل ('+sheets.length+' صفحة). افتحه في إكسل أو ارفعه على جوجل درايف وهيفتح في شيتس.</b>';
