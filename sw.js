@@ -1,6 +1,6 @@
-const CACHE='mobidat-v24';
-const ASSETS=['./','./index.html','./app.js?v=24','./features.js?v=24','./manifest.webmanifest','./icon-192.png','./icon-512.png','./fa-plex1.css','./fa-plex2.css','./fa-almarai.css','./fa-tajawal.css'];
-const CDN=['cdn.jsdelivr.net','cdnjs.cloudflare.com','fonts.googleapis.com','fonts.gstatic.com'];
+const CACHE='mobidat-v25';
+const ASSETS=['./','./index.html','./app.js?v=25','./features.js?v=25','./manifest.webmanifest','./icon-192.png','./icon-512.png','./fa-plex1.css','./fa-plex2.css'];
+const CDN=['cdn.jsdelivr.net','cdnjs.cloudflare.com'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)).then(()=>self.skipWaiting()));});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));});
 
@@ -23,7 +23,7 @@ self.addEventListener('fetch',e=>{
         const cached=await cache.match(e.request) || await cache.match('./index.html');
         const net=fetch(e.request);
         net.then(r=>{if(r&&r.ok)cache.put(e.request,r.clone());}).catch(()=>{});
-        const timeout=new Promise(res=>setTimeout(()=>res(null),1800));
+        const timeout=new Promise(res=>setTimeout(()=>res(null),900));
         const fast=await Promise.race([net.catch(()=>null),timeout]);
         return fast || cached || net;
       })());
