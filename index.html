@@ -26,10 +26,9 @@ function loadPdfLibs(){
   return _pdfLibs;
 }
 </script>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./fa-plex1.css"><link rel="stylesheet" href="./fa-plex2.css"><link rel="stylesheet" href="./fa-almarai.css"><link rel="stylesheet" href="./fa-tajawal.css"><style>
+<script>(function(){var t='navy';try{var s=localStorage.getItem('layeq_theme');if(s==='navy'||s==='warm'||s==='dark')t=s;}catch(e){}
+var f={navy:['fa-plex1.css','fa-plex2.css'],warm:['fa-almarai.css'],dark:['fa-tajawal.css']}[t];
+for(var i=0;i<f.length;i++)document.writeln('<link rel="stylesheet" href="./'+f[i]+'">');})();</script><style>
 :root{
   --g:#17386B;--gd:#0E2547;--gl:#E8EFFA;--acc:#C2760A;--red:#B4342C;--accInk:#B45309;--accBg:#FDF1E2;--redInk:#B91C1C;--redBg:#FBEAE8;
   --ink:#0F1B2B;--gray:#5C6B80;--line:#DDE5F0;--bg:#F4F7FB;--card:#fff;--card2:#FBFCFE;
@@ -283,6 +282,6 @@ body{padding-bottom:86px}
 </div>
 <div id="root"></div>
 <div id="print-root"></div>
-<script src="app.js?v=24"></script><script src="features.js?v=24"></script>
+<script src="app.js?v=25"></script><script src="features.js?v=25"></script>
 </body>
 </html>
