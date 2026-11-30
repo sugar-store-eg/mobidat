@@ -592,7 +592,7 @@ function waOpen(inv,its){
  const txt=[COMPANY,'فاتورة رقم '+inv.invoice_no+' — '+fmtDT(inv.created_at),'العميل: '+inv.pest_customers.name,'--------------',...lines,'--------------','الإجمالي: '+money(inv.total),'المدفوع: '+money(pd)+' ('+(PAY[inv.pay_method]||'كاش')+')',rm>0.001?('الباقي آجل: '+money(rm)):'خالص ✅','شكراً لتعاملكم معنا'].join('\n');
  window.open('https://wa.me/'+ph+'?text='+encodeURIComponent(txt),'_blank');
 }
-async function custBal(cid){try{const {data}=await sb.from('pest_v_customer_balance').select('balance').eq('customer_id',cid).maybeSingle();return data?+data.balance:0;}catch(e){return 0;}}
+async function custBal(cid){try{const {data,error}=await sb.rpc('pest_cust_balance',{p_cid:cid});return error||data==null?0:+data;}catch(e){return 0;}}
 async function captureRootToPdf(fname,title){
  await loadPdfLibs();
  if(typeof html2canvas!=='function'||!window.jspdf||!window.jspdf.jsPDF)throw new Error('مكتبات PDF محملتش، ممكن النت ضعيف');
