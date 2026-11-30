@@ -568,9 +568,12 @@ async function saleNew(preset){
  document.getElementById('save').disabled=false;return;
  }
  const prevBal=await custBal(cid);
- const {data:inv,error:e1}=await sb.from('pest_invoices').insert({truck_id:profile.truck_id,customer_id:cid,payment_type:ptype,pay_method:pmethod,paid_amount:paid,total,created_by:me.id,delivered:true,prev_balance:prevBal}).select().single();
+ const {data:inv,error:e1}=await sb.from('pest_invoices').insert({truck_id:profile.truck_id,customer_id:cid,payment_type:ptype,pay_method:pmethod,paid_amount:paid,total,created_by:me.id,delivered:false,prev_balance:prevBal}).select().single();
  if(e1){document.getElementById('fm').innerHTML='<div class="msg err">الفاتورة ما اتسجلتش: '+esc(e1.message)+'</div>';document.getElementById('save').disabled=false;return;}
  const {error:e2}=await sb.from('pest_invoice_items').insert(rows.map(r=>({...r,invoice_id:inv.id})));
+ if(e2){document.getElementById('save').disabled=false;document.getElementById('fm').innerHTML='<div class="msg err">الأصناف ما اتسجلتش. الفاتورة لسه معلقة، راجع الإدارة.</div>';return;}
+ const {error:edlv}=await sb.from('pest_invoices').update({delivered:true}).eq('id',inv.id);
+ if(edlv){document.getElementById('save').disabled=false;document.getElementById('fm').innerHTML='<div class="msg err">الفاتورة اتسجلت معلقة، التسليم ما اتسجلش: '+esc(edlv.message)+'</div>';return;}
  if(ptype==='credit'&&paid>0)await sb.from('pest_payments').insert({customer_id:cid,amount:paid,method:pmethod,created_by:me.id,invoice_id:inv.id});
  document.getElementById('save').disabled=false;
  if(e2){document.getElementById('fm').innerHTML='<div class="msg err">اتسجلت بدون أصناف، كلم الإدارة.</div>';return;}
