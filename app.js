@@ -147,8 +147,11 @@ const THEMES={
 };
 const THEME_ORDER=['navy','warm','dark'];
 function themeName(){try{const t=localStorage.getItem('layeq_theme');return THEMES[t]?t:'navy';}catch(e){return 'navy';}}
+const THEME_FONTS={navy:['fa-plex1.css','fa-plex2.css'],warm:['fa-almarai.css'],dark:['fa-tajawal.css']};
+function ensureThemeFont(n){(THEME_FONTS[n]||[]).forEach(h=>{if(!document.querySelector('link[href="./'+h+'"]')){const l=document.createElement('link');l.rel='stylesheet';l.href='./'+h;document.head.appendChild(l);}});}
 function applyTheme(n){
  if(!THEMES[n])n='navy';
+ ensureThemeFont(n);
  document.documentElement.setAttribute('data-theme',n);
  const mc=document.querySelector('meta[name="theme-color"]');
  if(mc)mc.setAttribute('content',n==='dark'?'#0D1116':(n==='warm'?'#0A4A42':'#0E2547'));
