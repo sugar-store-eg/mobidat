@@ -2157,8 +2157,8 @@ async function trucksDash(back){
  (rts||[]).forEach(r=>{if(r.truck_id===t.id){const x=rec(r.product_id);x.ret+=+r.qty||0;x.sur+=(+r.surplus||0);}});
  (__wo||[]).forEach(r=>{if(r.truck_id===t.id)rec(r.product_id).wo=(rec(r.product_id).wo||0)+(+r.qty||0);});
  const items=Object.keys(prod).map(pid=>{const x=prod[pid];return {pid,name:P[pid]||'',unit:PU[pid]||'',loaded:x.loaded,sold:x.sold,ret:x.ret,sur:x.sur||0,val:x.val,remain:x.loaded-x.sold-x.ret+(x.sur||0)-(x.wo||0)};}).filter(x=>x.name&&(x.loaded>0||x.sold>0||x.ret>0)).sort((a,b)=>a.remain-b.remain);
- const sum=k=>items.reduce((t,x)=>t+x[k],0);
- return {t,items,loaded:sum('loaded'),sold:sum('sold'),ret:sum('ret'),remain:sum('remain'),val:sum('val'),today:dayTot[t.id]||0,pend:pendN[t.id]||0};
+ const sum=k=>items.reduce((t,x)=>t+(+x[k]||0),0);
+ return {t,items,loaded:sum('loaded'),sold:sum('sold'),ret:sum('ret'),sur:sum('sur'),wo:sum('wo'),remain:sum('remain'),val:sum('val'),today:dayTot[t.id]||0,pend:pendN[t.id]||0};
  });
  const bar=x=>{const pct=x.loaded>0?Math.min(100,Math.round(x.sold/x.loaded*100)):0;const cls=x.remain<=0?'out':(x.loaded>0&&x.sold/x.loaded>=0.75?'low':'');return `<div class="prow"><span>${esc(x.name)}</span><span class="q">${fmt(x.sold)} / ${fmt(x.loaded)} ${esc(x.unit)}</span></div><div class="pbar ${cls}"><i style="width:${pct}%"></i></div>`;};
  shell('حركة العربيات',`<button class="back" id="bk">→ رجوع</button>
@@ -2169,9 +2169,10 @@ async function trucksDash(back){
  </div>
  <div class="stats stats3" style="margin:12px 0 10px">
  <div class="stat"><div class="v">${fmt(r.loaded)}</div><div class="l">اتحمّل</div></div>
- <div class="stat"><div class="v">${fmt(r.sold)}</div><div class="l">اتسلّم</div></div>
+ <div class="stat"><div class="v">${fmt(r.sold)}</div><div class="l">اتباع (اتسلّم للعميل)</div></div>
  <div class="stat"><div class="v">${fmt(r.remain)}</div><div class="l">الباقي على العربية</div></div>
  </div>
+ <p class="small" style="margin:0 0 6px">الحساب: اتحمّل ${fmt(r.loaded)} − اتباع ${fmt(r.sold)}${r.ret?' − مرتجع '+fmt(r.ret):''}${r.wo?' − شطب '+fmt(r.wo):''}${r.sur?' + زيادة استلام '+fmt(r.sur):''} = الباقي ${fmt(r.remain)}</p>
  <div class="msg ok" style="font-size:14px;margin:0 0 4px">مبيعات النهاردة: <b>${money(r.today)}</b>${r.ret?' · مرتجع: '+fmt(r.ret):''}${r.val?' · قيمة اللي اتباع: '+money(r.val):''}</div>
  ${r.items.length?r.items.slice(0,30).map(bar).join('')+(r.items.length>30?`<p class="small" style="margin-top:10px">و ${r.items.length-30} صنف تاني.</p>`:''):'<p class="small" style="margin-top:10px">مفيش حركة على العربية دي لسه.</p>'}
  </div>`).join(''):'<div class="card"><p class="small">مفيش عربيات متسجلة.</p></div>'}`);
