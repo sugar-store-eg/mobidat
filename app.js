@@ -2346,7 +2346,7 @@ const BK_TABLES=[
  ['pest_products','الأصناف'],['pest_customers','العملاء'],['pest_trucks','العربيات'],
  ['pest_warehouse_in','إدخال المخزن'],['pest_loads','تحميل العربيات'],['pest_returns','المرتجعات'],
  ['pest_invoices','الفواتير'],['pest_invoice_items','بنود الفواتير'],['pest_payments','المدفوعات'],
- ['pest_orders','طلبات العملاء'],['pest_order_items','بنود الطلبات'],['pest_tasks','المهام'],['pest_notifications','الإشعارات'],['pest_credit_notes','إشعارات الدائن'],['pest_credit_note_items','بنود إشعارات الدائن'],['pest_audit_log','سجل التغييرات'],['pest_profiles','المستخدمين']];
+ ['pest_orders','طلبات العملاء'],['pest_order_items','بنود الطلبات'],['pest_tasks','المهام'],['pest_notifications','الإشعارات'],['pest_credit_notes','إشعارات الدائن'],['pest_credit_note_items','بنود إشعارات الدائن'],['pest_cash_receipts','استلام الكاش'],['pest_audit_log','سجل التغييرات'],['pest_profiles','المستخدمين']];
 function bkCrc32(bytes){
  let tbl=bkCrc32.t;
  if(!tbl){tbl=bkCrc32.t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=(c&1)?(0xEDB88320^(c>>>1)):(c>>>1);tbl[n]=c>>>0;}}
@@ -2447,7 +2447,7 @@ async function backupAll(back){
  bkAll('pest_customers'),bkAll('pest_products'),bkAll('pest_trucks'),bkAll('pest_profiles'),
  bkAll('pest_invoices'),bkAll('pest_invoice_items'),bkAll('pest_payments'),bkAll('pest_credit_notes'),bkAll('pest_credit_note_items'),
  bkAll('pest_loads'),bkAll('pest_returns'),bkAll('pest_warehouse_in'),bkAll('pest_orders'),
- bkAll('pest_tasks'),bkAll('pest_notifications'),bkAll('pest_audit_log'),bkAll('pest_v_truck_stock'),bkAll('pest_v_customer_balance')]);
+ bkAll('pest_tasks'),bkAll('pest_notifications'),bkAll('pest_cash_receipts'),bkAll('pest_audit_log'),bkAll('pest_v_truck_stock'),bkAll('pest_v_customer_balance')]);
  const CM={},PM={},TM={},UM={};
  (cust.rows||[]).forEach(c=>CM[c.id]={name:c.name,phone:c.phone,area:c.area});
  (prod.rows||[]).forEach(x=>PM[x.id]={name:x.name,unit:x.unit,price:+x.price||0});
