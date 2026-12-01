@@ -1159,7 +1159,7 @@ async function expectedReturns(back){
  return `<div class="card"><h2>🚚 ${esc(t.name)}</h2>
  ${rows.length?`<table><tr><th>الصنف</th><th>المتوقع يرجع</th></tr>${rows.map(r=>`<tr><td><b>${esc(r.name)}</b></td><td>${fmt(r.qty)} ${esc(r.unit||'')}</td></tr>`).join('')}</table>`:'<p class="small">مفيش بضاعة متوقع ترجع من العربية دي حسب السيستم 👌</p>'}
  <p class="small" style="margin-top:8px">محسوب أوتوماتيك: اللي اتحمّل − اللي اتباع − اللي اتسلّم قبل كده − اللي اتشطب. مش بيأكد البضاعة الفعلية، العدّ بيتم عند استلام المخزن.</p>
- ${last?`<p class="small" style="margin-top:6px">آخر استلام: ${fmtDT(last.created_at)} — ${open(last).length?'<b style="color:var(--redInk)">فيه نقص ⚠️</b>':'<b style="color:var(--gd)">مطابق ✔</b>'}</p>`:''}
+ ${last?`<p class="small" style="margin-top:6px">آخر استلام: ${fmtDT(last.created_at)} — ${open(last).length?'<b style="color:var(--redInk)">فيه نقص ⚠️</b>':((last.pest_return_check_items||[]).some(i=>+i.diff>0.0001)?'<b style="color:#8a4b00">فيه زيادة استلام ⬆️</b>':'<b style="color:var(--gd)">مطابق ✔</b>')}</p>`:''}
  ${nOpen?`<p class="small" style="color:var(--redInk);font-weight:800">نقص لسه مفتوح: ${nOpen} صنف (تحت في السجل)</p>`:''}
  ${(!isRep&&rows.length)?`<button class="big go" id="rc-${t.id}">استلام مرتجع ${esc(t.name)}</button>`:''}
  </div>`;}).join('');
@@ -1172,6 +1172,7 @@ async function expectedReturns(back){
  else if(d<-0.0001){
  if(i.follow_at)st+=`<div class="cph" style="color:var(--redInk)">📌 متابعة: ${esc(who[i.follow_by]||'')} · ${fmtDT(i.follow_at)}${i.follow_note?' · '+esc(i.follow_note):''}</div>`;
  if(isOwner)st+=`<div style="margin-top:4px">${SHORTBTNS(i.id,c.id,!!i.follow_at)}</div>`;}
+ if(d>0.0001)st+=`<div class="cph" style="color:#8a4b00">⬆️ اتسجلت كزيادة استلام — المخزن استلمها والرصيد اتظبط</div>`;
  return `<tr><td>${esc((pname[i.product_id]||{}).name||'')}</td><td>${fmt(i.expected)}</td><td>${fmt(i.received)}${+i.stays>0?`<div class="cph">فاضل ${fmt(i.stays)} على العربية</div>`:''}</td><td>${st}</td></tr>`;};
  return `<div class="item" style="text-align:right"><b>${esc(tn)}</b> · ${fmtDT(c.created_at)} · ${its.length} صنف
  ${bad.length?`<table style="margin-top:6px"><tr><th>الصنف</th><th>المتوقع</th><th>المستلم</th><th>الفرق</th></tr>${bad.map(line).join('')}</table>`:'<div class="small" style="color:var(--gd)">مطابق ✔</div>'}</div>`;}).join('');
@@ -1254,19 +1255,26 @@ async function receiveReturns(truckId,back){
  const m=document.getElementById('rv-m');
  if(ins.some(el=>el.value==='')){m.innerHTML='<div class="msg err">اكتب المستلم لكل الأصناف (اكتب 0 لو ما وصلش حاجة) أو اضغط "كله مطابق".</div>';return;}
  const rec=ins.map(el=>+el.value), stay=sts.map(el=>+el.value||0);
- if(rec.some((v,i)=>v<0||stay[i]<0||v+stay[i]>+rows[i].qty+0.0001)){m.innerHTML='<div class="msg err">فيه كمية (المستلم + اللي فاضل) أكبر من المتوقع على العربية. راجع العدّ.</div>';return;}
+ if(rec.some((v,i)=>v<0||stay[i]<0)){m.innerHTML='<div class="msg err">الكمية ما ينفعش تكون بالسالب.</div>';return;}
  const bad=rows.map((r,i)=>({r,d:rec[i]+stay[i]-(+r.qty),rec:rec[i],st:stay[i]})).filter(x=>Math.abs(x.d)>0.0001);
+ const sur=bad.filter(x=>x.d>0.0001), sho=bad.filter(x=>x.d<-0.0001);
  if(bad.length&&!sure){
- m.innerHTML=`<div class="msg warn" style="border:1.5px solid var(--red)"><b>فيه فرق في ${bad.length} صنف:</b><br>${bad.map(x=>esc(x.r.name)+': '+RDIFF(x.d)).join('<br>')}<div style="margin-top:8px">هيتسجل الفرق وتتبلغ الإدارة. تثبّت؟</div></div>`;
+ m.innerHTML=`<div class="msg warn" style="border:1.5px solid var(--red)"><b>فيه فرق في ${bad.length} صنف:</b><br>${bad.map(x=>esc(x.r.name)+': '+RDIFF(x.d)).join('<br>')}${sur.length?`<div style="margin-top:8px;font-weight:800;color:#8a4b00">⬆️ الزيادة (${fmt(sur.reduce((s,x)=>s+x.d,0))}) هتتسجل كزيادة استلام: المخزن هيستلمها كلها، رصيد العربية هيتظبط، والمالك هيوصله تنبيه بيها.</div>`:''}<div style="margin-top:8px">هيتسجل الفرق وتتبلغ الإدارة. تثبّت؟</div></div>`;
  sure=true;document.getElementById('rv-s').textContent='أيوه، ثبّت مع الفرق';return;}
  document.getElementById('rv-s').disabled=true;
  const items=rows.map((r,i)=>({product_id:r.product_id,received:rec[i],stays:stay[i]}));
  const {error}=await sb.rpc('pest_receive_returns',{p_truck:truckId,p_items:items});
  if(error){m.innerHTML='<div class="msg err">ما اتسجلش: '+esc(error.message)+'</div>';document.getElementById('rv-s').disabled=false;return;}
  const nStay=stay.filter(v=>v>0).length;
- try{if(bad.length){const u=await roleUids('owner');await notify(u,'return_done','فرق في مرتجع '+t.name+' ⚠️',bad.map(x=>x.r.name+(x.d<0?' ناقص ':' زيادة ')+fmt(Math.abs(x.d))).join('، ').slice(0,200),null,null);}else{await notify(await roleUids('owner'),'return_done','اتستلم مرتجع '+t.name+' ✔','كل الأصناف مطابقة'+(nStay?' ('+nStay+' صنف فاضل على العربية)':''),null,null);}}catch(e){}
+ try{
+ const u=await roleUids('owner');
+ if(sur.length)await notify(u,'return_surplus','زيادة في استلام مرتجع '+t.name+' ⬆️','اتسلم أكتر من المتوقع: '+sur.map(x=>x.r.name+' +'+fmt(x.d)).join('، ').slice(0,200)+' — اتسجلت كزيادة استلام ورصيد العربية اتظبط.',null,null);
+ if(sho.length)await notify(u,'return_done','نقص في مرتجع '+t.name+' ⚠️',sho.map(x=>x.r.name+' ناقص '+fmt(-x.d)).join('، ').slice(0,200),null,null);
+ if(!bad.length)await notify(u,'return_done','اتستلم مرتجع '+t.name+' ✔','كل الأصناف مطابقة'+(nStay?' ('+nStay+' صنف فاضل على العربية)':''),null,null);
+ }catch(e){}
  shell('استلام مرتجع',`<div class="card done"><div class="tick">${bad.length?'⚠️':'✅'}</div><div class="no">اتسجل الاستلام</div>
  ${bad.length?`<table style="margin-top:10px"><tr><th>الصنف</th><th>المتوقع</th><th>المستلم</th><th>الفرق</th></tr>${bad.map(x=>`<tr><td>${esc(x.r.name)}</td><td>${fmt(x.r.qty)}</td><td>${fmt(x.rec)}${x.st>0?`<div class="cph">فاضل ${fmt(x.st)} على العربية</div>`:''}</td><td>${RDIFF(x.d)}</td></tr>`).join('')}</table>`:'<p class="small">كله مطابق للمتوقع.</p>'}
+ ${sur.length?`<div class="msg warn" style="border:1.5px solid #d97706;background:#fff6e0;color:#8a4b00;font-weight:800;margin-top:10px">⬆️ زيادة استلام مسجلة: ${sur.map(x=>esc(x.r.name)+' +'+fmt(x.d)).join('، ')} — المخزن استلمها كلها ورصيد العربية اتظبط، والمالك اتبلغ بالزيادة.</div>`:''}
  <div id="dn" style="margin-top:14px"></div></div>`);
  const dn=document.getElementById('dn');dn.className='grid';
  dn.appendChild(homeBtn('↩️','المرتجع المتوقع','',()=>expectedReturns(back)));
@@ -2133,7 +2141,7 @@ async function trucksDash(back){
  sb.from('pest_products').select('id,name,unit,price'),
  sb.from('pest_loads').select('truck_id,product_id,qty'),
  sb.from('pest_invoice_items').select('product_id,qty,unit_price,pest_invoices!inner(truck_id,delivered)').eq('pest_invoices.delivered',true),
- sb.from('pest_returns').select('truck_id,product_id,qty'),
+ sb.from('pest_returns').select('truck_id,product_id,qty,surplus'),
  sb.from('pest_invoices').select('id,truck_id').eq('delivered',false),
  sb.from('pest_v_daily_sales').select('*').eq('day',cairoDay(new Date()))]);
  const P={},PU={},PP={};(pr||[]).forEach(p=>{P[p.id]=p.name;PU[p.id]=p.unit;PP[p.id]=+p.price||0;});
@@ -2143,12 +2151,12 @@ async function trucksDash(back){
  (pend||[]).forEach(r=>{pendN[r.truck_id]=(pendN[r.truck_id]||0)+1;});
  const rows=truckList.map(t=>{
  const prod={};
- const rec=pid=>prod[pid]||(prod[pid]={loaded:0,sold:0,ret:0,val:0});
+ const rec=pid=>prod[pid]||(prod[pid]={loaded:0,sold:0,ret:0,sur:0,val:0});
  (lds||[]).forEach(r=>{if(r.truck_id===t.id)rec(r.product_id).loaded+=+r.qty||0;});
  (sold||[]).forEach(r=>{const iv=r.pest_invoices||{};if(iv.truck_id===t.id){const x=rec(r.product_id);x.sold+=+r.qty||0;x.val+=(+r.qty||0)*(+r.unit_price||0);}});
- (rts||[]).forEach(r=>{if(r.truck_id===t.id)rec(r.product_id).ret+=+r.qty||0;});
+ (rts||[]).forEach(r=>{if(r.truck_id===t.id){const x=rec(r.product_id);x.ret+=+r.qty||0;x.sur+=(+r.surplus||0);}});
  (__wo||[]).forEach(r=>{if(r.truck_id===t.id)rec(r.product_id).wo=(rec(r.product_id).wo||0)+(+r.qty||0);});
- const items=Object.keys(prod).map(pid=>{const x=prod[pid];return {pid,name:P[pid]||'',unit:PU[pid]||'',loaded:x.loaded,sold:x.sold,ret:x.ret,val:x.val,remain:x.loaded-x.sold-x.ret-(x.wo||0)};}).filter(x=>x.name&&(x.loaded>0||x.sold>0||x.ret>0)).sort((a,b)=>a.remain-b.remain);
+ const items=Object.keys(prod).map(pid=>{const x=prod[pid];return {pid,name:P[pid]||'',unit:PU[pid]||'',loaded:x.loaded,sold:x.sold,ret:x.ret,sur:x.sur||0,val:x.val,remain:x.loaded-x.sold-x.ret+(x.sur||0)-(x.wo||0)};}).filter(x=>x.name&&(x.loaded>0||x.sold>0||x.ret>0)).sort((a,b)=>a.remain-b.remain);
  const sum=k=>items.reduce((t,x)=>t+x[k],0);
  return {t,items,loaded:sum('loaded'),sold:sum('sold'),ret:sum('ret'),remain:sum('remain'),val:sum('val'),today:dayTot[t.id]||0,pend:pendN[t.id]||0};
  });
@@ -2325,15 +2333,15 @@ async function backupAll(back){
  return {name:'المخزن والأصناف',xml:bkSheet2(H,rows,[30,8,10,12].concat(tks.map(()=>12)))};
  });
  await step('العربيات',()=>{
- const H=['العربية','المندوب','المحمّل','المرتجع','المباع (متسلم)','الباقي على العربية'];
+ const H=['العربية','المندوب','المحمّل','المرتجع','زيادة استلام','المباع (متسلم)','الباقي على العربية'];
  const byT={};
- (truck.rows||[]).forEach(t=>byT[t.id]={load:0,ret:0,sold:0,rem:0});
+ (truck.rows||[]).forEach(t=>byT[t.id]={load:0,ret:0,sur:0,sold:0,rem:0});
  (loads.rows||[]).forEach(l=>{if(byT[l.truck_id])byT[l.truck_id].load+=+l.qty||0;});
- (rets.rows||[]).forEach(r=>{if(byT[r.truck_id])byT[r.truck_id].ret+=+r.qty||0;});
+ (rets.rows||[]).forEach(r=>{if(byT[r.truck_id]){byT[r.truck_id].ret+=+r.qty||0;byT[r.truck_id].sur+=(+r.surplus||0);}});
  (stk.rows||[]).forEach(r=>{if(byT[r.truck_id])byT[r.truck_id].rem+=+r.qty||0;});
  (its.rows||[]).forEach(x=>{const i=invBy[x.invoice_id];if(i&&i.delivered&&!i.canceled&&byT[i.truck_id])byT[i.truck_id].sold+=+x.qty||0;});
- const rows=(truck.rows||[]).map(t=>{const b=byT[t.id];const reps=(prof.rows||[]).filter(u=>u.truck_id===t.id&&u.role==='sales').map(u=>u.display_name).join('، ');return [t.name,reps,b.load,b.ret,b.sold,b.rem];});
- return {name:'العربيات',xml:bkSheet2(H,rows,[16,26,12,12,14,16])};
+ const rows=(truck.rows||[]).map(t=>{const b=byT[t.id];const reps=(prof.rows||[]).filter(u=>u.truck_id===t.id&&u.role==='sales').map(u=>u.display_name).join('، ');return [t.name,reps,b.load,b.ret,b.sur,b.sold,b.rem];});
+ return {name:'العربيات',xml:bkSheet2(H,rows,[16,26,12,12,12,14,16])};
  });
  await step('المدفوعات',()=>{
  const H=['التاريخ','العميل','المبلغ','طريقة الدفع','رقم الفاتورة','المحصّل'];
@@ -2425,21 +2433,32 @@ async function backupAll(back){
 }
 
 async function ownerHome(){
- const nNotes=await openNoteCount();
  const today=cairoDay(new Date());
  const days=[];for(let i=0;i<7;i++){const d=new Date();d.setDate(d.getDate()-i);days.push(cairoDay(d));}
- let gAlert='';
+ let gAlert='',sAlert='';
+ const [nNotes,tr,cl,ck,sk,dsR,cbR,srR]=await Promise.all([
+ openNoteCount(),
+ sb.from('pest_trucks').select('id,name').order('name'),
+ sb.from('pest_closings').select('truck_id,day').order('day',{ascending:false}).limit(60),
+ sb.from('pest_return_checks').select('truck_id,created_at').order('created_at',{ascending:false}).limit(60),
+ sb.from('pest_v_truck_stock').select('truck_id,qty'),
+ sb.from('pest_v_daily_sales').select('*').in('day',days),
+ sb.from('pest_v_customer_balance').select('*').gt('balance',0),
+ sb.from('pest_returns').select('truck_id,product_id,qty,surplus,created_at').gt('surplus',0).order('created_at',{ascending:false}).limit(40)]);
  try{
- const [tr,cl,ck,sk]=await Promise.all([sb.from('pest_trucks').select('id,name').order('name'),sb.from('pest_closings').select('truck_id,day').order('day',{ascending:false}).limit(60),sb.from('pest_return_checks').select('truck_id,created_at').order('created_at',{ascending:false}).limit(60),sb.from('pest_v_truck_stock').select('truck_id,qty')]);
  const late=[];(tr.data||[]).forEach(t=>{
  const lc=(cl.data||[]).filter(c=>c.truck_id===t.id).map(c=>c.day).sort().pop();
  const lr=(ck.data||[]).filter(c=>c.truck_id===t.id).map(c=>cairoDay(new Date(c.created_at))).sort().pop();
  if(lc&&(!lr||lr<lc)&&(sk.data||[]).some(r=>r.truck_id===t.id&&+r.qty>0.0001))late.push({n:t.name,d:lc.split('-').reverse().join('/')});});
  if(late.length)gAlert=`<div id="gal" style="background:#fdecec;border:2px solid var(--red);border-radius:16px;padding:14px;margin-bottom:12px;text-align:right;cursor:pointer"><b style="color:var(--redInk);font-size:17px">⚠️ بضاعة لسه ما اتسلمتش</b>${late.map(x=>`<div style="color:var(--redInk);margin-top:4px">${esc(x.n)}: قفلت الكاش يوم ${x.d} ولسه البضاعة ما رجعتش المخزن.</div>`).join('')}<div style="color:var(--redInk);margin-top:4px;font-size:13px">اضغط للتفاصيل.</div></div>`;
  }catch(e){}
- const [{data:ds},{data:cb}]=await Promise.all([
- sb.from('pest_v_daily_sales').select('*').in('day',days),
- sb.from('pest_v_customer_balance').select('*').gt('balance',0)]);
+ try{
+ const sur=(srR.data||[]).filter(r=>days.indexOf(cairoDay(new Date(r.created_at)))>=0);
+ if(sur.length){const nm={};products.forEach(p=>{nm[p.id]=p.name;});const tn={};trucks.forEach(t=>{tn[t.id]=t.name;});
+ const tot=sur.reduce((s,r)=>s+ +r.surplus,0);
+ sAlert=`<div id="sal" style="background:#fff6e0;border:2px solid #d97706;border-radius:16px;padding:14px;margin-bottom:12px;text-align:right;cursor:pointer"><b style="color:#8a4b00;font-size:17px">⬆️ زيادة في استلام مرتجع</b>${sur.slice(0,6).map(r=>`<div style="color:#8a4b00;margin-top:4px">${esc(nm[r.product_id]||'')} · ${esc(tn[r.truck_id]||'')}: زيادة ${fmt(r.surplus)} (اتسلم ${fmt(r.qty)})</div>`).join('')}<div style="color:#8a4b00;margin-top:4px;font-size:13px">إجمالي الزيادة ${fmt(tot)} في آخر ٧ أيام — راجع مصدرها. اضغط للتفاصيل.</div></div>`;}
+ }catch(e){}
+ const ds=dsR.data, cb=cbR.data;
  const agg={};days.forEach(d=>agg[d]={total:0,invs:0,credit:0,pc:0,pw:0,pi:0});
  (ds||[]).forEach(r=>{const a=agg[r.day];if(!a)return;a.total+=+r.total||0;a.invs+=+r.invoices||0;a.credit+=+r.credit_total||0;a.pc+=+(r.paid_cash||0);a.pw+=+(r.paid_wallet||0);a.pi+=+(r.paid_instapay||0);});
  const T=agg[today]||{total:0,invs:0,credit:0,pc:0,pw:0,pi:0}, Y=agg[days[1]]||{total:0};
@@ -2449,7 +2468,7 @@ async function ownerHome(){
  const bars=[...days].reverse().map(d=>{const v=agg[d].total;const h=Math.max(5,Math.round(v/mx*62));return `<div class="bcol"><div class="bv">${v?fmt(Math.round(v)):''}</div><i style="height:${h}px"${d===today?' class="on"':''}></i><span>${d.slice(8,10)}</span></div>`;}).join('');
  const dlt=(Y.total>0)?Math.round(((T.total-Y.total)/Y.total)*100):null;
  const dtxt=(dlt===null)?'مفيش مبيعات امبارح':(dlt>=0?`<span class="up">▲ ${dlt}%</span> عن امبارح`:`<span class="down">▼ ${Math.abs(dlt)}%</span> عن امبارح`);
- shell('المالك',`${gAlert}
+ shell('المالك',`${gAlert}${sAlert}
  <div class="kpis">
  <div class="kpi hero"><div class="kh"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg> مبيعات النهاردة</div><div class="kv">${money(T.total)}</div><div class="ks">${T.invs} فاتورة · ${dtxt}</div></div>
  <div class="kpi"><div class="kh"><svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9v6M18 9v6"/></svg> المحصل النهاردة</div><div class="kv">${money(coll)}</div><div class="ks">كاش ${fmt(T.pc)} · محفظة ${fmt(T.pw)} · انستاباي ${fmt(T.pi)}</div></div>
@@ -2460,6 +2479,7 @@ async function ownerHome(){
  <div class="sec"><b>الإدارة والعمليات</b></div>
  <div class="grid" id="hm"></div>`);
  {const g=document.getElementById('gal');if(g)g.onclick=()=>ownerClosings(ownerHome);}
+ {const s=document.getElementById('sal');if(s)s.onclick=()=>expectedReturns(ownerHome);}
  document.getElementById('out').onclick=async e=>{e.preventDefault();await sb.auth.signOut();location.reload();};
  const hm=document.getElementById('hm');
  hm.appendChild(homeBtn('📁','الفواتير','كل يوم في فولدر، وافتح PDF',()=>invoicesByDay(ownerHome),true));
