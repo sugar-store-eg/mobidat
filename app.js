@@ -1011,6 +1011,19 @@ async function storeHome(){
  m.appendChild(homeBtn('📤','مهمة للمندوبين','ابعت تعليمات لعربية 1 أو 2',()=>tasksPage(storeHome)));
 }
 
+async function renderLoadedList(host,truckId,truckName){
+ if(!host)return;
+ host.innerHTML='<h2>اللي اتحمّل النهاردة'+(truckName?' — '+esc(truckName):'')+'</h2><p class="small">جاري التحميل...</p>';
+ const {data,error}=await sb.from('pest_loads').select('product_id,qty,created_at,note').eq('truck_id',truckId).order('created_at',{ascending:false}).limit(300);
+ if(error){host.innerHTML='<h2>اللي اتحمّل النهاردة</h2><div class="msg err">'+esc(error.message)+'</div>';return;}
+ const day=cairoDay(new Date());
+ const rows=(data||[]).filter(r=>cairoDay(new Date(r.created_at))===day&&!String(r.note||'').startsWith('مرتجع عميل'));
+ const pm={};products.forEach(p=>{pm[p.id]=p;});
+ let tot=0;
+ const trs=rows.map(r=>{const p=pm[r.product_id]||{};const pr=+p.price||0;const lt=pr*(+r.qty||0);tot+=lt;
+  return `<tr><td>${esc(p.name||'صنف')}</td><td>${fmt(r.qty)} ${esc(p.unit||'')}</td><td>${fmt(pr)}</td><td>${fmt(lt)}</td></tr>`;}).join('');
+ host.innerHTML='<h2>اللي اتحمّل النهاردة'+(truckName?' — '+esc(truckName):'')+'</h2>'+(rows.length?`<table><tr><th>الصنف</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr>${trs}<tr><td colspan="3"><b>إجمالي المحمّل</b></td><td><b>${money(tot)}</b></td></tr></table><p class="small" style="margin-top:6px">السعر هو سعر البيع الحالي للصنف.</p>`:'<p class="small">لسه ما اتحمّلش حاجة النهاردة على العربية دي.</p>');
+}
 async function moveStock(kind,back,fixedTruck){
  const ft=(kind==='load'||kind==='ret')&&fixedTruck?trucks.find(t=>t.id===fixedTruck):null;
  const ftName=ft?ft.name:'';
@@ -1040,6 +1053,7 @@ async function moveStock(kind,back,fixedTruck){
  <button class="big go" id="m-s">سجّل</button>
  </div>`);
  document.getElementById('bk').onclick=back;
+ if(kind==='load'&&ft&&profile&&profile.role==='storekeeper'){const __h=document.createElement('div');__h.className='card';__h.id='ld-list';(document.querySelector('.wrap')||document.body).appendChild(__h);renderLoadedList(__h,ft.id,ft.name);}
  const q=document.getElementById('m-q');
  const mpHidden=document.getElementById('m-p');
  const mopts=products.map(p=>({v:p.id,label:p.name}));
@@ -1118,6 +1132,7 @@ async function moveStock(kind,back,fixedTruck){
  const dn=document.getElementById('dn'); dn.className='grid';
  dn.appendChild(homeBtn('🔁','تسجيل تاني','من نفس الشاشة',()=>moveStock(kind,back,ft?ft.id:null)));
  dn.appendChild(homeBtn('🏠','الرئيسية','',back));
+ if(kind==='load'&&ft&&profile&&profile.role==='storekeeper'){const __h=document.createElement('div');__h.className='card';__h.style.marginTop='12px';(document.querySelector('.wrap')||document.body).appendChild(__h);renderLoadedList(__h,ft.id,ft.name);}
  };
 }
 
