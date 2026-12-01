@@ -1412,6 +1412,7 @@ async function receiveReturns(truckId,back){
  const items=rows.map((r,i)=>({product_id:r.product_id,received:rec[i],stays:stay[i]}));
  const {error}=await sb.rpc('pest_receive_returns',{p_truck:truckId,p_items:items});
  if(error){m.innerHTML='<div class="msg err">ما اتسجلش: '+esc(error.message)+'</div>';document.getElementById('rv-s').disabled=false;return;}
+ try{await sb.from('pest_audit_log').insert({action:'return_receipt',actor:me.id,actor_name:profile.display_name||'',details:{truck_id:truckId,truck:t.name,lines:rows.length,short:sho.length,surplus:sur.length,items:items}});}catch(e){}
  const nStay=stay.filter(v=>v>0).length;
  try{
  const u=await roleUids('owner');
@@ -1534,9 +1535,20 @@ async function addProd(back){
  <button class="big go" id="p-s">إضافة</button>
  </div>
  <div class="card"><h2>المنتجات (${(data||[]).length})</h2>
- ${data&&data.length?`<table><tr><th>الاسم</th><th>السعر</th></tr>`+data.map(p=>`<tr><td>${esc(p.name)}</td><td>${fmt(p.price)}</td></tr>`).join('')+`</table>`:''}
+ ${data&&data.length?`<table><tr><th>الاسم</th><th>السعر</th></tr>`+data.map(p=>`<tr><td>${esc(p.name)}</td><td>${profile.role==='owner'?`<input class="pp" data-id="${p.id}" type="number" min="0" step="0.5" inputmode="decimal" value="${+p.price||0}" style="width:96px;display:inline-block"> <button class="mini ps" data-id="${p.id}">حفظ السعر</button>`:fmt(p.price)}</td></tr>`).join('')+`</table>${profile.role==='owner'?'<p class="small" style="margin-top:8px">أي تغيير في السعر بيتسجل في سجل التغييرات بالسعر القديم والجديد واسمك والوقت.</p>':''}`:''}
  </div>`);
  document.getElementById('bk').onclick=back;
+ document.querySelectorAll('.ps').forEach(b=>b.onclick=async()=>{
+ const p=(data||[]).find(x=>x.id===b.dataset.id);
+ const inp=document.querySelector('.pp[data-id="'+b.dataset.id+'"]');
+ const nv=+inp.value;
+ if(!p||!(nv>=0)){document.getElementById('pm').innerHTML='<div class="msg err">اكتب سعر صحيح.</div>';return;}
+ if(Math.abs(nv-(+p.price||0))<0.001){document.getElementById('pm').innerHTML='<div class="msg ok">السعر زي ما هو.</div>';return;}
+ const {error}=await sb.from('pest_products').update({price:nv}).eq('id',p.id);
+ if(error){document.getElementById('pm').innerHTML='<div class="msg err">ما اتغيرش: '+esc(error.message)+'</div>';return;}
+ try{await sb.from('pest_audit_log').insert({action:'price_change',actor:me.id,actor_name:profile.display_name||'',details:{product_id:p.id,product:p.name,old_price:+p.price||0,new_price:nv}});}catch(e){}
+ await reloadRefs(); addProd(back);
+ });
  document.getElementById('p-s').onclick=async()=>{
  const name=document.getElementById('p-n').value.trim();
  if(!name){document.getElementById('pm').innerHTML='<div class="msg err">اكتب اسم المنتج.</div>';return;}
@@ -2640,6 +2652,7 @@ async function ownerHome(){
  hm.appendChild(homeBtn('🧾','تقفيل العربيات','المفروض واتسلّم والفرق',()=>ownerClosings(ownerHome)));
  hm.appendChild(homeBtn('⏳','صلاحية قريبة','بضاعة قربت تنتهي','حددناها ٩٠ يوم',()=>expirySoon(ownerHome)));
  hm.appendChild(homeBtn('⏰','عملاء متأخرين','فاتورة آجلة عدّت ٣٠ يوم',()=>overdueCustomers(ownerHome)));
+ hm.appendChild(homeBtn('💰','أسعار الأصناف','تعديل سعر البيع مع سجل التغييرات',()=>addProd(ownerHome)));
  hm.appendChild(homeBtn('📉','نواقص المخزن','أصناف تحت حد الأمان',()=>lowStock(ownerHome)));
  hm.appendChild(homeBtn('📊','ملخص اليوم','مبيعات وتحصيل ومديونية وبضاعة',()=>eodSummary(ownerHome)));
  hm.appendChild(homeBtn('🗓️','تقرير يوم تاني','اختار اليوم',()=>ownerReport(ownerHome)));
