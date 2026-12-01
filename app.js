@@ -84,6 +84,7 @@ async function reloadRefs(){
  sb.from('pest_trucks').select('*').eq('active',true).order('name'),
  sb.from('pest_customers').select('*').order('name')]);
  products=pr||[]; trucks=tr||[]; customers=cu||[];
+ if(profile&&profile.role==='sales')customers=customers.filter(c=>c.rep_truck_id&&c.rep_truck_id===profile.truck_id);
 }
 
 /* ---------------- LOGIN ---------------- */
@@ -2463,6 +2464,7 @@ async function ownerHome(){
  hm.appendChild(homeBtn('📋','مهام للفريق','ابعت مهمة للمخزن أو عربية، وتابع التنفيذ',()=>tasksPage(ownerHome)));
  hm.appendChild(homeBtn('👥','الموظفين والمرتبات','مرتبات وسلف كل قسم والشهر',()=>payrollHome(ownerHome)));
  hm.appendChild(homeBtn('📨','الملاحظات','',()=>notesPage(ownerHome),false,nNotes));
+ hm.appendChild(homeBtn('🧭','عملاء المناديب','كل عميل مع أنهي عربية',()=>ownerRoster(ownerHome)));
  hm.appendChild(homeBtn('🎨','المظهر','الشكل والألوان',()=>themeScreen(ownerHome)));
  const nb=+((document.getElementById('bellb')||{}).textContent||0);
  addTabs([
@@ -2485,6 +2487,32 @@ async function ownerToday(back){
  document.getElementById('bk').onclick=back;
 }
 
+async function ownerRoster(back){
+ const [{data:cs,error:ce},{data:tk}]=await Promise.all([sb.from('pest_customers').select('id,name,phone,area,rep_truck_id').order('name'),sb.from('pest_trucks').select('id,name').eq('active',true).order('name')]);
+ const list=cs||[],tks=tk||[];
+ const norm=s=>String(s||'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي');
+ const un=list.filter(c=>!c.rep_truck_id).length;
+ shell('المالك',`<button class="back" id="bk">→ رجوع</button>
+ <div class="card"><h2>عملاء كل مندوب</h2>
+ <p class="small" style="margin-bottom:8px">كل مندوب بيشوف عملاءه هنا بس، ورصيدهم بس. اختار لكل عميل العربية اللي بتخدمه. العميل اللي مالوش عربية مفيش مندوب هيشوفه.</p>
+ ${ce?'<div class="msg err">'+esc(ce.message)+'</div>':''}
+ <div class="stats" style="margin-bottom:12px"><div class="stat"><div class="v">${list.length}</div><div class="l">عميل</div></div><div class="stat"><div class="v">${un}</div><div class="l">من غير عربية</div></div></div>
+ <input id="rs-q" placeholder="🔍 ابحث عن عميل..." style="margin-bottom:8px">
+ <div id="rs-m"></div><div id="rs-l"></div></div>`);
+ document.getElementById('bk').onclick=()=>back?back():ownerHome();
+ const draw=()=>{const q=norm(document.getElementById('rs-q').value.trim());
+  const rows=list.filter(c=>!q||norm(c.name).includes(q)||(c.phone||'').includes(q));
+  document.getElementById('rs-l').innerHTML=rows.map(c=>`<div style="display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)"><div style="min-width:0"><b>${esc(c.name)}</b><div class="cph">${esc(c.phone||'')}</div></div><select data-id="${c.id}" style="max-width:46%"><option value="">من غير عربية</option>${tks.map(t=>`<option value="${t.id}"${t.id===c.rep_truck_id?' selected':''}>${esc(t.name)}</option>`).join('')}</select></div>`).join('')||'<p class="small">مفيش عملاء.</p>';
+  document.querySelectorAll('#rs-l select').forEach(sel=>{sel.onchange=async()=>{
+   const v=sel.value||null;
+   const {error}=await sb.from('pest_customers').update({rep_truck_id:v}).eq('id',sel.dataset.id);
+   const c=list.find(x=>x.id===sel.dataset.id);
+   if(error){document.getElementById('rs-m').innerHTML='<div class="msg err">ما اتحفظش: '+esc(error.message)+'</div>';sel.value=c.rep_truck_id||'';return;}
+   c.rep_truck_id=v;document.getElementById('rs-m').innerHTML='<div class="msg ok">اتحفظ ✔ '+esc(c.name)+'</div>';
+  };});
+ };
+ document.getElementById('rs-q').oninput=draw;draw();
+}
 async function ownerCredit(back){
  const {data:cb}=await sb.from('pest_v_customer_balance').select('*').gt('balance',0).order('balance',{ascending:false});
  const tot=(cb||[]).reduce((t,c)=>t+ +c.balance,0);
