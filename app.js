@@ -2156,7 +2156,7 @@ async function trucksDash(back){
  (sold||[]).forEach(r=>{const iv=r.pest_invoices||{};if(iv.truck_id===t.id){const x=rec(r.product_id);x.sold+=+r.qty||0;x.val+=(+r.qty||0)*(+r.unit_price||0);}});
  (rts||[]).forEach(r=>{if(r.truck_id===t.id){const x=rec(r.product_id);x.ret+=+r.qty||0;x.sur+=(+r.surplus||0);}});
  (__wo||[]).forEach(r=>{if(r.truck_id===t.id)rec(r.product_id).wo=(rec(r.product_id).wo||0)+(+r.qty||0);});
- const items=Object.keys(prod).map(pid=>{const x=prod[pid];return {pid,name:P[pid]||'',unit:PU[pid]||'',loaded:x.loaded,sold:x.sold,ret:x.ret,sur:x.sur||0,val:x.val,remain:x.loaded-x.sold-x.ret+(x.sur||0)-(x.wo||0)};}).filter(x=>x.name&&(x.loaded>0||x.sold>0||x.ret>0)).sort((a,b)=>a.remain-b.remain);
+ const items=Object.keys(prod).map(pid=>{const x=prod[pid];return {pid,name:P[pid]||'',unit:PU[pid]||'',loaded:x.loaded,sold:x.sold,ret:x.ret,sur:x.sur||0,wo:x.wo||0,val:x.val,remain:x.loaded-x.sold-x.ret+(x.sur||0)-(x.wo||0)};}).filter(x=>x.name&&(x.loaded>0||x.sold>0||x.ret>0)).sort((a,b)=>a.remain-b.remain);
  const sum=k=>items.reduce((t,x)=>t+(+x[k]||0),0);
  return {t,items,loaded:sum('loaded'),sold:sum('sold'),ret:sum('ret'),sur:sum('sur'),wo:sum('wo'),remain:sum('remain'),val:sum('val'),today:dayTot[t.id]||0,pend:pendN[t.id]||0};
  });
