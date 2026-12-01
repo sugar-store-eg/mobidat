@@ -236,8 +236,20 @@ async function truckCash(truckId,uid,day){
 async function closeDay(back){
  const day=cairoDay(new Date());
  const ex=await truckCash(profile.truck_id,me.id,day);
- const {data:old}=await sb.from('pest_closings').select('*').eq('truck_id',profile.truck_id).eq('day',day).maybeSingle();
+ const [{data:old},{data:chk}]=await Promise.all([
+ sb.from('pest_closings').select('*').eq('truck_id',profile.truck_id).eq('day',day).maybeSingle(),
+ sb.from('pest_return_checks').select('id,created_at,pest_return_check_items(product_id,expected,received,diff,stays)').eq('truck_id',profile.truck_id).order('created_at',{ascending:false}).limit(10)]);
  const done=!!old;
+ const todays=(chk||[]).filter(c=>cairoDay(new Date(c.created_at))===day);
+ const its=todays.flatMap(c=>c.pest_return_check_items||[]);
+ const pn={};products.forEach(p=>{pn[p.id]=p;});
+ const shortN=its.filter(i=>(+i.diff||0)<-0.0001).length;
+ const surN=its.filter(i=>(+i.diff||0)>0.0001).length;
+ const hasDiff=shortN>0||surN>0;
+ const goodsBox=!todays.length
+ ? `<div class="msg" style="background:var(--warnBg,#fff6e5);color:var(--ink,#222)">لسه أمين المخزن ما استلمش مرتجع العربية النهاردة. سلّم البضاعة الأول، وبعدها اقفل اليوم.</div>`
+ : `<table><tr><th>الصنف</th><th>المتوقع</th><th>المستلم</th><th>الفرق</th></tr>${its.map(i=>{const d=+i.diff||0;const col=d<-0.0001?'var(--red)':(d>0.0001?'var(--accInk)':'var(--gd)');const t=d<-0.0001?'ناقص '+fmt(-d):(d>0.0001?'زيادة '+fmt(d):'مطابق ✔');return `<tr><td>${esc((pn[i.product_id]||{}).name||'')}</td><td>${fmt(+i.expected||0)}</td><td>${fmt(+i.received||0)}</td><td style="color:${col}"><b>${t}</b></td></tr>`;}).join('')}</table>`
+ + (hasDiff?`<div class="msg err" style="margin-top:8px">فيه فرق في المرتجع:${shortN?' ناقص '+shortN+' صنف':''}${surN?' · زيادة '+surN+' صنف':''}</div>`:`<div class="msg ok" style="margin-top:8px">المرتجع مطابق للمتوقع ✔</div>`);
  shell('تقفيل اليوم',`<button class="back" id="bk">→ رجوع</button>
  <div class="card"><h2>تقفيل العربية — النهاردة</h2>
  <div class="stats" style="margin-bottom:10px">
@@ -249,19 +261,28 @@ async function closeDay(back){
  <input id="cl-a" type="number" min="0" step="0.5" inputmode="decimal" placeholder="اكتب المبلغ" value="${done?old.handed_cash:''}">
  <label>ملاحظات (اختياري)</label>
  <input id="cl-n" type="text" placeholder="مثال: 200 ج.م معايا بكرة" value="${done?esc(old.note||''):''}">
- <div id="cm">${done?`<div class="msg ok">اتقفلت النهاردة: سلّمت ${money(old.handed_cash)} — الفرق ${money(old.handed_cash-old.expected_cash)}</div>`:''}</div>
+ <div id="cm">${done?`<div class="msg ok">اتقفلت النهاردة: سلّمت ${money(old.handed_cash)} — الفرق ${money(old.handed_cash-old.expected_cash)}${old.rep_confirmed_at?' · أكدت الفروقات '+fmtDT(old.rep_confirmed_at):''}</div>`:''}</div>
+ ${hasDiff?`<label style="display:flex;align-items:center;gap:8px;margin-top:12px;font-weight:700"><input id="cl-ok" type="checkbox" style="width:22px;height:22px" ${done&&old.rep_confirmed_at?'checked':''}> شفت الفروقات في المرتجع وأكدتها</label>`:''}
  <button class="big go" id="cl-s">${done?'تعديل التقفيل':'اقفل اليوم'}</button>
+ </div>
+ <div class="card"><h2>مرتجع العربية النهاردة</h2>
+ <p class="small" style="margin-bottom:8px">ده عدّ أمين المخزن، مش عدّك. الفرق بيظهر للمالك.</p>
+ ${goodsBox}
  </div>`);
  document.getElementById('bk').onclick=back;
  document.getElementById('cl-s').onclick=async()=>{
  const h=+document.getElementById('cl-a').value;
  if(!(h>=0)){document.getElementById('cm').innerHTML='<div class="msg err">اكتب المبلغ اللي هتسلّمه.</div>';return;}
+ const cb=document.getElementById('cl-ok');
+ if(hasDiff&&cb&&!cb.checked){document.getElementById('cm').innerHTML='<div class="msg err">فيه فرق في المرتجع — علّم إنك شفت الفروقات الأول.</div>';return;}
  const row={day:day,truck_id:profile.truck_id,expected_cash:ex.cash,handed_cash:h,wallet:ex.wallet,instapay:ex.instapay,note:document.getElementById('cl-n').value||null,created_by:me.id};
+ if(hasDiff||done){row.rep_confirmed_at=new Date().toISOString();row.rep_confirmed_by=me.id;}
  const {error}=await sb.from('pest_closings').upsert(row,{onConflict:'day,truck_id'});
  if(error){document.getElementById('cm').innerHTML='<div class="msg err">ما اتقفلش: '+esc(error.message)+'</div>';return;}
  const diff=h-ex.cash;
- document.getElementById('cm').innerHTML='<div class="msg '+(Math.abs(diff)<0.01?'ok':'err')+'">اتقفل ✅ الفرق: '+money(diff)+(Math.abs(diff)<0.01?' — مطابق':' — راجع الفرق ده')+'</div>';
- try{await notify(await roleUids('owner'),'closing','تقفيل '+(profile.display_name||''),money(h)+' من '+money(ex.cash)+' — فرق '+money(diff),null,null);}catch(e){}
+ const gtxt=todays.length?('مرتجع: '+(hasDiff?((shortN?'ناقص '+shortN+' صنف ':'')+(surN?'زيادة '+surN+' صنف':'')):'مطابق')):'مرتجع: لسه ما اتسلمش';
+ document.getElementById('cm').innerHTML='<div class="msg '+(Math.abs(diff)<0.01?'ok':'err')+'">اتقفل ✅ الفرق: '+money(diff)+(Math.abs(diff)<0.01?' — مطابق':' — راجع الفرق ده')+'<div class="cph">'+esc(gtxt)+'</div></div>';
+ try{await notify(await roleUids('owner'),'closing','تقفيل '+(profile.display_name||''),money(h)+' من '+money(ex.cash)+' — فرق '+money(diff)+' · '+gtxt,null,null);}catch(e){}
  };
 }
 async function lowStock(back){
@@ -350,9 +371,10 @@ async function ownerClosings(back){
  const who={};(profs||[]).forEach(p=>{who[p.user_id]=p.display_name;});
  const rows=(trs||[]).map(t=>{
  const c=(cls||[]).find(x=>x.truck_id===t.id);
- if(!c)return `<tr><td><b>${esc(t.name)}</b></td><td class="small">لسه ما اتقفلتش</td><td>-</td><td>-</td><td>-</td></tr>`;
+ if(!c)return `<tr><td><b>${esc(t.name)}</b></td><td class="small">لسه ما اتقفلتش</td><td>-</td><td>-</td><td>-</td><td class="small">⏳</td></tr>`;
  const diff=+c.handed_cash-+c.expected_cash;
- return `<tr><td><b>${esc(t.name)}</b></td><td>${money(c.expected_cash)}</td><td>${money(c.handed_cash)}</td><td style="color:${Math.abs(diff)<0.01?'var(--gd)':'var(--red)'}"><b>${money(diff)}</b></td><td class="small">${esc(c.note||'')}</td></tr>`;
+ const cf=c.rep_confirmed_at?`<b style="color:var(--gd)">✔ ${fmtDT(c.rep_confirmed_at)}</b>`:`<b style="color:var(--redInk)">⏳ لسه</b>`;
+ return `<tr><td><b>${esc(t.name)}</b></td><td>${money(c.expected_cash)}</td><td>${money(c.handed_cash)}</td><td style="color:${Math.abs(diff)<0.01?'var(--gd)':'var(--red)'}"><b>${money(diff)}</b></td><td class="small">${esc(c.note||'')}</td><td class="small">${cf}</td></tr>`;
  }).join('');
  const wo={};(wos||[]).forEach(w=>{wo[w.item_id]=w;});
  const goods=(trs||[]).map(t=>{
@@ -375,6 +397,8 @@ async function ownerClosings(back){
  +(!openS&&!wroteN&&!stayN?`<div class="small">مطابق للمتوقع</div>`:'');
  if(left)det+=`<div class="small">رصيد العربية دلوقتي: ${left} صنف</div>`;
  }
+ const cl0=(cls||[]).find(x=>x.truck_id===t.id);
+ if(cl0&&cl0.rep_confirmed_at)det+=`<div class="small" style="color:var(--gd);font-weight:800">المندوب أكد الفروقات · ${fmtDT(cl0.rep_confirmed_at)}</div>`;
  const pn2={};products.forEach(p=>{pn2[p.id]=p;});
  const sl=todays.flatMap(c=>(c.pest_return_check_items||[]).filter(i=>+i.diff<-0.0001&&!wo[i.id]).map(i=>({i,c})));
  const lines=sl.map(({i,c})=>`<div style="border-top:1px solid var(--line);margin-top:8px;padding-top:8px"><b>${esc((pn2[i.product_id]||{}).name||'')}</b> · ناقص ${fmt(-(+i.diff))}
@@ -385,7 +409,7 @@ async function ownerClosings(back){
  shell('تقفيل العربيات',`<button class="back" id="bk">→ رجوع</button>
  <div class="card"><h2>تقفيل النهاردة</h2>
  <p class="small" style="margin-bottom:8px">المفروض = كاش الفواتير + الكاش اللي اتقبض من العملاء.</p>
- <table><tr><th>العربية</th><th>المفروض</th><th>اتسلّم</th><th>الفرق</th><th>ملاحظة</th></tr>${rows||'<tr><td colspan="5">مفيش عربيات</td></tr>'}</table>
+ <table><tr><th>العربية</th><th>المفروض</th><th>اتسلّم</th><th>الفرق</th><th>ملاحظة</th><th>تأكيد المندوب</th></tr>${rows||'<tr><td colspan="6">مفيش عربيات</td></tr>'}</table>
  </div>
  <div class="card"><h2>البضاعة (المرتجع)</h2>
  <p class="small" style="margin-bottom:8px">هل المندوب سلّم كل البضاعة المخزن؟ حسب عدّ أمين المخزن، مش حسب السيستم.</p>
