@@ -137,7 +137,7 @@ function shell(title,bodyHTML){
  if(window.__TABS)addTabs(window.__TABS,false); else if(profile)addTabs(defaultTabs(),false);
 }
 function homeBtn(ic,title,sub,fn,big,badge){
- const b=document.createElement('button'); b.className='tile'+(big?' go':'');
+ const b=document.createElement('button'); b.className='tile';
  const g=ico(ic);
  b.innerHTML=`<span class="ic2">${g?('<svg viewBox="0 0 24 24">'+g+'</svg>'):ic}</span><b>${title}</b>${(badge>0)?`<span class="bdg">${badge}</span>`:''}`;
  if(sub)b.title=String(sub).replace(/<[^>]*>/g,'');
