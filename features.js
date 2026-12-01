@@ -213,12 +213,12 @@ async function expHint(){
 }
 const _so=window.storeHome, _oh=window.ownerHome, _sh=window.salesHome, _sn=window.saleNew;
 window.saleNew=async function(p){await _sn(p);expHint();};
-window.storeHome=async function(){await _so();window.__lowBack=window.storeHome;lowAlert();expAlert();};
-window.ownerHome=async function(){await _oh();window.__lowBack=window.ownerHome;lowAlert();expAlert();
- const n=await dueCount();
+window.storeHome=async function(){await _so();window.__lowBack=window.storeHome;await Promise.all([lowAlert(),expAlert()]);};
+window.ownerHome=async function(){await _oh();window.__lowBack=window.ownerHome;
+ const [,,n]=await Promise.all([lowAlert(),expAlert(),dueCount()]);
  addTiles([homeBtn('💰','تحصيل النهاردة','مين تحصّل منه',()=>collectToday(window.ownerHome),false,n),homeBtn('📒','كشف حساب عميل','الأقدم أول',()=>customerPick(window.ownerHome))]);};
-window.salesHome=async function(){await _sh();window.__lowBack=window.salesHome;expAlert();
- const n=await dueCount();
+window.salesHome=async function(){await _sh();window.__lowBack=window.salesHome;
+ const [,n]=await Promise.all([expAlert(),dueCount()]);
  addTiles([homeBtn('💰','تحصيل النهاردة','العملاء اللي عليهم فلوس',()=>collectToday(window.salesHome),false,n)]);};
 })();
 ;(function(){
