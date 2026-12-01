@@ -2167,10 +2167,11 @@ async function trucksDash(back){
  <h2 style="margin:0">🚚 ${esc(r.t.name)}</h2>
  ${r.pend?`<span class="pill">⏳ ${r.pend} مستنية تسليم</span>`:''}
  </div>
- <div class="stats stats3" style="margin:12px 0 10px">
+ <div class="stats stats4" style="margin:12px 0 10px">
  <div class="stat"><div class="v">${fmt(r.loaded)}</div><div class="l">اتحمّل</div></div>
- <div class="stat"><div class="v">${fmt(r.sold)}</div><div class="l">اتباع (اتسلّم للعميل)</div></div>
- <div class="stat"><div class="v">${fmt(r.remain)}</div><div class="l">الباقي على العربية</div></div>
+ <div class="stat"><div class="v">${fmt(r.sold)}</div><div class="l">اتسلّم للعملاء</div></div>
+ <div class="stat"><div class="v">${fmt(r.ret)}</div><div class="l">مرتجع للمخزن</div></div>
+ <div class="stat"><div class="v">${fmt(r.remain)}</div><div class="l">متبقي</div></div>
  </div>
  <p class="small" style="margin:0 0 6px">الحساب: اتحمّل ${fmt(r.loaded)} − اتباع ${fmt(r.sold)}${r.ret?' − مرتجع '+fmt(r.ret):''}${r.wo?' − شطب '+fmt(r.wo):''}${r.sur?' + زيادة استلام '+fmt(r.sur):''} = الباقي ${fmt(r.remain)}</p>
  <div class="msg ok" style="font-size:14px;margin:0 0 4px">مبيعات النهاردة: <b>${money(r.today)}</b>${r.ret?' · مرتجع: '+fmt(r.ret):''}${r.val?' · قيمة اللي اتباع: '+money(r.val):''}</div>
