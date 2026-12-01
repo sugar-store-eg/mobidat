@@ -435,11 +435,25 @@ async function overdueCustomers(back){
  let rows=[];
  try{const r=await sb.from('pest_v_overdue').select('*').order('days_overdue',{ascending:false});rows=r.data||[];}catch(e){}
  const over=rows.filter(r=>+r.days_overdue>0);
- const trs=over.length?over.map(r=>`<tr><td><b>${esc(r.name)}</b><div class="cph">${esc(r.phone||'')}</div></td><td style="color:var(--red)"><b>${money(r.balance)}</b></td><td>${r.days_overdue} يوم</td><td class="small">${r.credit_limit!=null?money(r.credit_limit):'مفيش حد'}</td></tr>`).join(''):'<tr><td colspan="4">مفيش عملاء متأخرين 👌</td></tr>';
+ let ag=[];
+ try{const r2=await sb.from('pest_v_aging').select('*');ag=r2.data||[];}catch(e){}
+ const nm={};(rows||[]).forEach(r=>{nm[r.customer_id]=r;});
+ const ageRows=ag.filter(a=>+a.total>0.01).map(a=>({name:(nm[a.customer_id]||{}).name||'',phone:(nm[a.customer_id]||{}).phone||'',b0:+a.b0_30||0,b1:+a.b31_60||0,b2:+a.b61_90||0,b3:+a.b90p||0,tot:+a.total||0}))
+ .sort((x,y)=>(y.b3-x.b3)||(y.b2-x.b2)||(y.b1-x.b1)||(y.b0-x.b0));
+ const sum=k=>ageRows.reduce((t,x)=>t+x[k],0);
+ const c0=sum('b0'),c1=sum('b1'),c2=sum('b2'),c3=sum('b3'),ct=sum('tot');
+ const cell=v=>`<td style="color:${v>0.01?'var(--red)':'var(--gray)'}">${v>0.01?fmt(v):'-'}</td>`;
+ const trs=ageRows.length?ageRows.map(x=>`<tr><td><b>${esc(x.name)}</b><div class="cph">${esc(x.phone||'')}</div></td>${cell(x.b0)}${cell(x.b1)}${cell(x.b2)}${cell(x.b3)}<td><b>${money(x.tot)}</b></td></tr>`).join(''):'<tr><td colspan="6">مفيش ديون 👌</td></tr>';
+ const trsOld=over.length?over.map(r=>`<tr><td><b>${esc(r.name)}</b><div class="cph">${esc(r.phone||'')}</div></td><td style="color:var(--red)"><b>${money(r.balance)}</b></td><td>${r.days_overdue} يوم</td><td class="small">${r.credit_limit!=null?money(r.credit_limit):'مفيش حد'}</td></tr>`).join(''):'<tr><td colspan="4">مفيش عملاء متأخرين 👌</td></tr>';
  shell('متأخرين',`<button class="back" id="bk">→ رجوع</button>
- <div class="card"><h2>عملاء متأخرين عن السداد</h2>
- <p class="small" style="margin-bottom:8px">أي عميل عليه فلوس وعنده فاتورة آجلة عدّت ٣٠ يوم.</p>
- <table><tr><th>العميل</th><th>عليه</th><th>متأخر</th><th>حد الائتمان</th></tr>${trs}</table>
+ <div class="card"><h2>ديون العملاء — الأعمار</h2>
+ <p class="small" style="margin-bottom:8px">كل عميل عليه فلوس، مقسومة على عمر الفاتورة، والأقدم فوق. الحساب: أقدم فاتورة بتتسدد الأول من المدفوعات.</p>
+ <table><tr><th>العميل</th><th>٠-٣٠ يوم</th><th>٣١-٦٠</th><th>٦١-٩٠</th><th>أكتر من ٩٠</th><th>الإجمالي</th></tr>${trs}
+ <tr style="background:var(--line)"><td><b>الإجمالي</b></td><td><b>${fmt(c0)}</b></td><td><b>${fmt(c1)}</b></td><td><b>${fmt(c2)}</b></td><td><b>${fmt(c3)}</b></td><td><b>${money(ct)}</b></td></tr></table>
+ </div>
+ <div class="card"><h2>عدّوا ٣٠ يوم</h2>
+ <p class="small" style="margin-bottom:8px">أي عميل عنده فاتورة آجلة عدّت ٣٠ يوم.</p>
+ <table><tr><th>العميل</th><th>عليه</th><th>متأخر</th><th>حد الائتمان</th></tr>${trsOld}</table>
  </div>`);
  document.getElementById('bk').onclick=back;
 }
