@@ -1128,7 +1128,7 @@ async function storeHome(){
  const nNotes=await openNoteCount();
  mountHome('المخزن',[
  ...(trucks.length?trucks.map(t=>homeBtn('🚚','تحميل '+t.name,'بضاعة من المخزن لـ'+t.name,()=>moveStock('load',storeHome,t.id),true)):[homeBtn('🚚','تحميل عربية','اطلع بضاعة من المخزن لعربية',()=>moveStock('load',storeHome),true)]),
- homeBtn('⏳','صلاحية قريبة','بضاعة قربت تنتهي','حددناها ٩٠ يوم',()=>expirySoon(storeHome)),
+ homeBtn('⏳','صلاحية قريبة','بضاعة قربت تنتهي · حددناها ٩٠ يوم',()=>expirySoon(storeHome)),
  homeBtn('📉','نواقص المخزن','أصناف تحت حد الأمان',()=>lowStock(storeHome)),
  homeBtn('💵','استلام كاش العربيات','الكاش اللي جاي من المناديب',()=>cashReceiveHome(storeHome),true),
  homeBtn('📨','الملاحظات','',()=>notesPage(storeHome),false,nNotes),
@@ -2650,7 +2650,7 @@ async function ownerHome(){
  hm.appendChild(homeBtn('📊','الأرصدة','المخزن وكل عربية لوحدها',()=>storeStocks(ownerHome)));
  hm.appendChild(homeBtn('💰','المديونية','اللي على كل عميل',()=>ownerCredit(ownerHome)));
  hm.appendChild(homeBtn('🧾','تقفيل العربيات','المفروض واتسلّم والفرق',()=>ownerClosings(ownerHome)));
- hm.appendChild(homeBtn('⏳','صلاحية قريبة','بضاعة قربت تنتهي','حددناها ٩٠ يوم',()=>expirySoon(ownerHome)));
+ hm.appendChild(homeBtn('⏳','صلاحية قريبة','بضاعة قربت تنتهي · حددناها ٩٠ يوم',()=>expirySoon(ownerHome)));
  hm.appendChild(homeBtn('⏰','عملاء متأخرين','فاتورة آجلة عدّت ٣٠ يوم',()=>overdueCustomers(ownerHome)));
  hm.appendChild(homeBtn('💰','أسعار الأصناف','تعديل سعر البيع مع سجل التغييرات',()=>addProd(ownerHome)));
  hm.appendChild(homeBtn('📉','نواقص المخزن','أصناف تحت حد الأمان',()=>lowStock(ownerHome)));
