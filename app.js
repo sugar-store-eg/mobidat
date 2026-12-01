@@ -285,6 +285,91 @@ async function closeDay(back){
  try{await notify(await roleUids('owner'),'closing','تقفيل '+(profile.display_name||''),money(h)+' من '+money(ex.cash)+' — فرق '+money(diff)+' · '+gtxt,null,null);}catch(e){}
  };
 }
+const CASH_CH=[['cash','كاش'],['instapay','انستاباي'],['vodafone','فودافون كاش'],['etisalat','اتصالات كاش']];
+const CASH_CHN={cash:'كاش',instapay:'انستاباي',vodafone:'فودافون كاش',etisalat:'اتصالات كاش'};
+function cashLineHtml(){
+ return `<div class="cashln" style="border-top:1px solid var(--line);padding-top:10px;margin-top:10px">
+ <label>المبلغ</label><input type="number" class="cl-a" min="0" step="0.5" inputmode="decimal" placeholder="0">
+ <label>طريقة الوصول</label><select class="cl-c">${CASH_CH.map(x=>`<option value="${x[0]}">${x[1]}</option>`).join('')}</select>
+ <div class="cl-rw" style="display:none"><label>رقم المحفظة / الرقم المحوّل منه</label><input type="tel" class="cl-r" placeholder="01xxxxxxxxx"></div>
+ </div>`;
+}
+function cashWireLines(root,onChange){
+ const upd=()=>{root.querySelectorAll('.cashln').forEach(ln=>{const c=ln.querySelector('.cl-c').value;ln.querySelector('.cl-rw').style.display=c==='cash'?'none':'block';});onChange&&onChange();};
+ root.querySelectorAll('.cl-c').forEach(s=>s.onchange=upd);
+ root.querySelectorAll('.cl-a').forEach(i=>{i.oninput=()=>onChange&&onChange();});
+ upd();
+}
+function cashExpected(c){return c?((+c.expected_cash||0)+(+c.wallet||0)+(+c.instapay||0)):null;}
+function cashSum(rows){return (rows||[]).reduce((s,r)=>s+(+r.amount||0),0);}
+async function cashReceiveHome(back){
+ const day=cairoDay(new Date());
+ const [{data:trs},{data:cls},{data:recs}]=await Promise.all([
+ sb.from('pest_trucks').select('id,name').eq('active',true).order('name'),
+ sb.from('pest_closings').select('*').eq('day',day),
+ sb.from('pest_cash_receipts').select('*').eq('day',day)]);
+ const cm={};(cls||[]).forEach(c=>cm[c.truck_id]=c);
+ const rows=(trs||[]).map(t=>{
+ const c=cm[t.id],e=cashExpected(c),g=cashSum((recs||[]).filter(r=>r.truck_id===t.id));
+ let st='<span class="small">المندوب لسه ما قفلش العربية</span>';
+ if(c){const d=g-e;st=!g?`<b style="color:var(--redInk)">لسه ما اتسلمش</b>`:(Math.abs(d)<0.01?`<b style="color:var(--gd)">اتسلم مطابق ✔ ${money(g)}</b>`:`<b style="color:var(--red)">اتسلم ${money(g)} — ${d<0?'ناقص '+money(-d):'زيادة '+money(d)}</b>`);}
+ return `<div class="item" style="text-align:right"><b>${esc(t.name)}</b> · المفروض ${c?money(e):'-'}<div class="small">${st}</div>
+ <button class="big go" data-cash="${t.id}" style="margin-top:8px">استلام كاش ${esc(t.name)}</button></div>`;
+ }).join('');
+ shell('استلام كاش العربيات',`<button class="back" id="bk">→ رجوع</button>
+ <div class="card"><h2>💵 استلام كاش العربيات</h2>
+ <p class="small" style="margin-bottom:8px">المفروض = إجمالي اللي حصّله المندوب النهاردة (كاش + محفظة + انستاباي). سجّل اللي وصل فعلاً بأي طريقة، والفرق بيظهر للمالك.</p>
+ ${rows||'<p class="small">مفيش عربيات</p>'}
+ </div>`);
+ document.getElementById('bk').onclick=back;
+ document.querySelectorAll('[data-cash]').forEach(b=>b.onclick=()=>cashReceive(b.dataset.cash,()=>cashReceiveHome(back)));
+}
+async function cashReceive(truckId,back){
+ const day=cairoDay(new Date());
+ const [{data:trs},{data:cls},{data:recs}]=await Promise.all([
+ sb.from('pest_trucks').select('id,name'),
+ sb.from('pest_closings').select('*').eq('day',day).eq('truck_id',truckId).maybeSingle(),
+ sb.from('pest_cash_receipts').select('*').eq('day',day).eq('truck_id',truckId).order('created_at')]);
+ const t=(trs||[]).find(x=>x.id===truckId)||{name:'العربية'};
+ const exp=cashExpected(cls);
+ const old=recs||[];
+ const got=cashSum(old);
+ const roleName=profile.role==='owner'?'المالك':(profile.role==='storekeeper'?'أمين المخزن':'المندوب');
+ shell('استلام كاش',`<button class="back" id="bk">→ رجوع</button>
+ <div class="card"><h2>💵 استلام كاش ${esc(t.name)}</h2>
+ ${exp===null?`<div class="msg" style="background:var(--warnBg,#fff6e5);color:var(--ink,#222)">المندوب لسه ما قفلش العربية النهاردة، فمفيش مبلغ متوقع.</div>`
+ :`<div class="stats" style="margin-bottom:6px"><div class="stat"><div class="v">${money(exp)}</div><div class="l">إجمالي حصّله المندوب</div></div><div class="stat"><div class="v">${money(got)}</div><div class="l">${old.length?'وصل قبل كده':'لسه'}</div></div></div>
+ <p class="small" style="margin:0 0 10px">منه كاش ${money(cls.expected_cash)} · محفظة ${money(cls.wallet)} · انستاباي ${money(cls.instapay)}</p>`}
+ ${old.length?`<p class="small" style="margin:0 0 8px">آخر استلام: ${old.map(r=>esc(CASH_CHN[r.channel]||r.channel)+' '+money(r.amount)+(r.channel_ref?' · '+esc(r.channel_ref):'')).join(' · ')} · ${fmtDT(old[0].created_at)}</p>`:''}
+ <div id="clns">${cashLineHtml()}</div>
+ <button class="big" id="addl" style="margin-top:8px">+ طريقة تانية</button>
+ <label style="margin-top:10px">ملاحظات (اختياري)</label><input id="cr-n" type="text" placeholder="مثال: الباقي مع المندوب بكرة">
+ <div id="crm" style="margin-top:10px"></div>
+ <button class="big go" id="cr-s">أكدت الاستلام (${esc(roleName)})</button>
+ </div>`);
+ document.getElementById('bk').onclick=back;
+ const box=document.getElementById('clns');
+ const showTot=()=>{const tot=[...box.querySelectorAll('.cl-a')].reduce((s,i)=>s+(+i.value||0),0);const el=document.getElementById('crm');if(exp===null||!tot)return;const d=tot-exp;el.innerHTML=`<div class="msg ${Math.abs(d)<0.01?'ok':'err'}">الإجمالي ${money(tot)} من ${money(exp)} — ${Math.abs(d)<0.01?'مطابق ✔':(d<0?'ناقص '+money(-d):'زيادة '+money(d))}</div>`;};
+ cashWireLines(box,showTot);
+ document.getElementById('addl').onclick=()=>{if(box.querySelectorAll('.cashln').length>=3)return;box.insertAdjacentHTML('beforeend',cashLineHtml());cashWireLines(box,showTot);};
+ document.getElementById('cr-s').onclick=async()=>{
+ const msg=document.getElementById('crm');
+ const lines=[...box.querySelectorAll('.cashln')].map(ln=>({amount:+ln.querySelector('.cl-a').value||0,channel:ln.querySelector('.cl-c').value,ref:ln.querySelector('.cl-r').value.trim()})).filter(x=>x.amount>0);
+ if(!lines.length){msg.innerHTML='<div class="msg err">اكتب المبلغ اللي وصل.</div>';return;}
+ if(lines.find(x=>x.channel!=='cash'&&!x.ref)){msg.innerHTML='<div class="msg err">اكتب رقم المحفظة أو الرقم اللي اتحوّل منه.</div>';return;}
+ const note=document.getElementById('cr-n').value.trim()||null;
+ const del=await sb.from('pest_cash_receipts').delete().eq('day',day).eq('truck_id',truckId);
+ if(del.error){msg.innerHTML='<div class="msg err">ما اتسجلش: '+esc(del.error.message)+'</div>';return;}
+ const {error}=await sb.from('pest_cash_receipts').insert(lines.map(x=>({day:day,truck_id:truckId,amount:x.amount,channel:x.channel,channel_ref:x.channel==='cash'?null:x.ref,received_by:me.id,received_by_role:profile.role,note:note})));
+ if(error){msg.innerHTML='<div class="msg err">ما اتسجلش: '+esc(error.message)+'</div>';return;}
+ const tot=cashSum(lines),d=exp===null?null:tot-exp;
+ const chTxt=lines.map(x=>CASH_CHN[x.channel]+' '+money(x.amount)+(x.channel_ref?' ('+x.channel_ref+')':'')).join(' · ');
+ msg.innerHTML=`<div class="msg ${d===null||Math.abs(d)<0.01?'ok':'err'}">اتسجل الاستلام ✅<div class="cph">${esc(chTxt)}</div>${d===null?'':`<div class="cph">${Math.abs(d)<0.01?'مطابق للمتوقع ✔':(d<0?'ناقص '+money(-d):'زيادة '+money(d))}</div>`}</div>`;
+ try{await sb.from('pest_audit_log').insert({action:'cash_receipt',actor:me.id,actor_name:profile.display_name||'',details:{truck_id:truckId,day:day,total:tot,expected:exp,channel:chTxt,by_role:profile.role}});}catch(e){}
+ try{await notify(await roleUids('owner'),'closing','استلام كاش '+(t.name||''),(profile.display_name||roleName)+' استلم '+money(tot)+(d===null?'':' — '+(Math.abs(d)<0.01?'مطابق':(d<0?'ناقص '+money(-d):'زيادة '+money(d)))),null,null);}catch(e){}
+ };
+}
+
 async function lowStock(back){
  const [{data:ws},{data:ps}]=await Promise.all([
  sb.from('pest_v_warehouse_stock').select('*'),
@@ -361,13 +446,14 @@ async function overdueCustomers(back){
 
 async function ownerClosings(back){
  const day=cairoDay(new Date());
- const [{data:trs},{data:cls},{data:stk},{data:chk},{data:wos},{data:profs}]=await Promise.all([
+ const [{data:trs},{data:cls},{data:stk},{data:chk},{data:wos},{data:profs},{data:crs}]=await Promise.all([
  sb.from('pest_trucks').select('id,name').order('name'),
  sb.from('pest_closings').select('*').eq('day',day),
  sb.from('pest_v_truck_stock').select('truck_id,qty'),
  sb.from('pest_return_checks').select('id,truck_id,created_at,pest_return_check_items(id,product_id,expected,received,stays,diff,follow_note,follow_by,follow_at)').order('created_at',{ascending:false}).limit(30),
  sb.from('pest_writeoffs').select('item_id,qty'),
- sb.from('pest_profiles').select('user_id,display_name')]);
+ sb.from('pest_profiles').select('user_id,display_name'),
+ sb.from('pest_cash_receipts').select('*').eq('day',day)]);
  const who={};(profs||[]).forEach(p=>{who[p.user_id]=p.display_name;});
  const rows=(trs||[]).map(t=>{
  const c=(cls||[]).find(x=>x.truck_id===t.id);
@@ -406,6 +492,18 @@ async function ownerClosings(back){
  <div>${SHORTBTNS(i.id,c.id,!!i.follow_at)}</div></div>`).join('');
  return `<div class="item" style="text-align:right"><b>${esc(t.name)}</b> — ${st}${det}${lines}</div>`;
  }).join('');
+ const cashRows=(trs||[]).map(t=>{
+ const c=(cls||[]).find(x=>x.truck_id===t.id);
+ const e=cashExpected(c);
+ const mine=(crs||[]).filter(r=>r.truck_id===t.id);
+ const g=cashSum(mine);
+ if(!c)return `<tr><td><b>${esc(t.name)}</b></td><td class="small">ما اتقفلتش</td><td>-</td><td>-</td><td>-</td><td><button class="mini" data-cash="${t.id}">استلم</button></td></tr>`;
+ const d=g-e;
+ const ch=mine.map(r=>esc(CASH_CHN[r.channel]||r.channel)+' '+money(r.amount)+(r.channel_ref?' · '+esc(r.channel_ref):'')).join('<br>')||'-';
+ const rc=mine.length?`${esc(who[mine[0].received_by]||'')} · ${fmtDT(mine[0].created_at)}`:'-';
+ const diffTxt=!mine.length?'<b style="color:var(--redInk)">لسه</b>':`<b style="color:${Math.abs(d)<0.01?'var(--gd)':'var(--red)'}">${Math.abs(d)<0.01?'مطابق ✔':(d<0?'ناقص '+money(-d):'زيادة '+money(d))}</b>`;
+ return `<tr><td><b>${esc(t.name)}</b></td><td>${money(e)}</td><td>${money(g)}</td><td>${diffTxt}</td><td class="small">${ch}</td><td class="small">${rc}<div><button class="mini" data-cash="${t.id}">${mine.length?'تعديل':'استلم'}</button></div></td></tr>`;
+ }).join('');
  shell('تقفيل العربيات',`<button class="back" id="bk">→ رجوع</button>
  <div class="card"><h2>تقفيل النهاردة</h2>
  <p class="small" style="margin-bottom:8px">المفروض = كاش الفواتير + الكاش اللي اتقبض من العملاء.</p>
@@ -415,10 +513,15 @@ async function ownerClosings(back){
  <p class="small" style="margin-bottom:8px">هل المندوب سلّم كل البضاعة المخزن؟ حسب عدّ أمين المخزن، مش حسب السيستم.</p>
  ${goods||'<p class="small">مفيش عربيات</p>'}
  <button class="big go" id="gd">تفاصيل الاستلام والنقص</button>
+ </div>
+ <div class="card"><h2>استلام الكاش</h2>
+ <p class="small" style="margin-bottom:8px">المفروض = إجمالي اللي حصّله المندوب (كاش + محفظة + انستاباي). الاستلام من المالك أو أمين المخزن.</p>
+ <table><tr><th>العربية</th><th>المفروض</th><th>وصل</th><th>الفرق</th><th>الطريقة</th><th>المستلم</th></tr>${cashRows||'<tr><td colspan="6">مفيش عربيات</td></tr>'}</table>
  </div>`);
  document.getElementById('bk').onclick=back;
  document.getElementById('gd').onclick=()=>expectedReturns(()=>ownerClosings(back));
  const pn3={};products.forEach(p=>{pn3[p.id]=p;});wireShort(chk,pn3,()=>ownerClosings(back));
+ document.querySelectorAll("[data-cash]").forEach(b=>b.onclick=()=>cashReceive(b.dataset.cash,()=>ownerClosings(back)));
 }
 
 async function salesHome(){
@@ -1013,6 +1116,7 @@ async function storeHome(){
  ...(trucks.length?trucks.map(t=>homeBtn('🚚','تحميل '+t.name,'بضاعة من المخزن لـ'+t.name,()=>moveStock('load',storeHome,t.id),true)):[homeBtn('🚚','تحميل عربية','اطلع بضاعة من المخزن لعربية',()=>moveStock('load',storeHome),true)]),
  homeBtn('⏳','صلاحية قريبة','بضاعة قربت تنتهي','حددناها ٩٠ يوم',()=>expirySoon(storeHome)),
  homeBtn('📉','نواقص المخزن','أصناف تحت حد الأمان',()=>lowStock(storeHome)),
+ homeBtn('💵','استلام كاش العربيات','الكاش اللي جاي من المناديب',()=>cashReceiveHome(storeHome),true),
  homeBtn('📨','الملاحظات','',()=>notesPage(storeHome),false,nNotes),
  homeBtn('✍️','ملاحظة للمالك','اكتب للمالك أي حاجة عن المخزن',()=>storeNoteNew(storeHome)),
  homeBtn('💵','مرتبي','مرتبك وسلفك والباقي',()=>myPayroll(storeHome)),
