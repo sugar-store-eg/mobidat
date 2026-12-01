@@ -121,14 +121,19 @@ function loginPass(email){
 /* ---------------- SHELL ---------------- */
 function killBoot(){const b=document.getElementById('boot');if(b)b.remove();}
 setTimeout(killBoot,4000);
+try{if(localStorage.getItem('pest_vm')==='list')document.documentElement.classList.add('vm-list');}catch(e){}
 function shell(title,bodyHTML){
  killBoot();
  const __tb=document.querySelector('.tabbar'); if(__tb)__tb.remove();
  const ROLEL={owner:'المالك',storekeeper:'المخزن',sales:'مندوب'};
- root.innerHTML=`<div class="top inline"><div class="brand">${LOGO}<div class="bt"><h1>${COMPANY}</h1><div class="who">${esc(profile.display_name)} ${(ROLEL[profile.role]&&ROLEL[profile.role]!==profile.display_name)?'<span class="rolechip">'+ROLEL[profile.role]+'</span>':''} · <a href="#" id="out">خروج</a></div></div></div><button id="bell" class="bellbtn" title="الإشعارات"><svg class="bellic" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/></svg><span id="bellb" class="bbdg" style="display:none"></span></button></div>
+ root.innerHTML=`<div class="top inline"><div class="brand">${LOGO}<div class="bt"><h1>${COMPANY}</h1><div class="who">${esc(profile.display_name)} ${(ROLEL[profile.role]&&ROLEL[profile.role]!==profile.display_name)?'<span class="rolechip">'+ROLEL[profile.role]+'</span>':''} · <a href="#" id="out">خروج</a></div></div></div><button id="vm" class="vmtgl" title="عرض شبكة أو قائمة">▦</button><button id="bell" class="bellbtn" title="الإشعارات"><svg class="bellic" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/></svg><span id="bellb" class="bbdg" style="display:none"></span></button></div>
  <div class="wrap">${bodyHTML}</div>`;
  document.getElementById('out').onclick=async e=>{e.preventDefault();await sb.auth.signOut();location.reload();};
  const __bl=document.getElementById('bell'); if(__bl){__bl.onclick=()=>notifsPage(homeForRole()); updateBell();}
+ const __vm=document.getElementById('vm');
+ if(__vm){const on=()=>document.documentElement.classList.contains('vm-list');
+  __vm.textContent=on()?'☰':'▦';
+  __vm.onclick=()=>{const l=document.documentElement.classList.toggle('vm-list');try{localStorage.setItem('pest_vm',l?'list':'grid');}catch(e){};__vm.textContent=l?'☰':'▦';};}
  if(window.__TABS)addTabs(window.__TABS,false); else if(profile)addTabs(defaultTabs(),false);
 }
 function homeBtn(ic,title,sub,fn,big,badge){
@@ -2162,7 +2167,7 @@ async function trucksDash(back){
  });
  const bar=x=>{const pct=x.loaded>0?Math.min(100,Math.round(x.sold/x.loaded*100)):0;const cls=x.remain<=0?'out':(x.loaded>0&&x.sold/x.loaded>=0.75?'low':'');return `<div class="prow"><span>${esc(x.name)}</span><span class="q">${fmt(x.sold)} / ${fmt(x.loaded)} ${esc(x.unit)}</span></div><div class="pbar ${cls}"><i style="width:${pct}%"></i></div>`;};
  shell('حركة العربيات',`<button class="back" id="bk">→ رجوع</button>
- ${rows.length?rows.map(r=>`<div class="card">
+ ${rows.length?rows.map(r=>`<div class="card tcard">
  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
  <h2 style="margin:0">🚚 ${esc(r.t.name)}</h2>
  ${r.pend?`<span class="pill">⏳ ${r.pend} مستنية تسليم</span>`:''}
@@ -2175,7 +2180,7 @@ async function trucksDash(back){
  </div>
  <p class="small" style="margin:0 0 6px">الحساب: اتحمّل ${fmt(r.loaded)} − اتباع ${fmt(r.sold)}${r.ret?' − مرتجع '+fmt(r.ret):''}${r.wo?' − شطب '+fmt(r.wo):''}${r.sur?' + زيادة استلام '+fmt(r.sur):''} = الباقي ${fmt(r.remain)}</p>
  <div class="msg ok" style="font-size:14px;margin:0 0 4px">مبيعات النهاردة: <b>${money(r.today)}</b>${r.ret?' · مرتجع: '+fmt(r.ret):''}${r.val?' · قيمة اللي اتباع: '+money(r.val):''}</div>
- ${r.items.length?r.items.slice(0,30).map(bar).join('')+(r.items.length>30?`<p class="small" style="margin-top:10px">و ${r.items.length-30} صنف تاني.</p>`:''):'<p class="small" style="margin-top:10px">مفيش حركة على العربية دي لسه.</p>'}
+ <div class="titems">${r.items.length?r.items.slice(0,30).map(bar).join('')+(r.items.length>30?`<p class="small" style="margin-top:10px">و ${r.items.length-30} صنف تاني.</p>`:''):'<p class="small" style="margin-top:10px">مفيش حركة على العربية دي لسه.</p>'}</div>
  </div>`).join(''):'<div class="card"><p class="small">مفيش عربيات متسجلة.</p></div>'}`);
  document.getElementById('bk').onclick=back;
 }
