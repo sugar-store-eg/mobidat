@@ -1108,8 +1108,8 @@ async function purchaseNew(back){
   <div style="flex:1"><span class="small">سعر الشراء</span><input class="c" type="number" min="0" step="0.25" inputmode="decimal" placeholder="0"></div></div>`;
   const pd=d.querySelector('.pd');
   const pk=picker(pd,popts,()=>{calc();},'اختار الصنف');
-  d.querySelector('.pk-host').appendChild(pk);pk.refresh();
   if(popts.length)pd.value=popts[0].v;
+  d.querySelector('.pk-host').appendChild(pk);pk.refresh();
   d.querySelector('.q').oninput=calc;d.querySelector('.c').oninput=calc;
   d.querySelector('.del').onclick=()=>{d.remove();calc();};
   itemsEl.appendChild(d);calc();
