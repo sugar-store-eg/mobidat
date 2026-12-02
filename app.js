@@ -2201,6 +2201,26 @@ function thermalSheet(inv,its,hostId){
  host.querySelector('#th58').onclick=()=>{try{localStorage.setItem('pest_paper','58')}catch(e){};thermalSheet(inv,its,hostId);};
 }
 
+/* ---------------- معاينة الإيصال ببيانات تجريبية ---------------- */
+function demoReceipt(){
+ const items=[
+  {qty:2,unit_price:58.16,pest_products:{name:'توبيك 500 سم'}},
+  {qty:10,unit_price:41,pest_products:{name:'ابالون 100 مل'}},
+  {qty:3,unit_price:65,pest_products:{name:'توبيكان زين 70 جم'}},
+  {qty:1,unit_price:120,pest_products:{name:'ريدوميل جولد'}}
+ ];
+ const total=items.reduce((t,i)=>t+i.qty*i.unit_price,0);
+ return {inv:{invoice_no:'1024',created_at:new Date().toISOString(),total:total,paid_amount:total,payment_type:'cash',pest_customers:{name:'أحمد سيد — مزرعة النيل',phone:'0100 123 4567'}},items:items};
+}
+function receiptPreview(back){
+ shell('معاينة الفاتورة',`<button class="back" id="bk">→ رجوع</button>
+ <div class="card"><h2>🖨️ معاينة الإيصال</h2>
+ <div class="small" style="margin-bottom:10px;line-height:1.7">دي معاينة ببيانات تجريبية — مش فاتورة حقيقية ومش بتتحفظ. اختار مقاس الورق (80 مم أو 58 مم) وشوف الشكل اللي هيطلع من الطابعة بالظبط.</div>
+ <div id="th-host"></div></div>`);
+ document.getElementById('bk').onclick=back||ownerHome;
+ const d=demoReceipt();
+ thermalSheet(d.inv,d.items,'th-host');
+}
 async function invoiceDetail(invId,back){
  const {data:inv}=await sb.from('pest_invoices').select('*, pest_customers(name,phone,area), pest_trucks(name)').eq('id',invId).single();
  if(!inv){alert('الفاتورة مش موجودة.');return;}
@@ -3105,6 +3125,7 @@ async function ownerHome(){
  document.getElementById('out').onclick=async e=>{e.preventDefault();await sb.auth.signOut();location.reload();};
  const hm=document.getElementById('hm');
  hm.appendChild(homeBtn('📁','الفواتير','كل يوم في فولدر، وافتح PDF',()=>invoicesByDay(ownerHome),true));
+ hm.appendChild(homeBtn('🖨️','معاينة الفاتورة','شكل الإيصال الحراري ببيانات تجريبية',()=>receiptPreview(ownerHome)));
  hm.appendChild(homeBtn('↩️','المرتجع المتوقع','الباقي على كل عربية وفروق الاستلام',()=>expectedReturns(ownerHome)));
  hm.appendChild(homeBtn('🚚','حركة العربيات','المحمّل واللي اتسلّم والباقي',()=>trucksDash(ownerHome)));
  hm.appendChild(homeBtn('📝','طلبات العملاء','الطلبات المفتوحة قبل التحميل',()=>ordersPage(ownerHome)));
