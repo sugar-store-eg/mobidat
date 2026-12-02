@@ -751,7 +751,7 @@ async function saleNew(preset){
  const prevBal=await custBal(cid);
  const {data:inv,error:e1}=await sb.from('pest_invoices').insert({truck_id:profile.truck_id,customer_id:cid,payment_type:ptype,pay_method:pmethod,paid_amount:paid,total,created_by:me.id,delivered:false,prev_balance:prevBal}).select().single();
  if(e1){document.getElementById('fm').innerHTML='<div class="msg err">الفاتورة ما اتسجلتش: '+esc(e1.message)+'</div>';document.getElementById('save').disabled=false;return;}
- const {error:e2}=await sb.from('pest_invoice_items').insert(rows.map(r=>({...r,invoice_id:inv.id})));
+ const {error:e2}=await sb.from('pest_invoice_items').insert(rows.map(r=>({...r,invoice_id:inv.id,cost_price:+((products.find(p=>p.id===r.product_id)||{}).avg_cost||0)})));
  if(e2){document.getElementById('save').disabled=false;document.getElementById('fm').innerHTML='<div class="msg err">الأصناف ما اتسجلتش. الفاتورة لسه معلقة، راجع الإدارة.</div>';return;}
  const {error:edlv}=await sb.from('pest_invoices').update({delivered:true}).eq('id',inv.id);
  if(edlv){document.getElementById('save').disabled=false;document.getElementById('fm').innerHTML='<div class="msg err">الفاتورة اتسجلت معلقة، التسليم ما اتسجلش: '+esc(edlv.message)+'</div>';return;}
@@ -1263,7 +1263,7 @@ function orderNew(back){
  const prevBal=await custBal(cid);
  const {data:inv,error:e3}=await sb.from('pest_invoices').insert({truck_id:tid,customer_id:cid,payment_type:ptype,pay_method:pmethod,paid_amount:paid,total,created_by:me.id,delivered:false,prev_balance:prevBal}).select().single();
  if(e3){om.innerHTML='<div class="msg err">الطلب اتسجل بس الفاتورة ما اتعملتش ('+esc(e3.message)+'). اعملها من قايمة الطلبات بزرار 🧾.</div>';document.getElementById('o-save').disabled=false;return;}
- const {error:e4}=await sb.from('pest_invoice_items').insert(rows.map(r=>({...r,invoice_id:inv.id})));
+ const {error:e4}=await sb.from('pest_invoice_items').insert(rows.map(r=>({...r,invoice_id:inv.id,cost_price:+((products.find(p=>p.id===r.product_id)||{}).avg_cost||0)})));
  if(ptype==='credit'&&paid>0)await sb.from('pest_payments').insert({customer_id:cid,amount:paid,method:pmethod,created_by:me.id,invoice_id:inv.id});
  await sb.from('pest_orders').update({status:'done',invoice_id:inv.id}).eq('id',ord.id);
  try{const __u=(await roleUids('owner')).concat(await roleUids('storekeeper'));await notify(__u,'order_new','طلب عميل جديد 📝',(profile.display_name||'')+' · الإجمالي '+money(total),inv.id,null);}catch(e){}
@@ -2087,7 +2087,7 @@ async function invEdit(inv,its,back){
  document.getElementById('esave').disabled=true;
  const {error:e1}=await sb.from('pest_invoice_items').delete().eq('invoice_id',inv.id);
  if(e1){document.getElementById('em').innerHTML='<div class="msg err">ما اتعدلتش: '+esc(e1.message)+'</div>';document.getElementById('esave').disabled=false;return;}
- const {error:e2}=await sb.from('pest_invoice_items').insert(rows.map(r=>({...r,invoice_id:inv.id})));
+ const {error:e2}=await sb.from('pest_invoice_items').insert(rows.map(r=>({...r,invoice_id:inv.id,cost_price:+((products.find(p=>p.id===r.product_id)||{}).avg_cost||0)})));
  if(e2){document.getElementById('em').innerHTML='<div class="msg err">الأصناف ما اتحفظتش: '+esc(e2.message)+' — كلم الإدارة فوراً.</div>';document.getElementById('esave').disabled=false;return;}
  await sb.from('pest_payments').delete().eq('invoice_id',inv.id);
  if(ptype==='credit'&&paid>0)await sb.from('pest_payments').insert({customer_id:inv.customer_id,amount:paid,method:pmethod,created_by:me.id,invoice_id:inv.id});
