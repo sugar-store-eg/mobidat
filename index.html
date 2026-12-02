@@ -292,7 +292,8 @@ body{padding-bottom:86px}
  .wrap{max-width:1180px;padding:24px 28px 44px 136px}
  .kpis{grid-template-columns:repeat(4,1fr)}
  .grid{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}
- .tabbar{left:0;right:auto;top:0;bottom:0;width:112px;flex-direction:column;justify-content:flex-start;gap:4px;padding:16px 8px;border-top:0;border-right:1px solid var(--line);box-shadow:4px 0 18px rgba(0,0,0,.05)}
+ html.vm-list .grid:has(> .tile){grid-template-columns:repeat(auto-fill,minmax(320px,1fr))}
+ .tabbar{left:0;right:auto;top:0;bottom:0;width:112px;flex-direction:column;justify-content:flex-start;gap:4px;padding:96px 8px 16px;border-top:0;border-right:1px solid var(--line);box-shadow:4px 0 18px rgba(0,0,0,.05)}
  .tabbar button{flex:0 0 auto;width:100%;padding:12px 4px;font-size:12px;border-radius:12px}
  .tabbar button.on{background:var(--gl)}
  .pk-head,.pk-list{max-width:760px;margin:0 auto;width:100%}
@@ -310,6 +311,6 @@ body{padding-bottom:86px}
 </div>
 <div id="root"></div>
 <div id="print-root"></div>
-<script src="app.js?v=43"></script><script src="features.js?v=43"></script>
+<script src="app.js?v=44"></script><script src="features.js?v=44"></script>
 </body>
 </html>
