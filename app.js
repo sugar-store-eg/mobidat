@@ -1337,7 +1337,8 @@ async function renderLoadedList(host,truckId,truckName){
  const pm={};products.forEach(p=>{pm[p.id]=p;});
  let tot=0;
  const trs=rows.map(r=>{const p=pm[r.product_id]||{};const pr=+p.price||0;const lt=pr*(+r.qty||0);tot+=lt;
-  return `<tr><td>${esc(p.name||'صنف')}</td><td>${fmt(r.qty)} ${esc(p.unit||'')}</td><td>${fmt(pr)}</td><td>${fmt(lt)}</td></tr>`;}).join('');
+  const isX=String(r.note||'').startsWith('زيادة');
+  return `<tr><td>${esc(p.name||'صنف')}${isX?' <span class="cph" style="color:var(--accInk);font-weight:800">زيادة</span>':''}</td><td>${fmt(r.qty)} ${esc(p.unit||'')}</td><td>${fmt(pr)}</td><td>${fmt(lt)}</td></tr>`;}).join('');
  host.innerHTML='<h2>اللي اتحمّل النهاردة'+(truckName?' — '+esc(truckName):'')+'</h2>'+(rows.length?`<table><tr><th>الصنف</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr>${trs}<tr><td colspan="3"><b>إجمالي المحمّل</b></td><td><b>${money(tot)}</b></td></tr></table><p class="small" style="margin-top:6px">السعر هو سعر البيع الحالي للصنف.</p>`:'<p class="small">لسه ما اتحمّلش حاجة النهاردة على العربية دي.</p>');
 }
 async function moveStock(kind,back,fixedTruck){
@@ -1363,6 +1364,7 @@ async function moveStock(kind,back,fixedTruck){
  <button class="big" id="m-exp" style="display:none;padding:12px;font-size:15px;justify-content:center"></button>
  <label>الكمية</label>
  <div class="qty"><button type="button" id="mn">−</button><input id="m-q" type="number" min="0.5" step="0.5" value="1" inputmode="decimal"><button type="button" id="pl">+</button></div>
+ ${kind==='load'?'<label>كمية زيادة (احتياطي فوق المخطط)</label><input id="m-x" type="number" min="0" step="0.5" value="0" inputmode="decimal">':''}
  ${kind==='load'?'<label>تاريخ الانتهاء (مش شرط — بيساعد في التنبيه للصلاحية)</label><input id="m-e" type="date">':''}
  ${kind==='win'?'<label>ملاحظة (مش شرط)</label><input id="m-n" placeholder="مثال: رصيد أول المدة">':''}
  <div id="mm"></div>
@@ -1436,12 +1438,14 @@ async function moveStock(kind,back,fixedTruck){
  return;}}
  window.__noExpOk=false;
  let body,table;
+ const extra=kind==='load'?(+((document.getElementById('m-x')||{}).value)||0):0;
  if(kind==='load'){const __e=document.getElementById('m-e');table='pest_loads';body={truck_id:document.getElementById('m-t').value,product_id:document.getElementById('m-p').value,qty,created_by:me.id,expiry:(__e&&__e.value)?__e.value:null};
- const r=avail[body.product_id]; if(r&&qty> +r.qty){document.getElementById('mm').innerHTML='<div class="msg err">الكمية أكتر من رصيد المخزن ('+fmt(r.qty)+').</div>';return;}}
+ const r=avail[body.product_id]; if(r&&(qty+extra)> +r.qty){document.getElementById('mm').innerHTML='<div class="msg err">الكمية + الزيادة أكتر من رصيد المخزن ('+fmt(r.qty)+').</div>';return;}}
  if(kind==='ret'){table='pest_returns';body={truck_id:document.getElementById('m-t').value,product_id:document.getElementById('m-p').value,qty,created_by:me.id};}
  if(kind==='win'){table='pest_warehouse_in';body={product_id:document.getElementById('m-p').value,qty,note:document.getElementById('m-n').value.trim(),created_by:me.id};}
  const {error}=await sb.from(table).insert(body);
  if(error){document.getElementById('mm').innerHTML='<div class="msg err">ما اتسجلش: '+esc(error.message)+'</div>';return;}
+ if(kind==='load'&&extra>0){const ex=await sb.from('pest_loads').insert({truck_id:body.truck_id,product_id:body.product_id,qty:extra,created_by:me.id,expiry:body.expiry,note:'زيادة'});if(ex.error){document.getElementById('mm').innerHTML='<div class="msg err">التحميل اتسجل بس بند الزيادة ما اتسجلش: '+esc(ex.error.message)+'</div>';return;}}
  if(kind==='load'){try{const __u=(await truckRepUids(body.truck_id)).concat(await roleUids('owner'));const __tn=(trucks.find(t=>t.id===body.truck_id)||{}).name||'عربية';const __pn=(products.find(p=>p.id===body.product_id)||{}).name||'صنف';await notify(__u,'truck_load','تحميل '+__tn+' 🚚',__pn+' · الكمية '+fmt(qty)+' · بواسطة '+(profile.display_name||''),null,null);}catch(e){}}
  shell('المخزن',`<div class="card done"><div class="tick">✅</div><div class="no">اتسجل</div>
  <div id="dn" style="margin-top:14px"></div></div>`);
