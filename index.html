@@ -298,6 +298,11 @@ body{padding-bottom:86px}
  .tabbar button.on{background:var(--gl)}
  .pk-head,.pk-list{max-width:760px;margin:0 auto;width:100%}
  .card{padding:22px}
+ .sale-cols{display:grid;grid-template-columns:400px minmax(0,1fr);grid-template-areas:"cust items" "pay items";gap:20px;align-items:start}
+ .sale-cust{grid-area:cust}
+ .sale-items{grid-area:items}
+ .sale-pay{grid-area:pay}
+ .sale-items .item{margin-bottom:10px}
  table{font-size:15px}
 }
 </style>
@@ -311,6 +316,6 @@ body{padding-bottom:86px}
 </div>
 <div id="root"></div>
 <div id="print-root"></div>
-<script src="app.js?v=44"></script><script src="features.js?v=44"></script>
+<script src="app.js?v=45"></script><script src="features.js?v=45"></script>
 </body>
 </html>
