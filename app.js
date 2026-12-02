@@ -2383,9 +2383,9 @@ async function ownerAudit(back){
  const dtxt=r=>{const d=r.details||{};
  const tname=d.truck||((trucks.find(x=>x.id===d.truck_id)||{}).name)||'';
  if(r.action==='price_change')return (d.product||'')+' · '+fmt(d.old_price||0)+' ← '+fmt(d.new_price||0)+' ج.م';
- if(r.action==='return_receipt')return [tname,(d.lines||0)+' صنف','نواقص '+(d.short||0),'زيادات '+(d.surplus||0)].filter(Boolean).join(' · ');
+ if(r.action==='return_receipt')return [tname,'أصناف: '+(d.lines||0),'نواقص: '+(d.short||0),'زيادات: '+(d.surplus||0)].filter(Boolean).join(' · ');
  if(r.action==='cash_receipt'){const tot=+d.total||0,exp=+d.expected||0,diff=Math.round((tot-exp)*100)/100;
-  const cmp=Math.abs(diff)<0.01?'مطابق':(diff<0?'ناقص '+fmt(Math.abs(diff)):'زيادة '+fmt(diff));
+  const cmp=Math.abs(diff)<0.01?'مطابق':(diff<0?'ناقص '+fmt(Math.abs(diff))+' ج.م':'زيادة '+fmt(diff)+' ج.م');
   return [tname,'استلم '+money(tot),'المفروض '+money(exp),cmp].filter(Boolean).join(' · ');}
  let t=r.action==='cust_price'?('العميل '+(d.customer||'')+' · خصم '+fmt(d.discount||0)+'% · '+(d.specials||0)+' سعر خاص'):('فاتورة '+(d.invoice_no??''));
  if(r.action==='cancel')t+=' · قيمتها '+money(d.total||0);
