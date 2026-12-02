@@ -909,7 +909,9 @@ async function saleDone(invId,back){
  ${inv.delivered?'':'<div class="msg" style="margin-top:14px;background:var(--accBg);color:var(--accInk)">⏳ الفاتورة دي لسه ما اتسلمتش. البضاعة ما بتنزلش من العربية غير لما تدوس «تسليم».</div>'}
  ${profile.role==='owner'?(()=>{const its2=its||[];const sale=its2.reduce((a,x)=>a+(+x.qty||0)*(+x.unit_price||0),0);const cost=its2.reduce((a,x)=>a+(+x.qty||0)*(+x.cost_price||0),0);const pr=sale-cost;const known=its2.some(x=>+x.cost_price>0);return `<div class="msg" style="margin-top:12px;text-align:right;background:var(--gl);color:var(--ink)"><b>ربح الفاتورة: ${money(pr)}</b><div class="cph">بيع ${money(sale)} · تكلفة ${money(cost)}${known?'':' · التكلفة غير معروفة لبعض الأصناف'}</div></div>`;})():''}
  <div id="dn" style="margin-top:16px"></div>
+ <div id="th-host" style="margin-top:14px"></div>
  </div>`);
+ thermalSheet(inv,its||[],'th-host');
  const dn=document.getElementById('dn'); dn.className='grid';
  if(!inv.delivered){
  dn.appendChild(homeBtn('✅','تسليم للعميل','ينزل البضاعة من العربية',async()=>{
@@ -2005,6 +2007,63 @@ async function notifyLowStock(truckId,truckName,pids){
  await notify(u,'stock_low','صنف خلص من '+(truckName||'عربية')+' ⚠️',out.map(r=>r.name).join('، ')+' — رصيد العربية صفر، حمّل من المخزن.',null,null);
  }catch(e){}
 }
+/* ---------------- طباعة حرارية (RawBT) ---------------- */
+function paperWidth(){try{return localStorage.getItem('pest_paper')==='58'?384:576;}catch(e){return 576;}}
+function buildReceipt(inv,its,W){
+ const pad=W===384?14:18, rowH=W===384?36:40, headH=W===384?170:190, footH=W===384?150:170;
+ const items=(its||[]);
+ const cv=document.createElement('canvas'); const c=cv.getContext('2d');
+ const H=pad*2+headH+items.length*rowH+footH;
+ cv.width=W; cv.height=H;
+ c.fillStyle='#fff'; c.fillRect(0,0,W,H); c.fillStyle='#000';
+ const F=(sz,w)=>`${w||700} ${sz}px 'Cairo','PlexArabic',Tahoma,Arial,sans-serif`;
+ const R=W-pad; let y=pad+(W===384?24:28);
+ c.textAlign='center'; c.font=F(W===384?18:22,800); c.fillText('شركة لايق',W/2,y); y+=W===384?26:30;
+ c.font=F(W===384?12:14,600); c.fillText('فاتورة رقم '+inv.invoice_no,W/2,y); y+=W===384?20:22;
+ c.textAlign='right'; c.font=F(W===384?12:13,500);
+ c.fillText(fmtDT(inv.created_at),R,y); y+=W===384?17:19;
+ c.fillText('العميل: '+((inv.pest_customers&&inv.pest_customers.name)||''),R,y); y+=W===384?17:19;
+ if(inv.pest_customers&&inv.pest_customers.phone){c.fillText('موبايل: '+inv.pest_customers.phone,R,y); y+=W===384?17:19;}
+ c.setLineDash([3,3]); c.beginPath(); c.moveTo(pad,y); c.lineTo(R,y); c.strokeStyle='#000'; c.lineWidth=1; c.stroke(); c.setLineDash([]); y+=W===384?15:17;
+ items.forEach(it=>{
+  const nm=(it.pest_products&&it.pest_products.name)||'صنف';
+  const q=+it.qty||0, pr=+it.unit_price||0;
+  c.textAlign='right'; c.font=F(W===384?12:13,700); c.fillText(nm,R,y);
+  c.textAlign='left'; c.font=F(W===384?11:12,500); c.fillText(fmt(q)+' × '+fmt(pr)+' = '+fmt(q*pr),pad,y);
+  y+=rowH;
+ });
+ c.setLineDash([3,3]); c.beginPath(); c.moveTo(pad,y-8); c.lineTo(R,y-8); c.stroke(); c.setLineDash([]); y+=W===384?12:14;
+ const total=+inv.total||0, paid=inv.payment_type==='cash'?total:(+inv.paid_amount||0), rem=Math.max(0,total-paid);
+ c.textAlign='right'; c.font=F(W===384?14:16,800); c.fillText('الإجمالي: '+money(total),R,y); y+=W===384?21:24;
+ c.font=F(W===384?12:13,600); c.fillText('المدفوع: '+money(paid),R,y); y+=W===384?17:19;
+ if(rem>0.001){c.font=F(W===384?12:13,800); c.fillText('الباقي آجل: '+money(rem),R,y); y+=W===384?17:19;}
+ c.textAlign='center'; c.font=F(W===384?11:12,500); c.fillText('شكراً لتعاملكم',W/2,H-pad);
+ return cv;
+}
+function thermalSheet(inv,its,hostId){
+ const host=document.getElementById(hostId||'th-host'); if(!host)return;
+ const W=paperWidth();
+ let cv; try{cv=buildReceipt(inv,its,W);}catch(e){host.innerHTML='<div class="msg err">مشكلة في تجهيز الفاتورة للطباعة.</div>';return;}
+ host.innerHTML='';
+ const img=new Image(); img.src=cv.toDataURL('image/png');
+ img.style.width='100%'; img.style.maxWidth=W+'px'; img.style.background='#fff'; img.style.border='1px solid var(--line)'; img.style.borderRadius='10px'; img.style.margin='0 auto'; img.style.display='block';
+ host.appendChild(img);
+ const b=document.createElement('button'); b.className='big go'; b.style.marginTop='10px'; b.textContent='🖨️ اطبع على الطابعة الحرارية';
+ b.onclick=()=>{
+  const b64=cv.toDataURL('image/png').split(',')[1];
+  const url='intent:base64,'+b64+'#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end';
+  try{window.location.href=url;}catch(e){}
+  setTimeout(()=>{const m=document.getElementById('th-msg');if(m)m.innerHTML='<div class="msg err" style="text-align:right">لو مفيش حاجة طلعت من الطابعة: يبقى تطبيق RawBT مش متسطّب. نزّله من جوجل بلاي (RawBT) واضبط الطابعة جواه مرة واحدة، وبعدها جرّب تاني.</div>';},2500);
+ };
+ host.appendChild(b);
+ const row=document.createElement('div'); row.style.cssText='display:flex;gap:8px;margin-top:8px';
+ row.innerHTML='<button class="back" id="th80" style="flex:1">ورق 80 مم</button><button class="back" id="th58" style="flex:1">ورق 58 مم</button>';
+ host.appendChild(row);
+ const msg=document.createElement('div'); msg.id='th-msg'; host.appendChild(msg);
+ host.querySelector('#th80').onclick=()=>{try{localStorage.setItem('pest_paper','80')}catch(e){};thermalSheet(inv,its,hostId);};
+ host.querySelector('#th58').onclick=()=>{try{localStorage.setItem('pest_paper','58')}catch(e){};thermalSheet(inv,its,hostId);};
+}
+
 async function invoiceDetail(invId,back){
  const {data:inv}=await sb.from('pest_invoices').select('*, pest_customers(name,phone,area), pest_trucks(name)').eq('id',invId).single();
  if(!inv){alert('الفاتورة مش موجودة.');return;}
@@ -2028,8 +2087,10 @@ async function invoiceDetail(invId,back){
  ${inv.edited_at?`<p class="cph">اتعدلت آخر مرة: ${fmtDT(inv.edited_at)}</p>`:''}
  ${inv.canceled?`<p class="cph" style="color:var(--redInk)">اتلغت: ${fmtDT(inv.canceled_at)}</p>`:''}
  <div id="acts" style="margin-top:12px"></div>
+ <div id="th-host" style="margin-top:14px"></div>
  </div>`);
  document.getElementById('bk').onclick=back;
+ thermalSheet(inv,its||[],'th-host');
  const acts=document.getElementById('acts');
  acts.appendChild(homeBtn('🖨️','اطبع / احفظ PDF','للعميل',()=>shareInvoice(inv,its||[])));
  if(!inv.delivered&&!inv.canceled){
