@@ -1136,7 +1136,7 @@ async function purchaseNew(back){
    const oldQ=+(ws&&ws.data&&ws.data.qty||0);
    const pr=await sb.from('pest_products').select('avg_cost,price,name').eq('id',l.pid).single();
    const oldA=+(pr.data&&pr.data.avg_cost||0);
-   const newA=(oldQ+l.qty)>0?((oldQ*oldA)+(l.qty*l.cost))/(oldQ+l.qty):l.cost;
+   const newA=(oldQ>0&&oldA>0)?((oldQ*oldA)+(l.qty*l.cost))/(oldQ+l.qty):l.cost;
    await sb.from('pest_products').update({avg_cost:Math.round(newA*1000)/1000}).eq('id',l.pid);
    if(pr.data&&l.cost>+pr.data.price+0.001)warns.push(pr.data.name+' — شراء '+fmt(l.cost)+' · بيع '+fmt(pr.data.price));
    const wi=await sb.from('pest_warehouse_in').insert({product_id:l.pid,qty:l.qty,note:'فاتورة مشتريات رقم '+inv.inv_no});
