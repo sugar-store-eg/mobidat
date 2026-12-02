@@ -581,7 +581,8 @@ function waParse(txt){
  const rows=[];
  lines.forEach(raw=>{
  const L=normAr(raw); if(!L)return;
- const lt=L.split(' ').filter(Boolean);
+ const UNSET=w=>/^\d+(\.\d+)?$/.test(w)||WA_UNITS.indexOf(w)>=0;
+ const lt=L.split(' ').filter(w=>w&&!UNSET(w));
  const scored=P.map(o=>{
   let sc=0,mLen=0;
   const idx=o.n?L.indexOf(o.n):-1;
@@ -592,7 +593,7 @@ function waParse(txt){
   }
   if(sc<0.9){
    for(const t of o.t){
-    if(t.length<3)continue;
+    if(t.length<3||UNSET(t))continue;
     for(const w of lt){
      if(w===t){sc=Math.max(sc,0.9);mLen=Math.max(mLen,t.length);}
      else if(w.length>=3&&t.length>w.length&&t.indexOf(w)===0){sc=Math.max(sc,0.75);mLen=Math.max(mLen,w.length);}
