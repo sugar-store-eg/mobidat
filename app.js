@@ -1053,6 +1053,116 @@ async function ordersPage(back){
  });
 }
 
+/* ---------------- المشتريات والموردين ---------------- */
+async function suppliersPage(back){
+ const {data}=await sb.from('pest_v_supplier_balance').select('*').order('name');
+ const list=data||[];
+ shell('الموردين',`<button class="back" id="bk">→ رجوع</button>
+ <div class="card"><h2>🏭 الموردين</h2>
+  <p class="small">الموجب = إحنا له (علينا)، السالب = عليه هو.</p>
+  ${list.length?list.map(s=>`<div class="item" style="text-align:right;display:flex;gap:8px;align-items:center"><div style="flex:1"><b>${esc(s.name)}</b><div class="cph">${s.inv_count} فاتورة</div></div><b style="color:${(+s.due||0)>0.001?'#c00':'#0a7a4a'}">${money(s.due||0)}</b><button class="opn2" data-ed="${s.supplier_id}">تعديل</button></div>`).join(''):'<p class="small">مفيش موردين لسه.</p>'}
+  <div style="margin-top:12px"><label>اسم المورد</label><input id="sp-name"><label>الموبايل</label><input id="sp-phone" inputmode="tel"><label>الرصيد الافتتاحي</label><input id="sp-open" type="number" step="0.5" inputmode="decimal" placeholder="0"><div id="sp-m"></div><button class="big go" id="sp-save" style="margin-top:10px">احفظ المورد</button></div>
+ </div>`);
+ document.getElementById('bk').onclick=back;
+ let EDIT=null;
+ document.querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>{const s=list.find(x=>x.supplier_id===b.dataset.ed);if(!s)return;EDIT=s.supplier_id;document.getElementById('sp-name').value=s.name||'';document.getElementById('sp-phone').value=s.phone||'';document.getElementById('sp-open').value=(+s.due||0);window.scrollTo(0,0);});
+ document.getElementById('sp-save').onclick=async()=>{
+  const name=document.getElementById('sp-name').value.trim();
+  const m=document.getElementById('sp-m');
+  if(!name){m.innerHTML='<div class="msg err">اكتب اسم المورد</div>';return;}
+  const body={name,phone:document.getElementById('sp-phone').value.trim(),opening_balance:+document.getElementById('sp-open').value||0};
+  const r=EDIT?await sb.from('pest_suppliers').update(body).eq('id',EDIT):await sb.from('pest_suppliers').insert({name:body.name,phone:body.phone,opening_balance:body.opening_balance,created_by:me.id});
+  if(r.error){m.innerHTML='<div class="msg err">'+esc(r.error.message)+'</div>';return;}
+  suppliersPage(back);
+ };
+}
+
+async function purchaseNew(back){
+ const {data:sup}=await sb.from('pest_suppliers').select('id,name').eq('active',true).order('name');
+ const sups=sup||[];
+ shell('فاتورة مشتريات',`<button class="back" id="bk">→ رجوع</button>
+ <div class="card"><h2>🧾 فاتورة مشتريات</h2>
+  <label>المورد</label><input type="hidden" id="p-sup"><div id="p-sup-host"></div>
+  <label style="margin-top:12px">الأصناف</label><div id="p-items"></div>
+  <button class="big" id="p-add" style="padding:12px;font-size:15px;justify-content:center">+ صنف</button>
+  <label style="margin-top:12px">طريقة الدفع</label>
+  <div class="pays" id="p-pays"><button class="sel" data-v="cash">💵 كاش</button><button data-v="credit">📝 آجل على المورد</button></div>
+  <label>المدفوع دلوقتي</label><input id="p-paid" type="number" step="0.5" inputmode="decimal" placeholder="0">
+  <div class="msg ok" id="p-total" style="font-size:20px">الإجمالي: 0 ج.م</div>
+  <div id="p-m"></div>
+  <button class="big go" id="p-save">احفظ الفاتورة وزوّد المخزن</button>
+  <p class="small">المشتريات بتنزل المخزن الرئيسي، والتحميل على العربية خطوة لوحده من شاشة المخزن.</p>
+ </div>`);
+ document.getElementById('bk').onclick=back;
+ const host=document.getElementById('p-sup-host'), hid=document.getElementById('p-sup');
+ if(sups.length)hid.value=sups[0].id;
+ const opts=sups.map(s=>({v:s.id,label:s.name,sub:s.phone||''}));
+ host.appendChild(picker(hid,opts,()=>{},'اختار المورد'));
+ const itemsEl=document.getElementById('p-items'), paidIn=document.getElementById('p-paid');
+ const calc=()=>{let t=0;itemsEl.querySelectorAll('.pi').forEach(d=>{t+=(+d.querySelector('.q').value||0)*(+d.querySelector('.c').value||0);});document.getElementById('p-total').textContent='الإجمالي: '+money(t);return t;};
+ const popts=products.map(p=>({v:p.id,label:p.name,sub:'بيع '+fmt(p.price)}));
+ const addLine=()=>{
+  const d=document.createElement('div');d.className='pi item';
+  d.innerHTML=`<div style="display:flex;gap:8px;align-items:center"><input type="hidden" class="pd"><div class="pk-host" style="flex:1"></div><button class="del">مسح ✕</button></div>
+  <div style="display:flex;gap:8px;margin-top:8px"><div style="flex:1"><span class="small">الكمية</span><input class="q" type="number" min="0" step="0.5" value="1" inputmode="decimal"></div>
+  <div style="flex:1"><span class="small">سعر الشراء</span><input class="c" type="number" min="0" step="0.25" inputmode="decimal" placeholder="0"></div></div>`;
+  const pd=d.querySelector('.pd');
+  const pk=picker(pd,popts,()=>{calc();},'اختار الصنف');
+  d.querySelector('.pk-host').appendChild(pk);pk.refresh();
+  if(popts.length)pd.value=popts[0].v;
+  d.querySelector('.q').oninput=calc;d.querySelector('.c').oninput=calc;
+  d.querySelector('.del').onclick=()=>{d.remove();calc();};
+  itemsEl.appendChild(d);calc();
+ };
+ document.getElementById('p-add').onclick=addLine;
+ addLine();
+ let PAYV='cash';
+ document.querySelectorAll('#p-pays button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#p-pays button').forEach(x=>x.classList.remove('sel'));b.classList.add('sel');PAYV=b.dataset.v;});
+ document.getElementById('p-save').onclick=async()=>{
+  const m=document.getElementById('p-m');m.innerHTML='';
+  const lines=[...itemsEl.querySelectorAll('.pi')].map(d=>({pid:d.querySelector('.pd').value,qty:+d.querySelector('.q').value||0,cost:+d.querySelector('.c').value||0})).filter(l=>l.pid&&l.qty>0&&l.cost>=0);
+  if(!hid.value){m.innerHTML='<div class="msg err">اختار المورد الأول</div>';return;}
+  if(!lines.length){m.innerHTML='<div class="msg err">ضيف صنف بكمية وسعر شراء</div>';return;}
+  const total=lines.reduce((s,l)=>s+l.qty*l.cost,0);
+  const paid=+paidIn.value||0;
+  const ins=await sb.from('pest_purchase_invoices').insert({supplier_id:hid.value,total,paid,payment_type:PAYV,created_by:me.id}).select().single();
+  if(ins.error){m.innerHTML='<div class="msg err">'+esc(ins.error.message)+'</div>';return;}
+  const inv=ins.data;
+  const it=await sb.from('pest_purchase_items').insert(lines.map(l=>({invoice_id:inv.id,product_id:l.pid,qty:l.qty,unit_cost:l.cost})));
+  if(it.error){m.innerHTML='<div class="msg err">'+esc(it.error.message)+'</div>';return;}
+  const warns=[];
+  for(const l of lines){
+   const ws=await sb.from('pest_v_warehouse_stock').select('qty').eq('product_id',l.pid).maybeSingle();
+   const oldQ=+(ws&&ws.data&&ws.data.qty||0);
+   const pr=await sb.from('pest_products').select('avg_cost,price,name').eq('id',l.pid).single();
+   const oldA=+(pr.data&&pr.data.avg_cost||0);
+   const newA=(oldQ+l.qty)>0?((oldQ*oldA)+(l.qty*l.cost))/(oldQ+l.qty):l.cost;
+   await sb.from('pest_products').update({avg_cost:Math.round(newA*1000)/1000}).eq('id',l.pid);
+   if(pr.data&&l.cost>+pr.data.price+0.001)warns.push(pr.data.name+' — شراء '+fmt(l.cost)+' · بيع '+fmt(pr.data.price));
+   const wi=await sb.from('pest_warehouse_in').insert({product_id:l.pid,qty:l.qty,note:'فاتورة مشتريات رقم '+inv.inv_no});
+   if(wi.error){m.innerHTML='<div class="msg err">'+esc(wi.error.message)+'</div>';return;}
+  }
+  m.innerHTML='<div class="msg ok">اتحفظت الفاتورة رقم '+inv.inv_no+' ونزلت المخزن ✔</div>'+(warns.length?'<div class="msg err" style="text-align:right"><b>تنبيه: سعر الشراء أعلى من سعر البيع</b><br>'+warns.map(w=>esc(w)).join('<br>')+'</div>':'');
+ };
+}
+
+async function purchasesReport(back){
+ const {data}=await sb.from('pest_purchase_invoices').select('total,paid,payment_type,created_at,pest_suppliers(name)').order('created_at',{ascending:false}).limit(500);
+ const rows=data||[];
+ const bySup={},byMon={};
+ rows.forEach(r=>{const n=(r.pest_suppliers&&r.pest_suppliers.name)||'—';bySup[n]=(bySup[n]||0)+(+r.total||0);const m=String(r.created_at).slice(0,7);byMon[m]=(byMon[m]||0)+(+r.total||0);});
+ const all=rows.reduce((s,r)=>s+(+r.total||0),0);
+ shell('تقرير المشتريات',`<button class="back" id="bk">→ رجوع</button>
+ <div class="card"><h2>📊 المشتريات</h2>
+  <div class="msg ok" style="font-size:18px">إجمالي المشتريات: ${money(all)}</div>
+  <h2 style="margin-top:12px">لكل مورد</h2>
+  ${Object.keys(bySup).length?Object.entries(bySup).map(([k,v])=>`<div class="item" style="display:flex;justify-content:space-between;text-align:right"><span>${esc(k)}</span><b>${money(v)}</b></div>`).join(''):'<p class="small">مفيش مشتريات لسه.</p>'}
+  <h2 style="margin-top:12px">لكل شهر</h2>
+  ${Object.keys(byMon).length?Object.entries(byMon).map(([k,v])=>`<div class="item" style="display:flex;justify-content:space-between;text-align:right"><span>${esc(k)}</span><b>${money(v)}</b></div>`).join(''):'<p class="small">—</p>'}
+ </div>`);
+ document.getElementById('bk').onclick=back;
+}
+
 function orderNew(back){
  shell('طلب جديد',`<button class="back" id="bk">→ رجوع</button>
  <div class="card"><h2>طلب جديد من عميل</h2>
@@ -1169,6 +1279,8 @@ async function storeHome(){
  const nNotes=await openNoteCount();
  mountHome('المخزن',[
  ...(trucks.length?trucks.map(t=>homeBtn('🚚','تحميل '+t.name,'بضاعة من المخزن لـ'+t.name,()=>moveStock('load',storeHome,t.id),true)):[homeBtn('🚚','تحميل عربية','اطلع بضاعة من المخزن لعربية',()=>moveStock('load',storeHome),true)]),
+ homeBtn('🧾','فاتورة مشتريات','بضاعة داخلة المخزن من مورد',()=>purchaseNew(storeHome),true),
+ homeBtn('🏭','الموردين','إضافة وتعديل ورصيد كل مورد',()=>suppliersPage(storeHome)),
  homeBtn('⏳','صلاحية قريبة','بضاعة قربت تنتهي · حددناها ٩٠ يوم',()=>expirySoon(storeHome)),
  homeBtn('📉','نواقص المخزن','أصناف تحت حد الأمان',()=>lowStock(storeHome)),
  homeBtn('💵','استلام كاش العربيات','الكاش اللي جاي من المناديب',()=>cashReceiveHome(storeHome),true),
@@ -2785,6 +2897,9 @@ async function ownerHome(){
  hm.appendChild(homeBtn('⏰','عملاء متأخرين','فاتورة آجلة عدّت ٣٠ يوم',()=>overdueCustomers(ownerHome)));
  hm.appendChild(homeBtn('💰','أسعار الأصناف','تعديل سعر البيع مع سجل التغييرات',()=>addProd(ownerHome)));
  hm.appendChild(homeBtn('💲','أسعار العملاء','سعر خاص لكل عميل وخصم % وصلاحية تعديل المندوب',()=>custPrices(ownerHome)));
+ hm.appendChild(homeBtn('🏭','الموردين','إضافة وتعديل ورصيد كل مورد',()=>suppliersPage(ownerHome)));
+ hm.appendChild(homeBtn('🧾','فاتورة مشتريات','بضاعة داخلة المخزن بأسعار الشراء',()=>purchaseNew(ownerHome),true));
+ hm.appendChild(homeBtn('📊','تقرير المشتريات','إجمالي المشتريات لكل مورد ولكل شهر',()=>purchasesReport(ownerHome)));
  hm.appendChild(homeBtn('📉','نواقص المخزن','أصناف تحت حد الأمان',()=>lowStock(ownerHome)));
  hm.appendChild(homeBtn('📊','ملخص اليوم','مبيعات وتحصيل ومديونية وبضاعة',()=>eodSummary(ownerHome)));
  hm.appendChild(homeBtn('🗓️','تقرير يوم تاني','اختار اليوم',()=>ownerReport(ownerHome)));
