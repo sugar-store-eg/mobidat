@@ -2037,8 +2037,11 @@ function buildReceipt(inv,its,W){
  c.textAlign='right'; c.font=F(W===384?14:16,800); c.fillText('الإجمالي: '+money(total),R,y); y+=W===384?21:24;
  c.font=F(W===384?12:13,600); c.fillText('المدفوع: '+money(paid),R,y); y+=W===384?17:19;
  if(rem>0.001){c.font=F(W===384?12:13,800); c.fillText('الباقي آجل: '+money(rem),R,y); y+=W===384?17:19;}
- c.textAlign='center'; c.font=F(W===384?11:12,500); c.fillText('شكراً لتعاملكم',W/2,H-pad);
- return cv;
+ c.textAlign='center'; c.font=F(W===384?11:12,500); c.fillText('شكراً لتعاملكم',W/2,y+(W===384?24:28));
+ const H2=Math.min(H,Math.ceil(y+(W===384?40:46)));
+ const out=document.createElement('canvas'); out.width=W; out.height=H2;
+ out.getContext('2d').drawImage(cv,0,0);
+ return out;
 }
 function thermalSheet(inv,its,hostId){
  const host=document.getElementById(hostId||'th-host'); if(!host)return;
