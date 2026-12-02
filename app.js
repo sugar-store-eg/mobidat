@@ -907,6 +907,7 @@ async function saleDone(invId,back){
  <div class="no">اتسجلت فاتورة رقم ${inv.invoice_no}</div>
  <p class="small">${esc(inv.pest_customers.name)} · ${money(inv.total)} · ${inv.payment_type==='cash'?(PAY[inv.pay_method]||'كاش'):'اتدفع '+money(inv.paid_amount)+' والباقي آجل'}</p>
  ${inv.delivered?'':'<div class="msg" style="margin-top:14px;background:var(--accBg);color:var(--accInk)">⏳ الفاتورة دي لسه ما اتسلمتش. البضاعة ما بتنزلش من العربية غير لما تدوس «تسليم».</div>'}
+ ${profile.role==='owner'?(()=>{const its2=its||[];const sale=its2.reduce((a,x)=>a+(+x.qty||0)*(+x.unit_price||0),0);const cost=its2.reduce((a,x)=>a+(+x.qty||0)*(+x.cost_price||0),0);const pr=sale-cost;const known=its2.some(x=>+x.cost_price>0);return `<div class="msg" style="margin-top:12px;text-align:right;background:var(--gl);color:var(--ink)"><b>ربح الفاتورة: ${money(pr)}</b><div class="cph">بيع ${money(sale)} · تكلفة ${money(cost)}${known?'':' · التكلفة غير معروفة لبعض الأصناف'}</div></div>`;})():''}
  <div id="dn" style="margin-top:16px"></div>
  </div>`);
  const dn=document.getElementById('dn'); dn.className='grid';
@@ -1144,6 +1145,21 @@ async function purchaseNew(back){
   }
   m.innerHTML='<div class="msg ok">اتحفظت الفاتورة رقم '+inv.inv_no+' ونزلت المخزن ✔</div>'+(warns.length?'<div class="msg err" style="text-align:right"><b>تنبيه: سعر الشراء أعلى من سعر البيع</b><br>'+warns.map(w=>esc(w)).join('<br>')+'</div>':'');
  };
+}
+
+async function profitReport(back){
+ const {data:rows}=await sb.from('pest_invoice_items').select('qty,unit_price,cost_price,product_id,pest_products(name,unit),pest_invoices!inner(delivered,canceled)').eq('pest_invoices.delivered',true).eq('pest_invoices.canceled',false).limit(3000);
+ const agg={};
+ (rows||[]).forEach(r=>{const k=r.product_id;const nm=(r.pest_products&&r.pest_products.name)||'—';const a=agg[k]=agg[k]||{name:nm,qty:0,sale:0,cost:0,known:true};a.qty+=+r.qty||0;a.sale+=(+r.qty||0)*(+r.unit_price||0);a.cost+=(+r.qty||0)*(+r.cost_price||0);if(!((+r.cost_price)>0))a.known=false;});
+ const list=Object.values(agg).map(a=>({...a,profit:a.sale-a.cost})).sort((x,y)=>y.profit-x.profit);
+ const tot=list.reduce((s,a)=>s+a.profit,0);
+ shell('أرباح الأصناف',`<button class="back" id="bk">→ رجوع</button>
+ <div class="card"><h2>💹 أرباح الأصناف</h2>
+  <p class="small">الربح = سعر البيع − متوسط التكلفة وقت البيع. الشاشة دي للمالك بس.</p>
+  <div class="msg ok" style="font-size:18px">إجمالي الربح: ${money(tot)}</div>
+  ${list.length?list.map(a=>`<div class="item" style="text-align:right"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(a.name)}</b><b style="color:${a.profit>=0?'#0a7a4a':'#c00'}">${money(a.profit)}</b></div><div class="cph">${fmt(a.qty)} وحدة · بيع ${money(a.sale)} · تكلفة ${money(a.cost)}${a.known?'':' · التكلفة غير معروفة'}</div></div>`).join(''):'<p class="small">مفيش مبيعات لسه.</p>'}
+ </div>`);
+ document.getElementById('bk').onclick=back;
 }
 
 async function purchasesReport(back){
@@ -2900,6 +2916,7 @@ async function ownerHome(){
  hm.appendChild(homeBtn('🏭','الموردين','إضافة وتعديل ورصيد كل مورد',()=>suppliersPage(ownerHome)));
  hm.appendChild(homeBtn('🧾','فاتورة مشتريات','بضاعة داخلة المخزن بأسعار الشراء',()=>purchaseNew(ownerHome),true));
  hm.appendChild(homeBtn('📊','تقرير المشتريات','إجمالي المشتريات لكل مورد ولكل شهر',()=>purchasesReport(ownerHome)));
+ hm.appendChild(homeBtn('💹','أرباح الأصناف','ربح كل صنف وربح الفواتير — للمالك بس',()=>profitReport(ownerHome)));
  hm.appendChild(homeBtn('📉','نواقص المخزن','أصناف تحت حد الأمان',()=>lowStock(ownerHome)));
  hm.appendChild(homeBtn('📊','ملخص اليوم','مبيعات وتحصيل ومديونية وبضاعة',()=>eodSummary(ownerHome)));
  hm.appendChild(homeBtn('🗓️','تقرير يوم تاني','اختار اليوم',()=>ownerReport(ownerHome)));
