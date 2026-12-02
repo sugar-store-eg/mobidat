@@ -2140,7 +2140,15 @@ async function notifyLowStock(truckId,truckName,pids){
 }
 /* ---------------- طباعة حرارية (RawBT) ---------------- */
 function paperWidth(){try{return localStorage.getItem('pest_paper')==='58'?384:576;}catch(e){return 576;}}
-function buildReceipt(inv,its,W){
+let __rcptLogo=null;
+function rcptLogo(){
+ if(!__rcptLogo){
+  const m=LOGO.match(/base64,([^"']+)/);
+  __rcptLogo=new Promise(res=>{ if(!m){res(null);return;} const im=new Image(); im.onload=()=>res(im); im.onerror=()=>res(null); im.src='data:image/png;base64,'+m[1]; });
+ }
+ return __rcptLogo;
+}
+async function buildReceipt(inv,its,W){
  const pad=W===384?14:18, rowH=W===384?36:40, headH=W===384?170:190, footH=W===384?150:170;
  const items=(its||[]);
  const cv=document.createElement('canvas'); const c=cv.getContext('2d');
@@ -2149,6 +2157,8 @@ function buildReceipt(inv,its,W){
  c.fillStyle='#fff'; c.fillRect(0,0,W,H); c.fillStyle='#000';
  const F=(sz,w)=>`${w||700} ${sz}px 'Cairo','PlexArabic',Tahoma,Arial,sans-serif`;
  const R=W-pad; let y=pad+(W===384?24:28);
+ const lg=await rcptLogo();
+ if(lg){const ls=W===384?40:52; c.drawImage(lg,Math.round((W-ls)/2),Math.round(y-ls/2),ls,ls); y+=ls-6;}
  c.textAlign='center'; c.font=F(W===384?18:22,800); c.fillText('شركة لايق',W/2,y); y+=W===384?26:30;
  c.font=F(W===384?12:14,600); c.fillText('فاتورة رقم '+inv.invoice_no,W/2,y); y+=W===384?20:22;
  c.textAlign='right'; c.font=F(W===384?12:13,500);
@@ -2177,10 +2187,10 @@ function buildReceipt(inv,its,W){
  out.getContext('2d').drawImage(cv,0,0);
  return out;
 }
-function thermalSheet(inv,its,hostId){
+async function thermalSheet(inv,its,hostId){
  const host=document.getElementById(hostId||'th-host'); if(!host)return;
  const W=paperWidth();
- let cv; try{cv=buildReceipt(inv,its,W);}catch(e){host.innerHTML='<div class="msg err">مشكلة في تجهيز الفاتورة للطباعة.</div>';return;}
+ let cv; try{cv=await buildReceipt(inv,its,W);}catch(e){host.innerHTML='<div class="msg err">مشكلة في تجهيز الفاتورة للطباعة.</div>';return;}
  host.innerHTML='';
  const img=new Image(); img.src=cv.toDataURL('image/png');
  img.style.width='100%'; img.style.maxWidth=W+'px'; img.style.background='#fff'; img.style.border='1px solid var(--line)'; img.style.borderRadius='10px'; img.style.margin='0 auto'; img.style.display='block';
