@@ -567,6 +567,8 @@ async function saleNew(preset){
  const AVAILP=products.filter(p=>(HAVE[p.id]||0)>0.0001);
  shell('المندوب',`<button class="back" id="bk">→ رجوع</button>
  <div class="card"><h2>فاتورة بيع</h2>
+ <div class="sale-cols">
+ <div class="sale-cust">
  <label>العميل</label>
  <input type="hidden" id="f-cust"><div id="f-cust-host"></div>
  <div id="ord-host" style="margin-top:8px"></div>
@@ -576,9 +578,13 @@ async function saleNew(preset){
  <label>المنطقة / العنوان</label><input id="nc-area">
  <button class="big" id="nc-btn" style="padding:12px;font-size:15px">✔ إضافة العميل</button>
  </details>
+ </div>
+ <div class="sale-items">
  <label style="margin-top:14px">الأصناف</label>
  <div id="items"></div>
  <button class="big" id="add-it" style="padding:12px;font-size:15px;justify-content:center">+ صنف تاني</button>
+ </div>
+ <div class="sale-pay">
  <label>طريقة الدفع</label>
  <div class="pays"><button class="sel" data-v="cash">💵 كاش</button><button data-v="wallet">📱 محفظة</button><button data-v="instapay">🏦 انستاباي</button></div>
  <label>المدفوع دلوقتي (والباقي يتحسب آجل)</label>
@@ -587,6 +593,8 @@ async function saleNew(preset){
  <div class="msg err" id="f-remain" style="display:none"></div>
  <div id="fm"></div>
  <button class="big go" id="save">احفظ الفاتورة</button>
+ </div>
+ </div>
  </div>`);
  document.getElementById('bk').onclick=salesHome;
  const items=document.getElementById('items');
@@ -1048,12 +1056,18 @@ async function ordersPage(back){
 function orderNew(back){
  shell('طلب جديد',`<button class="back" id="bk">→ رجوع</button>
  <div class="card"><h2>طلب جديد من عميل</h2>
+ <div class="sale-cols">
+ <div class="sale-cust">
  <label>العميل</label>
  <input type="hidden" id="o-cust"><div id="o-cust-host"></div>
  ${profile.truck_id?'':`<label style="margin-top:10px">العربية اللي هتخدمه</label><select id="o-truck">${trucks.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select>`}
+ </div>
+ <div class="sale-items">
  <label style="margin-top:14px">الأصناف المطلوبة</label>
  <div id="o-items"></div>
  <button class="big" id="o-add" style="padding:12px;font-size:15px;justify-content:center">+ صنف تاني</button>
+ </div>
+ <div class="sale-pay">
  <label>ملاحظة (اختياري)</label><input id="o-note" placeholder="مثال: يتسلم بدري">
  <label style="margin-top:14px">طريقة الدفع</label>
  <div class="pays" id="o-pays"><button class="sel" data-v="cash">💵 كاش</button><button data-v="wallet">📱 محفظة</button><button data-v="instapay">🏦 انستاباي</button></div>
@@ -1064,6 +1078,8 @@ function orderNew(back){
  <div class="msg err" id="o-remain" style="display:none"></div>
  <div id="om"></div>
  <button class="big go" id="o-save">احفظ الطلب وطلّع الفاتورة</button>
+ </div>
+ </div>
  <p class="small" style="margin-top:10px">أول ما تحفظ، الفاتورة بتطلع على طول بأسعار النهاردة والطلب بيتقفل. سيب المدفوع صفر لو العميل لسه ما دفعش. عميل جديد؟ ضيفه الأول من شاشة بيع جديد.</p>
  </div>`);
  document.getElementById('bk').onclick=()=>ordersPage(back);
