@@ -593,7 +593,14 @@ async function saleNew(preset){
  const copts=customers.map(c=>({v:c.id,label:c.name,sub:c.phone||''}));
  const custHidden=document.getElementById('f-cust');
  if(copts.length)custHidden.value=copts[0].v;
- const cpk=picker(custHidden,copts,onCustOrder,'اختار العميل');
+ let CP={},CANDISC=0,CANPRICE=false;
+ try{const {data:__pm}=await sb.from('pest_rep_perms').select('price_edit').eq('user_id',me.id).maybeSingle();CANPRICE=!!(__pm&&__pm.price_edit);}catch(e){}
+ const effPrice=pid=>{const b=+((products.find(x=>x.id===pid)||{}).price||0);if(CP[pid]!=null)return +CP[pid];return Math.round(b*(1-(+CANDISC||0)/100)*100)/100;};
+ const loadCust=async cid=>{CP={};CANDISC=0;const c=(customers||[]).find(x=>x.id===cid);if(c)CANDISC=+c.discount_pct||0;
+  try{const {data:rows}=await sb.from('pest_customer_prices').select('product_id,price').eq('customer_id',cid);(rows||[]).forEach(r=>{CP[r.product_id]=+r.price;});}catch(e){}};
+ if(copts.length)await loadCust(copts[0].v);
+ const reprice=()=>{items.querySelectorAll('.item').forEach(d=>{const pid=d.querySelector('.pd').value;if(pid&&d.__setBase)d.__setBase(effPrice(pid));});calc();};
+ const cpk=picker(custHidden,copts,async o=>{await loadCust(o.v);reprice();await onCustOrder(o);},'اختار العميل');
  document.getElementById('f-cust-host').appendChild(cpk);
  const paidIn=document.getElementById('f-paid');
  paidIn.addEventListener('input',()=>{paidIn.dataset.t='1';showRemain();});
@@ -635,11 +642,27 @@ async function saleNew(preset){
  <input type="hidden" class="pd"><div class="pk-host" style="flex:1"></div>
  <button class="del">مسح ✕</button></div>
  <div class="qty" style="margin-top:10px"><button type="button" class="mn">−</button><input class="q" type="number" min="0.5" step="0.5" value="1" inputmode="decimal"><button type="button" class="pl">+</button></div>
+ <div class="prl" style="display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap">
+ <span class="small">السعر للوحدة</span>
+ <input class="prv" type="number" min="0" step="0.25" inputmode="decimal" style="width:96px;text-align:center">
+ <span class="small bhint"></span></div>
  <input class="pr" type="hidden">`;
  const pd=d.querySelector('.pd'), q=d.querySelector('.q'), pr=d.querySelector('.pr');
+ const prv=d.querySelector('.prv'), bhint=d.querySelector('.bhint');
+ const markBase=()=>{const b=+d.dataset.base||0,v=+prv.value||0,cat=+((products.find(x=>x.id===pd.value)||{}).price||0);
+  const bits=['الأساس '+fmt(cat)];
+  if(Math.abs(b-cat)>0.001)bits.push((CP[pd.value]!=null?'سعر العميل ':'خصم '+fmt(CANDISC)+'% ← ')+fmt(b));
+  bhint.style.color='';
+  if(v<b-0.001){bits.push('أقل');bhint.style.color='#c00';}
+  else if(v>b+0.001){bits.push('أعلى');bhint.style.color='#0a7a4a';}
+  bhint.textContent=bits.join(' · ');};
+ const setBase=v=>{d.dataset.base=v;pr.value=v;prv.value=v;markBase();};
+ d.__setBase=setBase;
+ if(!CANPRICE){prv.readOnly=true;prv.style.background='#eef2f7';prv.style.color='#334';prv.title='السعر محدد من المالك';}
+ prv.oninput=()=>{if(!CANPRICE){prv.value=d.dataset.base;return;}pr.value=prv.value;markBase();calc();};
  const opts=freeOpts;
- if(pid){pd.value=pid;pr.value=(products.find(p=>p.id===pid)||{}).price||0;}
- else if(opts.length){pd.value=opts[0].v;pr.value=(products.find(p=>p.id===opts[0].v)||{}).price||0;}
+ if(pid){pd.value=pid;setBase(effPrice(pid));}
+ else if(opts.length){pd.value=opts[0].v;setBase(effPrice(opts[0].v));}
  if(pqty)q.value=pqty;
  const stkLine=document.createElement('div'); stkLine.className='cph'; stkLine.style.marginTop='6px';
  d.appendChild(stkLine);
@@ -650,7 +673,7 @@ async function saleNew(preset){
  else{stkLine.textContent='المتاح على العربية: '+fmt(av)+' '+((products.find(p=>p.id===pd.value)||{}).unit||'');stkLine.style.color='';}
  return av;};
  const cap=()=>{const av=avail();if(av<0)return;if((+q.value||0)>av&&av>=0){if(av>0)q.value=av;}updStk();};
- const pk=picker(pd,opts,o=>{pr.value=products.find(p=>p.id===o.v)?.price||0;updStk();cap();calc();},'اختار الصنف');
+ const pk=picker(pd,opts,o=>{setBase(effPrice(o.v));updStk();cap();calc();},'اختار الصنف');
  d.querySelector('.pk-host').appendChild(pk); pk.refresh();
  d.querySelector('.mn').onclick=()=>{q.value=Math.max(0.5,(+q.value||1)-0.5);updStk();calc();};
  d.querySelector('.pl').onclick=()=>{const av=avail();let nv=(+q.value||0)+0.5;if(av>0&&nv>av)nv=av;q.value=Math.max(0.5,nv);updStk();calc();};
@@ -728,8 +751,10 @@ async function saleNew(preset){
  document.getElementById('save').disabled=false;
  if(e2){document.getElementById('fm').innerHTML='<div class="msg err">اتسجلت بدون أصناف، كلم الإدارة.</div>';return;}
  if(window.__ord){await sb.from('pest_orders').update({status:'done',invoice_id:inv.id}).eq('id',window.__ord);window.__ord=null;}
+ const dev=rows.filter(r=>Math.abs(r.unit_price-effPrice(r.product_id))>0.001).map(r=>({product:(products.find(x=>x.id===r.product_id)||{}).name||'',base:effPrice(r.product_id),sold:r.unit_price,qty:r.qty}));
+ try{ if(dev.length)await auditLog('invoice_price',inv.id,{invoice_no:inv.invoice_no,truck:profile.truck_id,customer:cid,lines:dev}); }catch(e){}
  try{
- await notify(await roleUids('owner'),'invoice_new','فاتورة جديدة رقم '+inv.invoice_no,(profile.display_name||'مندوب')+' · '+money(total),inv.id,null);
+ await notify(await roleUids('owner'),'invoice_new','فاتورة جديدة رقم '+inv.invoice_no,(profile.display_name||'مندوب')+' · '+money(total)+(dev.length?' · '+dev.length+' صنف بسعر مختلف عن المتفق':''),inv.id,null);
  await notifyLowStock(profile.truck_id,(trucks.find(t=>t.id===profile.truck_id)||{}).name,rows.map(r=>r.product_id));
  }catch(e){}
  saleDone(inv.id);
@@ -1524,6 +1549,95 @@ async function storeStocks(back){
  draw();
 }
 
+async function custPrices(back){
+ const [{data:prods},{data:profs}]=await Promise.all([
+  sb.from('pest_products').select('id,name,unit,price').eq('active',true).order('name'),
+  sb.from('pest_profiles').select('user_id,role,display_name').eq('role','sales')]);
+ const {data:perms}=await sb.from('pest_rep_perms').select('user_id,price_edit');
+ const PERM={};(perms||[]).forEach(r=>{PERM[r.user_id]=!!r.price_edit;});
+ const PALL=prods||[];
+ shell('أسعار العملاء',`<button class="back" id="bk">→ رجوع</button>
+ <div class="card"><h2>💲 أسعار العملاء والخصومات</h2>
+ <label>العميل</label><input type="hidden" id="cp-cust"><div id="cp-cust-host"></div>
+ <label style="margin-top:10px">خصم للعميل (%)</label>
+ <input id="cp-disc" type="number" min="0" max="100" step="1" inputmode="decimal" placeholder="0">
+ <p class="small">الخصم بيتحسب على سعر الأساس. ولو حطيت سعر خاص لصنف، السعر الخاص هو اللي يمشي لوحده من غير خصم.</p>
+ <label style="margin-top:10px">ابحث عن صنف</label><input id="cp-q" placeholder="اكتب حروف من اسم الصنف...">
+ <div id="cp-list" style="max-height:50vh;overflow:auto;margin-top:8px"></div>
+ <div id="cp-m"></div>
+ <button class="big go" id="cp-save" style="margin-top:10px">احفظ أسعار العميل</button>
+ </div>
+ <div class="card"><h2>🔓 تعديل السعر للمناديب</h2>
+ <p class="small">مقفول افتراضيًا: المندوب بيمشي على السعر اللي إنت محدده. لو شغّلت الخيار، المندوب يقدر يغيّر السعر في الفاتورة، وأي تغيير بيتسجل باسمه في سجل التغييرات.</p>
+ <div id="cp-perms"></div>
+ <button class="big" id="cp-psave" style="margin-top:8px">احفظ الصلاحيات</button>
+ <div id="cp-pm"></div>
+ </div>`);
+ document.getElementById('bk').onclick=back;
+ let CURC=null,EX={},NEWP={},DEL=new Set(),CNAME='';
+ const discEl=document.getElementById('cp-disc'), listEl=document.getElementById('cp-list'), qEl=document.getElementById('cp-q');
+ const msg=t=>{document.getElementById('cp-m').innerHTML=t;};
+ const drawList=()=>{
+  const norm=s=>String(s||'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي');
+  const t=norm(qEl.value.trim());
+  const hits=(t?PALL.filter(p=>norm(p.name).includes(t)):PALL).slice(0,60);
+  const d=+discEl.value||0;
+  listEl.innerHTML=hits.length?hits.map(p=>{const def=Math.round((+p.price||0)*(1-d/100)*100)/100;
+   return `<div style="display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--line)">
+   <div style="flex:1"><b>${esc(p.name)}</b><div class="cph">الأساس ${fmt(p.price)} ${esc(p.unit||'')}</div></div>
+   <input class="cpp" data-id="${p.id}" type="number" min="0" step="0.25" inputmode="decimal" style="width:100px;text-align:center" value="${NEWP[p.id]!=null?NEWP[p.id]:''}" placeholder="${fmt(def)}">
+   </div>`;}).join(''):'<div class="small">مفيش أصناف بالحروف دي.</div>';
+  listEl.querySelectorAll('.cpp').forEach(inp=>{inp.oninput=()=>{
+   const id=inp.dataset.id, v=inp.value.trim();
+   if(v===''){delete NEWP[id];if(EX[id]!=null)DEL.add(id);else DEL.delete(id);}
+   else{NEWP[id]=+v;DEL.delete(id);}
+  };});
+ };
+ const loadCust=async cid=>{
+  CURC=cid;const c=(customers||[]).find(x=>x.id===cid);CNAME=c?c.name:'';
+  discEl.value=(c&&c.discount_pct!=null)?(+c.discount_pct||0):0;
+  EX={};NEWP={};DEL=new Set();
+  try{const {data:rows}=await sb.from('pest_customer_prices').select('product_id,price').eq('customer_id',cid);
+   (rows||[]).forEach(r=>{EX[r.product_id]=+r.price;NEWP[r.product_id]=+r.price;});}catch(e){}
+  drawList();
+ };
+ const copts=(customers||[]).map(c=>({v:c.id,label:c.name,sub:c.phone||''}));
+ const hid=document.getElementById('cp-cust');
+ if(copts.length)hid.value=copts[0].v;
+ const cpk=picker(hid,copts,o=>{loadCust(o.v);},'اختار العميل');
+ document.getElementById('cp-cust-host').appendChild(cpk);
+ discEl.oninput=drawList;
+ qEl.oninput=drawList;
+ if(copts.length)await loadCust(copts[0].v); else listEl.innerHTML='<div class="small">مفيش عملاء لسه.</div>';
+ document.getElementById('cp-save').onclick=async()=>{
+  if(!CURC){msg('<div class="msg err">اختار العميل الأول.</div>');return;}
+  const disc=Math.max(0,Math.min(100,+discEl.value||0));
+  const btn=document.getElementById('cp-save');btn.disabled=true;
+  const {error:e0}=await sb.from('pest_customers').update({discount_pct:disc}).eq('id',CURC);
+  if(e0){msg('<div class="msg err">الخصم ما اتحفظش: '+esc(e0.message)+'</div>');btn.disabled=false;return;}
+  const dels=[...DEL];
+  if(dels.length){const {error:e1}=await sb.from('pest_customer_prices').delete().eq('customer_id',CURC).in('product_id',dels);
+   if(e1){msg('<div class="msg err">مسح سعر ما تمش: '+esc(e1.message)+'</div>');btn.disabled=false;return;}}
+  const rows=Object.keys(NEWP).filter(k=>NEWP[k]!=null&&NEWP[k]!=='').map(k=>({customer_id:CURC,product_id:k,price:+NEWP[k],updated_by:me.id,updated_at:new Date().toISOString()}));
+  if(rows.length){const {error:e2}=await sb.from('pest_customer_prices').upsert(rows,{onConflict:'customer_id,product_id'});
+   if(e2){msg('<div class="msg err">الأسعار ما اتحفظتش: '+esc(e2.message)+'</div>');btn.disabled=false;return;}}
+  await reloadRefs();
+  try{await auditLog('cust_price',null,{customer:CNAME,customer_id:CURC,discount:disc,specials:rows.length,cleared:dels.length});}catch(e){}
+  btn.disabled=false;
+  msg('<div class="msg ok">اتحفظ ✔ '+rows.length+' سعر خاص · خصم '+fmt(disc)+'%</div>');
+  await loadCust(CURC);
+ };
+ const permHost=document.getElementById('cp-perms');
+ permHost.innerHTML=(profs&&profs.length)?profs.map(p=>`<label class="small" style="display:block;margin:8px 0"><input type="checkbox" class="cperm" data-u="${p.user_id}" ${PERM[p.user_id]?'checked':''}> ${esc(p.display_name||'مندوب')} يقدر يعدل السعر</label>`).join(''):'<div class="small">مفيش مناديب مسجلين.</div>';
+ document.getElementById('cp-psave').onclick=async()=>{
+  const bt=document.getElementById('cp-psave');bt.disabled=true;
+  const rows=[...permHost.querySelectorAll('.cperm')].map(cb=>({user_id:cb.dataset.u,price_edit:cb.checked,updated_at:new Date().toISOString()}));
+  const {error}=await sb.from('pest_rep_perms').upsert(rows,{onConflict:'user_id'});
+  bt.disabled=false;
+  document.getElementById('cp-pm').innerHTML=error?('<div class="msg err">ما اتحفظتش: '+esc(error.message)+'</div>'):'<div class="msg ok">اتحفظت الصلاحيات ✔</div>';
+ };
+}
+
 async function addProd(back){
  const {data}=await sb.from('pest_products').select('*').order('name');
  shell('المخزن',`<button class="back" id="bk">→ رجوع</button>
@@ -1899,11 +2013,12 @@ async function creditNew(inv,its,back){
 
 async function ownerAudit(back){
  const {data:rows}=await sb.from('pest_audit_log').select('*').order('created_at',{ascending:false}).limit(100);
- const AL={cancel:'🚫 إلغاء فاتورة',edit:'✏️ تعديل فاتورة',credit:'↩️ إشعار دائن'};
- const dtxt=r=>{const d=r.details||{};let t='فاتورة '+(d.invoice_no??'');
+ const AL={cancel:'🚫 إلغاء فاتورة',edit:'✏️ تعديل فاتورة',credit:'↩️ إشعار دائن',invoice_price:'💲 سعر مختلف عن المتفق',cust_price:'💲 أسعار عميل'};
+ const dtxt=r=>{const d=r.details||{};let t=r.action==='cust_price'?('العميل '+(d.customer||'')+' · خصم '+fmt(d.discount||0)+'% · '+(d.specials||0)+' سعر خاص'):('فاتورة '+(d.invoice_no??''));
  if(r.action==='cancel')t+=' · قيمتها '+money(d.total||0);
  if(r.action==='edit')t+=' · من '+money(d.old_total||0)+' لـ '+money(d.new_total||0);
  if(r.action==='credit')t+=' · إشعار '+(d.credit_no??'')+' · '+money(d.total||0)+(d.reason?' · '+d.reason:'');
+ if(r.action==='invoice_price')t+=' · '+((d.lines||[]).map(x=>x.product+': '+fmt(x.base)+' ← '+fmt(x.sold)).join(' · '));
  return t;};
  shell('سجل التغييرات',`<button class="back" id="bk">→ رجوع</button>
  <div class="card"><h2>📋 سجل التغييرات (${(rows||[]).length})</h2>
@@ -2653,6 +2768,7 @@ async function ownerHome(){
  hm.appendChild(homeBtn('⏳','صلاحية قريبة','بضاعة قربت تنتهي · حددناها ٩٠ يوم',()=>expirySoon(ownerHome)));
  hm.appendChild(homeBtn('⏰','عملاء متأخرين','فاتورة آجلة عدّت ٣٠ يوم',()=>overdueCustomers(ownerHome)));
  hm.appendChild(homeBtn('💰','أسعار الأصناف','تعديل سعر البيع مع سجل التغييرات',()=>addProd(ownerHome)));
+ hm.appendChild(homeBtn('💲','أسعار العملاء','سعر خاص لكل عميل وخصم % وصلاحية تعديل المندوب',()=>custPrices(ownerHome)));
  hm.appendChild(homeBtn('📉','نواقص المخزن','أصناف تحت حد الأمان',()=>lowStock(ownerHome)));
  hm.appendChild(homeBtn('📊','ملخص اليوم','مبيعات وتحصيل ومديونية وبضاعة',()=>eodSummary(ownerHome)));
  hm.appendChild(homeBtn('🗓️','تقرير يوم تاني','اختار اليوم',()=>ownerReport(ownerHome)));
