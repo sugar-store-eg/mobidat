@@ -547,6 +547,7 @@ async function salesHome(){
  homeBtn('🧾','تقفيل اليوم','سلّم كاش العربية',()=>closeDay(salesHome)),
  homeBtn('📋','مهام المالك','',()=>staffTasks(salesHome),false,nTasks),
  homeBtn('📝','طلبات العملاء','طلب قبل ما العربية تتحمل',()=>ordersPage(salesHome)),
+ homeBtn('💬','طلب من واتساب','الصق رسالة العميل وحوّلها لفاتورة',()=>waOrder(salesHome)),
  homeBtn('📦','بضاعة عربيتي','الموجود معاك دلوقتي',()=>myStock(salesHome)),
  homeBtn('↩️','المرتجع المتوقع','اللي المفروض يرجع المخزن',()=>expectedReturns(salesHome)),
  homeBtn('📁','الفواتير','كل يوم في فولدر، وافتح PDF',()=>invoicesByDay(salesHome)),
@@ -561,6 +562,121 @@ async function salesHome(){
  ]);
 }
 
+/* ---------------- طلب من واتساب ---------------- */
+const WA_UNITS=['كرتونه','كرتون','كراتين','كراتينه','علبه','علب','عبوه','عبوات','لتر','لترات','كيس','اكياس','شكاره','شوال','جالون','زجاجه','زجاجات','برميل','براميل','كيلو','كيلوجرام','كجم','جم','جرام','قرص','اقراص','امبول','امبولات','انبوبه','انابيب','اسطوانه','اسطوانات','سرنجه','سرنجات','باكت','باكيت','دسته','دستات','كيسه','حبه','حبات','قطعه','قطع','متر','مل','ملي','باكو'];
+function normAr(s){
+ return String(s==null?'':s)
+ .replace(/[\u0610-\u061A\u064B-\u065F\u0670\u0640]/g,'')
+ .replace(/[أإآٱ]/g,'ا').replace(/ة/g,'ه').replace(/[ىئ]/g,'ي').replace(/ؤ/g,'و').replace(/گ/g,'ك')
+ .replace(/[٠-٩]/g,d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+ .replace(/[۰-۹]/g,d=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+ .replace(/[×xX*]/g,' ')
+ .replace(/[^\w\u0600-\u06FF.]+/g,' ')
+ .replace(/\s+/g,' ').trim();
+}
+function waParse(txt){
+ const lines=String(txt||'').split(/[\n\r]+/).map(s=>s.trim()).filter(Boolean);
+ const P=products.map(p=>({p,n:normAr(p.name)})).filter(o=>o.n);
+ P.forEach(o=>{o.t=o.n.split(' ').filter(Boolean);});
+ const rows=[];
+ lines.forEach(raw=>{
+ const L=normAr(raw); if(!L)return;
+ const scored=P.map(o=>{
+  let sc=0;
+  if(o.n&&L.indexOf(o.n)>=0)sc=1;
+  else{
+   const lt=L.split(' ').filter(Boolean);
+   const hitName=o.t.filter(t=>t.length>=2&&L.indexOf(t)>=0).length;
+   const cover=o.t.length?hitName/o.t.length:0;
+   const hitLine=lt.filter(t=>t.length>=2&&o.n.indexOf(t)>=0).length;
+   const coverL=lt.length?hitLine/lt.length:0;
+   sc=cover*0.65+coverL*0.35;
+   if(!o.t.some(t=>t.length>=3&&L.indexOf(t)>=0))sc=Math.min(sc,0.2);
+  }
+  return {o,sc};
+ }).sort((a,b)=>b.sc-a.sc);
+ const best=scored[0]||{o:null,sc:0}, second=scored[1]?scored[1].sc:0;
+ let rest=L;
+ if(best.o&&L.indexOf(best.o.n)>=0){const i=L.indexOf(best.o.n);rest=L.slice(0,i)+' '+L.slice(i+best.o.n.length);}
+ rest=rest.split(' ').filter(t=>t&&WA_UNITS.indexOf(t)<0).join(' ');
+ let qty=null,qtyGuess=false;
+ const m1=rest.match(/\d+(?:\.\d+)?/);
+ if(m1)qty=+m1[0];
+ else{const m2=L.match(/\d+(?:\.\d+)?/);if(m2){qty=+m2[0];qtyGuess=true;}}
+ if(!(qty>0)){qty=1;qtyGuess=true;}
+ let status='no';
+ if(best.o){
+  if(best.sc>=0.95||(best.sc>=0.7&&(best.sc-second)>=0.2))status='ok';
+  else if(best.sc>=0.4)status='ask';
+ }
+ const cands=scored.filter(x=>x.o&&x.sc>=0.3).slice(0,3).map(x=>x.o.p);
+ rows.push({raw,qty,qtyGuess,status,pid:status==='ok'?best.o.p.id:'',cands,skip:false});
+ });
+ return rows;
+}
+async function waOrder(back){
+ shell('طلب من واتساب',`<button class="back" id="bk">→ رجوع</button>
+ <div class="card"><h2>💬 طلب من واتساب</h2>
+ <div class="small" style="margin-bottom:8px;line-height:1.7">الصق رسالة العميل زي ما هي، وبعدين اضغط «اقرأ الطلب». الأرقام والأسماء بتتقرا لوحدها، واللي مش متأكد منه بيتحط في «مش فاهمه» ومش بيدخل الفاتورة.</div>
+ <textarea id="wa-t" rows="7" style="width:100%;box-sizing:border-box;font-size:16px;line-height:1.8;padding:12px;border:2px solid var(--line);border-radius:14px;font-family:inherit" placeholder="مثال:&#10;2 كرتونة توبيك&#10;10 لتر ابالون&#10;توبيكان × 3"></textarea>
+ <button class="big go" id="wa-read" style="margin-top:10px">📖 اقرأ الطلب</button>
+ </div>
+ <div id="wa-out"></div>`);
+ document.getElementById('bk').onclick=back||salesHome;
+ const out=document.getElementById('wa-out');
+ let rows=[];
+ const price=pid=>+((products.find(p=>p.id===pid)||{}).price||0);
+ const unitOf=pid=>((products.find(p=>p.id===pid)||{}).unit||'');
+ function render(){
+  if(!rows.length){out.innerHTML='';return;}
+  const good=rows.filter(r=>r.status==='ok'&&!r.skip);
+  const ask=rows.filter(r=>r.status==='ask'&&!r.skip);
+  const bad=rows.filter(r=>r.status==='no'||r.skip);
+  const tot=good.reduce((t,r)=>t+r.qty*price(r.pid),0);
+  let h=`<div class="card"><h2>الطلب اللي فهمته</h2>`;
+  if(good.length){
+   h+=`<table style="width:100%"><tr><th>الصنف</th><th>الكمية</th><th>السعر</th><th>القيمة</th><th></th></tr>`;
+   good.forEach((r,i)=>{h+=`<tr><td>${esc((products.find(p=>p.id===r.pid)||{}).name||'')}${r.qtyGuess?'<div class="small" style="color:#8a4b00">الكمية مش مكتوبة — حسبناها 1</div>':''}</td>
+   <td><input class="wa-q" data-i="${rows.indexOf(r)}" type="number" min="0.5" step="0.5" value="${r.qty}" inputmode="decimal" style="width:74px;text-align:center"></td>
+   <td>${fmt(price(r.pid))}</td><td><b>${fmt(r.qty*price(r.pid))}</b></td>
+   <td><button class="del wa-x" data-i="${rows.indexOf(r)}">مسح ✕</button></td></tr>`;});
+   h+=`</table><div class="msg ok" style="margin-top:8px">الإجمالي التقديري: ${money(tot)} <span class="small">· السعر النهائي بيظهر حسب العميل في شاشة الفاتورة</span></div>`;
+  }
+  if(ask.length){
+   h+=`<div class="sec"><b>مش متأكد من الصنف — اختار</b></div>`;
+   ask.forEach(r=>{
+    h+=`<div class="card" style="margin:8px 0;padding:10px"><div class="small" style="margin-bottom:6px">كتب: «${esc(r.raw)}» · الكمية ${fmt(r.qty)}</div>`;
+    h+=r.cands.map(c=>`<button class="wa-pick" data-i="${rows.indexOf(r)}" data-p="${c.id}" style="display:block;width:100%;text-align:right;margin:4px 0;padding:10px;border:2px solid var(--line);border-radius:12px;background:#fff;font-family:inherit;font-size:15px">✔ ${esc(c.name)} <span class="small">· ${fmt(+c.price||0)} ج.م</span></button>`).join('');
+    h+=`<button class="wa-skip" data-i="${rows.indexOf(r)}" style="display:block;width:100%;text-align:right;margin:4px 0;padding:8px;border:2px dashed #c00;border-radius:12px;background:#fff;color:#c00;font-family:inherit">✕ مش عايزها — سيبه في «مش فاهمه»</button></div>`;
+   });
+  }
+  if(bad.length){
+   h+=`<div class="card" style="border:2px solid var(--red);background:#fdecec"><b style="color:var(--redInk)">مش فاهمه — مش هيدخل الفاتورة</b>`;
+   bad.forEach(r=>{h+=`<div style="color:var(--redInk);margin-top:6px">• ${esc(r.raw)}${r.skip?' <span class="small">(استبعدتها)</span>':''}</div>`;});
+   h+=`<div class="small" style="color:var(--redInk);margin-top:6px">عدّل السطر ده في الفاتورة بنفسك لو الصنف موجود بصيغة تانية.</div></div>`;
+  }
+  h+=`<button class="big go" id="wa-go" style="margin-top:10px">🧾 حوّل لفاتورة (${good.length} صنف)</button>
+  <div class="small" style="margin-top:8px;text-align:center">مفيش حاجة بتتحفظ لوحدها — الفاتورة بتفتح للمراجعة قبل الحفظ.</div></div>`;
+  out.innerHTML=h;
+  out.querySelectorAll('.wa-q').forEach(inp=>inp.oninput=()=>{const r=rows[+inp.dataset.i];r.qty=+inp.value||0;const b=inp.closest('tr').querySelectorAll('b');if(b[0])b[0].textContent=fmt(r.qty*price(r.pid));});
+  out.querySelectorAll('.wa-x').forEach(b=>b.onclick=()=>{rows[+b.dataset.i].skip=true;render();});
+  out.querySelectorAll('.wa-skip').forEach(b=>b.onclick=()=>{rows[+b.dataset.i].skip=true;render();});
+  out.querySelectorAll('.wa-pick').forEach(b=>b.onclick=()=>{const r=rows[+b.dataset.i];r.pid=b.dataset.p;r.status='ok';render();});
+  const go=document.getElementById('wa-go');
+  if(go)go.onclick=()=>{
+   const its=rows.filter(r=>r.status==='ok'&&!r.skip&&r.pid&&r.qty>0).map(r=>({product_id:r.pid,qty:r.qty}));
+   if(!its.length){out.querySelector('#wa-go').insertAdjacentHTML('afterend','<div class="msg err">مفيش أصناف اتأكدت. راجع النص.</div>');return;}
+   saleNew({items:its});
+  };
+ }
+ document.getElementById('wa-read').onclick=()=>{
+  const t=document.getElementById('wa-t').value;
+  if(!t.trim()){out.innerHTML='<div class="msg err">الصق نص الرسالة الأول.</div>';return;}
+  rows=waParse(t);
+  if(!rows.length){out.innerHTML='<div class="msg err">مفيش سطور مفهومة في النص.</div>';return;}
+  render();
+ };
+}
 async function saleNew(preset){
  const {data:__stk}=await sb.from('pest_v_truck_stock').select('product_id,qty').eq('truck_id',profile.truck_id);
  const HAVE={};(__stk||[]).forEach(r=>{HAVE[r.product_id]=+r.qty||0;});
@@ -694,13 +810,14 @@ async function saleNew(preset){
  items.innerHTML='<div class="msg ok" style="text-align:center;line-height:1.7">العربية لسه فاضية<br><span class="small">مفيش أي صنف محمّل على العربية دي. كلم المخزن يحمّل العربية الأول.</span></div>';
  document.getElementById('add-it').style.display='none';
  }
- if(preset&&preset.orderId&&preset.custId){
- custHidden.value=preset.custId; cpk.refresh();
+ if(preset&&(preset.orderId||(preset.items&&preset.items.length))){
+ if(preset.custId){custHidden.value=preset.custId; cpk.refresh();}
+ else{custHidden.value=''; cpk.refresh(); CP={}; CANDISC=0;}
  items.querySelectorAll('.item').forEach(x=>x.remove());
  (preset.items||[]).forEach(it=>addItem(it.product_id,it.qty));
  if(!(preset.items||[]).length)addItem();
- window.__ord=preset.orderId;
- document.getElementById('ord-host').innerHTML='<div class="msg ok">اتحمل الطلب ✔ راجع الكميات والدفع واحفظ الفاتورة.</div>';
+ window.__ord=preset.orderId||null;
+ document.getElementById('ord-host').innerHTML='<div class="msg ok">اتحمل الطلب ✔ اختار العميل وراجع الكميات والدفع، وبعدين احفظ الفاتورة.</div>';
  }
  document.querySelectorAll('.pays button').forEach(b=>b.onclick=()=>{
  document.querySelectorAll('.pays button').forEach(x=>x.classList.remove('sel')); b.classList.add('sel');
