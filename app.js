@@ -2038,7 +2038,10 @@ function buildReceipt(inv,its,W){
  c.font=F(W===384?12:13,600); c.fillText('المدفوع: '+money(paid),R,y); y+=W===384?17:19;
  if(rem>0.001){c.font=F(W===384?12:13,800); c.fillText('الباقي آجل: '+money(rem),R,y); y+=W===384?17:19;}
  c.textAlign='center'; c.font=F(W===384?11:12,500); c.fillText('شكراً لتعاملكم',W/2,y+(W===384?24:28));
- const H2=Math.min(H,Math.ceil(y+(W===384?40:46)));
+ let last=H-1;
+ const px=c.getImageData(0,0,W,H).data;
+ for(let yy=H-1;yy>=0;yy--){let ink=false;for(let xx=0;xx<W;xx++){const k=(yy*W+xx)*4;if(px[k]<245||px[k+1]<245||px[k+2]<245){ink=true;break;}}if(ink){last=yy;break;}}
+ const H2=Math.min(H,Math.ceil(last+pad));
  const out=document.createElement('canvas'); out.width=W; out.height=H2;
  out.getContext('2d').drawImage(cv,0,0);
  return out;
