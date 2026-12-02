@@ -221,10 +221,11 @@ h2{font-size:16px;margin-bottom:12px}
 .kpi .kv{font-size:19px;font-weight:900;color:var(--ink);margin-top:7px;letter-spacing:-.3px;font-variant-numeric:tabular-nums}
 .kpi .ks{font-size:11px;font-weight:700;color:var(--gray);margin-top:3px}
 .kpi .up{color:var(--g)}.kpi .down{color:#c22f2f}
-.kpi.hero{background:linear-gradient(135deg,var(--gd),var(--g));border-color:transparent;color:var(--onG)}
-.kpi.hero .kh,.kpi.hero .ks{color:var(--onGSoft)}
-.kpi.hero .kh svg{stroke:var(--onG)}
-.kpi.hero .kv{color:var(--onG);font-size:21px}
+.kpi.hero{background:var(--card);border-color:var(--line);color:var(--ink)}
+.kpi.hero .kh,.kpi.hero .ks{color:var(--gray)}
+.kpi.hero .kh svg{stroke:var(--acc)}
+.kpi.hero .kv{color:var(--ink);font-size:23px}
+.kpi.hero:after{content:'';position:absolute;inset-inline:13px;bottom:0;height:3px;border-radius:3px 3px 0 0;background:var(--acc);opacity:.55}
 .chart{display:flex;gap:7px;align-items:flex-end;height:96px;margin-top:4px}
 .bcol{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px;min-width:0}
 .bcol i{display:block;width:100%;border-radius:7px 7px 4px 4px;background:linear-gradient(180deg,var(--g),var(--gd));opacity:.9}
@@ -316,6 +317,6 @@ body{padding-bottom:86px}
 </div>
 <div id="root"></div>
 <div id="print-root"></div>
-<script src="app.js?v=45"></script><script src="features.js?v=45"></script>
+<script src="app.js?v=46"></script><script src="features.js?v=46"></script>
 </body>
 </html>
