@@ -581,20 +581,33 @@ function waParse(txt){
  const rows=[];
  lines.forEach(raw=>{
  const L=normAr(raw); if(!L)return;
+ const lt=L.split(' ').filter(Boolean);
  const scored=P.map(o=>{
-  let sc=0;
-  if(o.n&&L.indexOf(o.n)>=0)sc=1;
-  else{
-   const lt=L.split(' ').filter(Boolean);
+  let sc=0,mLen=0;
+  const idx=o.n?L.indexOf(o.n):-1;
+  if(idx>=0){
+   const before=idx===0?' ':L[idx-1], after=(idx+o.n.length>=L.length)?' ':L[idx+o.n.length];
+   const wb=!/[\u0600-\u06FF\w]/.test(before)&&!/[\u0600-\u06FF\w]/.test(after);
+   sc=wb?1:0.6; mLen=o.n.length;
+  }
+  if(sc<0.9){
+   for(const t of o.t){
+    if(t.length<3)continue;
+    for(const w of lt){
+     if(w===t){sc=Math.max(sc,0.9);mLen=Math.max(mLen,t.length);}
+     else if(w.length>=3&&t.length>w.length&&t.indexOf(w)===0){sc=Math.max(sc,0.75);mLen=Math.max(mLen,w.length);}
+    }
+   }
+  }
+  if(sc<0.5){
    const hitName=o.t.filter(t=>t.length>=2&&L.indexOf(t)>=0).length;
    const cover=o.t.length?hitName/o.t.length:0;
-   const hitLine=lt.filter(t=>t.length>=2&&o.n.indexOf(t)>=0).length;
+   const hitLine=lt.filter(w=>w.length>=2&&o.n.indexOf(w)>=0).length;
    const coverL=lt.length?hitLine/lt.length:0;
-   sc=cover*0.65+coverL*0.35;
-   if(!o.t.some(t=>t.length>=3&&L.indexOf(t)>=0))sc=Math.min(sc,0.2);
+   sc=Math.min(0.5,cover*0.6+coverL*0.4);
   }
-  return {o,sc};
- }).sort((a,b)=>b.sc-a.sc);
+  return {o,sc,mLen};
+ }).sort((a,b)=>b.sc-a.sc||b.mLen-a.mLen);
  const best=scored[0]||{o:null,sc:0}, second=scored[1]?scored[1].sc:0;
  let rest=L;
  if(best.o&&L.indexOf(best.o.n)>=0){const i=L.indexOf(best.o.n);rest=L.slice(0,i)+' '+L.slice(i+best.o.n.length);}
