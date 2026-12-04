@@ -1206,7 +1206,11 @@ async function suppliersPage(back){
  shell('الموردين',`<button class="back" id="bk">→ رجوع</button>
  <div class="card"><h2>🏭 الموردين</h2>
   <p class="small">اكتب رصيد المورد: إما فلوس عليك له، أو فلوس ليك عنده.</p>
-  ${list.length?list.map(s=>`<div class="item" style="text-align:right;display:flex;gap:8px;align-items:center"><div style="flex:1"><b>${esc(s.name)}</b><div class="cph">${s.inv_count} فاتورة</div></div><b style="color:${(+s.due||0)>0.001?'#c00':'#0a7a4a'};font-size:14px">${dueTxt(s.due)}</b><button class="opn2" data-pr="${s.supplier_id}">📦 أصنافه وأسعاره</button><button class="opn2" data-ed="${s.supplier_id}">تعديل</button></div>`).join(''):'<p class="small">مفيش موردين لسه.</p>'}
+  ${list.length?list.map(s=>`<div class="item" style="text-align:right">
+   <div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><b>${esc(s.name)}</b><b style="color:${(+s.due||0)>0.001?'#c00':'#0a7a4a'};font-size:14px;white-space:nowrap">${dueTxt(s.due)}</b></div>
+   <div class="cph">${s.inv_count} فاتورة</div>
+   <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="opn2" data-pr="${s.supplier_id}">📦 أصنافه وأسعاره</button><button class="opn2" data-ed="${s.supplier_id}">تعديل</button></div>
+  </div>`).join(''):'<p class="small">مفيش موردين لسه.</p>'}
   <div style="margin-top:12px"><label>اسم المورد</label><input id="sp-name"><label>الموبايل</label><input id="sp-phone" inputmode="tel"><label>الرصيد الافتتاحي</label>
   <div class="pays" id="sp-dir"><button type="button" class="sel" data-v="1">عليّا للمورد</button><button type="button" data-v="-1">ليّا عند المورد</button></div>
   <input id="sp-open" type="number" min="0" step="0.5" inputmode="decimal" placeholder="0"><div id="sp-m"></div><button class="big go" id="sp-save" style="margin-top:10px">احفظ المورد</button></div>
