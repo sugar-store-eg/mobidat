@@ -1505,8 +1505,8 @@ async function purchaseNew(back,presetSup){
    const wi=await sb.from('pest_warehouse_in').insert({product_id:l.pid,qty:l.qty,note:'فاتورة مشتريات رقم '+inv.inv_no});
    if(wi.error){m.innerHTML='<div class="msg err">'+esc(wi.error.message)+'</div>';return;}
   }
-  const pb=document.getElementById('p-back');if(pb&&back)pb.onclick=()=>back();
   m.innerHTML='<div class="msg ok">اتحفظت الفاتورة رقم '+inv.inv_no+' ونزلت المخزن ✔</div>'+(presetSup?'<button class="big" id="p-back" style="margin-top:8px;padding:12px;justify-content:center">→ رجوع للمورد</button>':'')+(warns.length?'<div class="msg err" style="text-align:right"><b>تنبيه: سعر الشراء أعلى من سعر البيع</b><br>'+warns.map(w=>esc(w)).join('<br>')+'</div>':'');
+  const pb=document.getElementById('p-back');if(pb&&back)pb.onclick=()=>back();
  };
 }
 
