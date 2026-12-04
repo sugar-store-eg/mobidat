@@ -1200,9 +1200,9 @@ async function suppliersPage(back){
  const list=data||[];
  shell('الموردين',`<button class="back" id="bk">→ رجوع</button>
  <div class="card"><h2>🏭 الموردين</h2>
-  <p class="small">الموجب = إحنا له (علينا)، السالب = عليه هو.</p>
+  <p class="small" style="line-height:1.9">لو عليك فلوس للمورد اكتب رقم عادي (مثلا 5000).<br>لو المورد هو اللي عليه ليك فلوس اكتب بالسالب (مثلا -2000).<br>لو مفيش اتركه 0.</p>
   ${list.length?list.map(s=>`<div class="item" style="text-align:right;display:flex;gap:8px;align-items:center"><div style="flex:1"><b>${esc(s.name)}</b><div class="cph">${s.inv_count} فاتورة</div></div><b style="color:${(+s.due||0)>0.001?'#c00':'#0a7a4a'}">${money(s.due||0)}</b><button class="opn2" data-pr="${s.supplier_id}">📦 أصنافه وأسعاره</button><button class="opn2" data-ed="${s.supplier_id}">تعديل</button></div>`).join(''):'<p class="small">مفيش موردين لسه.</p>'}
-  <div style="margin-top:12px"><label>اسم المورد</label><input id="sp-name"><label>الموبايل</label><input id="sp-phone" inputmode="tel"><label>الرصيد الافتتاحي</label><input id="sp-open" type="number" step="0.5" inputmode="decimal" placeholder="0"><div id="sp-m"></div><button class="big go" id="sp-save" style="margin-top:10px">احفظ المورد</button></div>
+  <div style="margin-top:12px"><label>اسم المورد</label><input id="sp-name"><label>الموبايل</label><input id="sp-phone" inputmode="tel"><label>الرصيد الافتتاحي (لو عليك فلوس للمورد اكتبها رقم عادي، ولو ليك عنده اكتبها بالسالب)</label><input id="sp-open" type="number" step="0.5" inputmode="decimal" placeholder="0"><div id="sp-m"></div><button class="big go" id="sp-save" style="margin-top:10px">احفظ المورد</button></div>
  </div>`);
  document.getElementById('bk').onclick=back;
  document.querySelectorAll('[data-pr]').forEach(b=>b.onclick=()=>supplierDetail(b.dataset.pr,()=>suppliersPage(back)));
