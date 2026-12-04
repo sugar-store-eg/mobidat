@@ -3404,8 +3404,7 @@ async function ownerHome(){
   {ic:'📝',label:'طلبات العملاء',fn:()=>ordersPage(ownerHome)},
   {ic:'🧭',label:'عملاء المناديب',fn:()=>ownerRoster(ownerHome)},
   {ic:'📈',label:'أداء المناديب',fn:()=>repPerf(ownerHome)}],true);
- gbtn('🏭','الموردين','فواتير المشتريات والدفعات وكشف الحساب',[
-  {ic:'🏭',label:'الموردين',fn:()=>suppliersPage(ownerHome)}],true);
+ hm.appendChild(homeBtn('🏭','الموردين','فواتير المشتريات والدفعات وكشف الحساب',()=>suppliersPage(ownerHome),true));
  gbtn('📦','المخزن','الأرصدة والنواقص والصلاحية',[
   {ic:'📊',label:'الأرصدة',fn:()=>storeStocks(ownerHome)},
   {ic:'📉',label:'نواقص المخزن',fn:()=>lowStock(ownerHome)},
