@@ -1286,7 +1286,7 @@ async function purchaseNew(back){
  const calc=()=>{let t=0;itemsEl.querySelectorAll('.pi').forEach(d=>{t+=(+d.querySelector('.q').value||0)*(+d.querySelector('.c').value||0);});document.getElementById('p-total').textContent='الإجمالي: '+money(t);return t;};
  let SP={};
  const loadSP=async sid=>{SP={};if(!sid)return;try{const {data}=await sb.from('pest_supplier_prices').select('product_id,price').eq('supplier_id',sid);(data||[]).forEach(r=>{SP[r.product_id]=+r.price;});}catch(e){}};
- const fillCosts=()=>{itemsEl.querySelectorAll('.pi').forEach(d=>{const c=d.querySelector('.c');if(!(+c.value>0)){const v=SP[d.querySelector('.pd').value];if(v!=null)c.value=v;}});calc();};
+ const fillCosts=()=>{itemsEl.querySelectorAll('.pi').forEach(d=>{const c=d.querySelector('.c');if(!(+c.value>0)||c.dataset.auto==='1'){const v=SP[d.querySelector('.pd').value];if(v!=null){c.value=v;c.dataset.auto='1';}}});calc();};
  const popts=products.map(p=>({v:p.id,label:p.name,sub:'بيع '+fmt(p.price)}));
  const addLine=()=>{
   const d=document.createElement('div');d.className='pi item';
@@ -1294,10 +1294,10 @@ async function purchaseNew(back){
   <div style="display:flex;gap:8px;margin-top:8px"><div style="flex:1"><span class="small">الكمية</span><input class="q" type="number" min="0" step="1" value="1" inputmode="decimal"></div>
   <div style="flex:1"><span class="small">سعر الشراء</span><input class="c" type="number" min="0" step="0.25" inputmode="decimal" placeholder="0"></div></div>`;
   const pd=d.querySelector('.pd');
-  const pk=picker(pd,popts,()=>{const v=SP[pd.value];const c=d.querySelector('.c');if(v!=null&&!(+c.value>0))c.value=v;calc();},'اختار الصنف');
+  const pk=picker(pd,popts,()=>{const v=SP[pd.value];const c=d.querySelector('.c');if(v!=null&&(!(+c.value>0)||c.dataset.auto==='1')){c.value=v;c.dataset.auto='1';}calc();},'اختار الصنف');
   if(popts.length)pd.value=popts[0].v;
   d.querySelector('.pk-host').appendChild(pk);pk.refresh();
-  d.querySelector('.q').oninput=calc;d.querySelector('.c').oninput=calc;
+  d.querySelector('.q').oninput=calc;d.querySelector('.c').oninput=()=>{d.querySelector('.c').dataset.auto='0';calc();};
   d.querySelector('.del').onclick=()=>{d.remove();calc();};
   itemsEl.appendChild(d);calc();
  };
