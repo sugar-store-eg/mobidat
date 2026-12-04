@@ -1195,24 +1195,33 @@ async function ordersPage(back){
 }
 
 /* ---------------- المشتريات والموردين ---------------- */
+function dueTxt(d){
+ const v=+d||0;
+ if(Math.abs(v)<0.005)return 'الحساب مظبوط';
+ return v>0?('عليك للمورد '+money(v)):('ليه عندك '+money(-v));
+}
 async function suppliersPage(back){
  const {data}=await sb.from('pest_v_supplier_balance').select('*').order('name');
  const list=data||[];
  shell('الموردين',`<button class="back" id="bk">→ رجوع</button>
  <div class="card"><h2>🏭 الموردين</h2>
-  <p class="small" style="line-height:1.9">لو عليك فلوس للمورد اكتب رقم عادي (مثلا 5000).<br>لو المورد هو اللي عليه ليك فلوس اكتب بالسالب (مثلا -2000).<br>لو مفيش اتركه 0.</p>
-  ${list.length?list.map(s=>`<div class="item" style="text-align:right;display:flex;gap:8px;align-items:center"><div style="flex:1"><b>${esc(s.name)}</b><div class="cph">${s.inv_count} فاتورة</div></div><b style="color:${(+s.due||0)>0.001?'#c00':'#0a7a4a'}">${money(s.due||0)}</b><button class="opn2" data-pr="${s.supplier_id}">📦 أصنافه وأسعاره</button><button class="opn2" data-ed="${s.supplier_id}">تعديل</button></div>`).join(''):'<p class="small">مفيش موردين لسه.</p>'}
-  <div style="margin-top:12px"><label>اسم المورد</label><input id="sp-name"><label>الموبايل</label><input id="sp-phone" inputmode="tel"><label>الرصيد الافتتاحي (لو عليك فلوس للمورد اكتبها رقم عادي، ولو ليك عنده اكتبها بالسالب)</label><input id="sp-open" type="number" step="0.5" inputmode="decimal" placeholder="0"><div id="sp-m"></div><button class="big go" id="sp-save" style="margin-top:10px">احفظ المورد</button></div>
+  <p class="small">اكتب رصيد المورد: إما فلوس عليك له، أو فلوس ليك عنده.</p>
+  ${list.length?list.map(s=>`<div class="item" style="text-align:right;display:flex;gap:8px;align-items:center"><div style="flex:1"><b>${esc(s.name)}</b><div class="cph">${s.inv_count} فاتورة</div></div><b style="color:${(+s.due||0)>0.001?'#c00':'#0a7a4a'};font-size:14px">${dueTxt(s.due)}</b><button class="opn2" data-pr="${s.supplier_id}">📦 أصنافه وأسعاره</button><button class="opn2" data-ed="${s.supplier_id}">تعديل</button></div>`).join(''):'<p class="small">مفيش موردين لسه.</p>'}
+  <div style="margin-top:12px"><label>اسم المورد</label><input id="sp-name"><label>الموبايل</label><input id="sp-phone" inputmode="tel"><label>الرصيد الافتتاحي</label>
+  <div class="pays" id="sp-dir"><button type="button" class="sel" data-v="1">عليّا للمورد</button><button type="button" data-v="-1">ليّا عند المورد</button></div>
+  <input id="sp-open" type="number" min="0" step="0.5" inputmode="decimal" placeholder="0"><div id="sp-m"></div><button class="big go" id="sp-save" style="margin-top:10px">احفظ المورد</button></div>
  </div>`);
  document.getElementById('bk').onclick=back;
+ let DIRV=1;
+ document.querySelectorAll('#sp-dir button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#sp-dir button').forEach(x=>x.classList.remove('sel'));b.classList.add('sel');DIRV=+b.dataset.v;});
  document.querySelectorAll('[data-pr]').forEach(b=>b.onclick=()=>supplierDetail(b.dataset.pr,()=>suppliersPage(back)));
  let EDIT=null;
- document.querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>{const s=list.find(x=>x.supplier_id===b.dataset.ed);if(!s)return;EDIT=s.supplier_id;document.getElementById('sp-name').value=s.name||'';document.getElementById('sp-phone').value=s.phone||'';document.getElementById('sp-open').value=(+s.due||0);window.scrollTo(0,0);});
+ document.querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>{const s=list.find(x=>x.supplier_id===b.dataset.ed);if(!s)return;EDIT=s.supplier_id;document.getElementById('sp-name').value=s.name||'';document.getElementById('sp-phone').value=s.phone||'';const dv=(+s.due||0)<0?-1:1;DIRV=dv;document.querySelectorAll('#sp-dir button').forEach(x=>x.classList.toggle('sel',+x.dataset.v===dv));document.getElementById('sp-open').value=Math.abs(+s.due||0);window.scrollTo(0,0);});
  document.getElementById('sp-save').onclick=async()=>{
   const name=document.getElementById('sp-name').value.trim();
   const m=document.getElementById('sp-m');
   if(!name){m.innerHTML='<div class="msg err">اكتب اسم المورد</div>';return;}
-  const body={name,phone:document.getElementById('sp-phone').value.trim(),opening_balance:+document.getElementById('sp-open').value||0};
+  const body={name,phone:document.getElementById('sp-phone').value.trim(),opening_balance:Math.abs(+document.getElementById('sp-open').value||0)*DIRV};
   const r=EDIT?await sb.from('pest_suppliers').update(body).eq('id',EDIT):await sb.from('pest_suppliers').insert({name:body.name,phone:body.phone,opening_balance:body.opening_balance,created_by:me.id});
   if(r.error){m.innerHTML='<div class="msg err">'+esc(r.error.message)+'</div>';return;}
   suppliersPage(back);
