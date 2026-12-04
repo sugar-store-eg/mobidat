@@ -1223,7 +1223,7 @@ async function suppliersPage(back){
  document.querySelectorAll('[data-pr]').forEach(b=>b.onclick=()=>supplierDetail(b.dataset.pr,()=>suppliersPage(back)));
  document.getElementById('sp-rep').onclick=()=>purchasesReport(()=>suppliersPage(back));
  let EDIT=null;
- document.querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>{const s=list.find(x=>x.supplier_id===b.dataset.ed);if(!s)return;EDIT=s.supplier_id;document.getElementById('sp-name').value=s.name||'';document.getElementById('sp-phone').value=s.phone||'';const dv=(+s.due||0)<0?-1:1;DIRV=dv;document.querySelectorAll('#sp-dir button').forEach(x=>x.classList.toggle('sel',+x.dataset.v===dv));document.getElementById('sp-open').value=Math.abs(+s.due||0);window.scrollTo(0,0);});
+ document.querySelectorAll('[data-ed]').forEach(b=>b.onclick=async()=>{const s=list.find(x=>x.supplier_id===b.dataset.ed);if(!s)return;EDIT=s.supplier_id;document.getElementById('sp-name').value=s.name||'';document.getElementById('sp-phone').value=s.phone||'';let obv=0;try{const ob=await sb.from('pest_suppliers').select('opening_balance').eq('id',EDIT).maybeSingle();obv=+((ob.data&&ob.data.opening_balance)||0);}catch(e){}const dv=obv<0?-1:1;DIRV=dv;document.querySelectorAll('#sp-dir button').forEach(x=>x.classList.toggle('sel',+x.dataset.v===dv));document.getElementById('sp-open').value=Math.abs(obv);window.scrollTo(0,0);});
  document.getElementById('sp-save').onclick=async()=>{
   const name=document.getElementById('sp-name').value.trim();
   const m=document.getElementById('sp-m');
