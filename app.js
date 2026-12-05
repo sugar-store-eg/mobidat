@@ -1676,6 +1676,7 @@ async function storeHome(){
   {ic:'📝',label:'طلبات العملاء',fn:()=>ordersPage(storeHome)},
   {ic:'📁',label:'الفواتير',fn:()=>invoicesByDay(storeHome)},
   {ic:'📉',label:'نواقص المخزن',fn:()=>lowStock(storeHome)},
+  {ic:'📦',label:'رصّات الصنف',fn:()=>batchList(storeHome)},
   {ic:'⏳',label:'صلاحية قريبة',fn:()=>expirySoon(storeHome)},
   {ic:'↩️',label:'المرتجع المتوقع',fn:()=>expectedReturns(storeHome)}],storeHome)),
  homeBtn('💵','الكاش','استلام كاش العربيات والمرتب',()=>groupPage('الكاش','فلوس العربيات ومرتبك',[
@@ -1976,24 +1977,40 @@ async function receiveReturns(truckId,back){
  };
 }
 
+function batchDays(d){if(!d)return null;const t=new Date(String(d)+'T00:00:00');const n=new Date();n.setHours(0,0,0,0);return Math.round((t-n)/864e5);}
+function batchExp(d){const k=batchDays(d);if(k===null)return '<span class="cph">من غير صلاحية</span>';if(k<0)return '<b style="color:var(--redInk)">خلصت صلاحيتها</b>';if(k<=60)return '<b style="color:var(--red)">باقي '+k+' يوم</b>';return '<span class="cph">باقي '+k+' يوم</span>';}
+async function batchList(back){
+ const [{data:bs},{data:tl}]=await Promise.all([
+  sb.from('pest_batches').select('*, pest_products(name,unit), pest_suppliers(name)').order('expiry_date',{ascending:true,nullsFirst:false}).limit(2000),
+  sb.from('pest_truck_lots').select('product_id,qty_remaining,unit_cost,expiry_date,pest_products(name,unit)').gt('qty_remaining',0).limit(2000)]);
+ const rows=(bs||[]).filter(b=>+b.qty_remaining>0);
+ const byP={};
+ rows.forEach(b=>{const k=b.product_id;const x=byP[k]||(byP[k]={name:(b.pest_products&&b.pest_products.name)||'—',unit:(b.pest_products&&b.pest_products.unit)||'',qty:0,val:0,next:null,batches:[]});x.qty+=+b.qty_remaining;x.val+=(+b.qty_remaining)*(+b.unit_cost);x.batches.push({sup:(b.pest_suppliers&&b.pest_suppliers.name)||'مورد',qty:+b.qty_remaining,cost:+b.unit_cost,rec:b.received_at,exp:b.expiry_date});if(b.expiry_date&&(!x.next||String(b.expiry_date)<String(x.next)))x.next=b.expiry_date;});
+ const list=Object.values(byP).sort((a,b)=>String(a.next||'9999').localeCompare(String(b.next||'9999')));
+ const totVal=rows.reduce((t,b)=>t+(+b.qty_remaining)*(+b.unit_cost),0);
+ const soon=rows.filter(b=>{const k=batchDays(b.expiry_date);return k!==null&&k<=60;});
+ const onTruck={};(tl||[]).forEach(t=>{const k=t.product_id;const x=onTruck[k]||(onTruck[k]={name:(t.pest_products&&t.pest_products.name)||'—',qty:0,next:null});x.qty+=+t.qty_remaining;if(t.expiry_date&&(!x.next||String(t.expiry_date)<String(x.next)))x.next=t.expiry_date;});
+ shell('رصّات الصنف',`<button class="back" id="bk">→ رجوع</button>
+ <div class="card"><h2>📦 رصّات الصنف</h2>
+  <div class="msg ok" style="font-size:16px">${rows.length} دفعة في المخزن · قيمتها ${money(totVal)}${soon.length?' · <b style="color:var(--redInk)">'+soon.length+' دفعة قربت تنتهي</b>':''}</div>
+  ${list.length?list.map(x=>`<div class="prw"><div class="pn">${esc(x.name)} <span class="cph">${fmt(x.qty)} ${esc(x.unit)}</span></div><div class="cph">قيمة المخزون ${money(x.val)}${x.next?' · أقرب انتهاء '+esc(fmtDate(x.next)):''}</div>${x.batches.map(b=>`<div style="margin-top:8px;padding-right:10px;border-right:3px solid var(--line)"><div class="small"><b>${esc(b.sup)}</b> · ${fmt(b.qty)} · ${money(b.cost)} للوحدة</div><div class="cph">استلام ${esc(fmtDate(b.rec))} · ${batchExp(b.exp)}</div></div>`).join('')}</div>`).join(''):'<p class="small" style="text-align:center;padding:14px">مفيش دفعات في المخزن لسه.</p>'}
+  ${Object.keys(onTruck).length?'<h2 style="font-size:15px;margin-top:14px">على العربيات</h2>'+Object.values(onTruck).map(x=>`<div class="cph" style="margin-top:6px">${esc(x.name)} · ${fmt(x.qty)}${x.next?' · أقرب انتهاء '+esc(fmtDate(x.next)):''}</div>`).join(''):''}
+ </div>`);
+ document.getElementById('bk').onclick=back;
+}
 async function expirySoon(back){
- let rows=[];
- try{const r=await sb.from('pest_v_expiry').select('*').order('expiry');rows=r.data||[];}catch(e){}
- rows=rows.filter(r=>+r.qty_left>0);
- const soon=rows.filter(r=>+r.days_left<=90).sort((a,b)=>a.days_left-b.days_left);
- const body=soon.length?soon.map(r=>{
- const d=+r.days_left, col=d<0?'var(--redInk)':(d<=30?'var(--red)':'var(--accInk)');
- const lab=d<0?'خلصت صلاحيتها':'باقي '+d+' يوم';
- return `<tr><td><b>${esc(r.name)}</b><div class="cph">${esc(r.truck_name||'')}</div></td><td class="small">${esc(String(r.expiry))}</td><td style="color:${col}"><b>${lab}</b></td><td>${fmt(r.qty_left)} ${esc(r.unit||'')}</td></tr>`;
- }).join(''):'<tr><td colspan="4">مفيش حاجة قربت تنتهي 👌</td></tr>';
+ const {data:bs}=await sb.from('pest_batches').select('*, pest_products(name,unit)').gt('qty_remaining',0).not('expiry_date','is',null).order('expiry_date').limit(2000);
+ const {data:tl}=await sb.from('pest_truck_lots').select('*, pest_products(name,unit)').gt('qty_remaining',0).not('expiry_date','is',null).order('expiry_date').limit(2000);
+ const all=[...(bs||[]).map(b=>({name:(b.pest_products&&b.pest_products.name)||'—',unit:(b.pest_products&&b.pest_products.unit)||'',where:'المخزن',expiry:b.expiry_date,qty:+b.qty_remaining})),...(tl||[]).map(t=>({name:(t.pest_products&&t.pest_products.name)||'—',unit:(t.pest_products&&t.pest_products.unit)||'',where:'عربية',expiry:t.expiry_date,qty:+t.qty_remaining}))].filter(r=>r.qty>0);
+ const soon=all.filter(r=>{const k=batchDays(r.expiry);return k!==null&&k<=90;}).sort((a,b)=>String(a.expiry).localeCompare(String(b.expiry)));
+ const body=soon.length?soon.map(r=>{const d=batchDays(r.expiry);const col=d<0?'var(--redInk)':(d<=30?'var(--red)':'var(--accInk)');const lab=d<0?'خلصت صلاحيتها':'باقي '+d+' يوم';return `<tr><td><b>${esc(r.name)}</b><div class="cph">${esc(r.where)}</div></td><td class="small">${esc(String(r.expiry))}</td><td style="color:${col}"><b>${lab}</b></td><td>${fmt(r.qty)} ${esc(r.unit||'')}</td></tr>`;}).join(''):'<tr><td colspan="4">مفيش حاجة قربت تنتهي 👌</td></tr>';
  shell('الصلاحية',`<button class="back" id="bk">→ رجوع</button>
  <div class="card"><h2>بضاعة قربت تنتهي (٩٠ يوم)</h2>
- <p class="small" style="margin-bottom:8px">بيتحسب من تاريخ الانتهاء اللي بيتكتب وقت تحميل العربية. الأقدم انتهاءً بيتقدم أول (FIFO).</p>
+ <p class="small" style="margin-bottom:8px">بيتحسب من تاريخ الانتهاء اللي بيتسجل مع كل دفعة، والبيع بيخصم الأقرب للانتهاء الأول.</p>
  <table><tr><th>الصنف</th><th>الانتهاء</th><th>الباقي</th><th>الكمية</th></tr>${body}</table>
  </div>`);
  document.getElementById('bk').onclick=back;
 }
-
 async function storeStocks(back){
  const [{data:ws},{data:ts},{data:ps},{data:lds},{data:sls},{data:rts},{data:bys},{data:sps}]=await Promise.all([
  sb.from('pest_v_warehouse_stock').select('*').order('name'),
@@ -2694,6 +2711,7 @@ async function creditNew(inv,its,back){
  if(e2){document.getElementById('cm').innerHTML='<div class="msg err">البنود ما اتحفظتش — كلم الإدارة.</div>';document.getElementById('cs').disabled=false;return;}
  if(document.getElementById('ctk').checked){
  for(const x of picked){await sb.from('pest_loads').insert({truck_id:inv.truck_id,product_id:x.r.pid,qty:x.qty,note:'مرتجع عميل - إشعار دائن رقم '+cn.credit_no,created_by:me.id});}
+ try{for(const x of picked){await sb.rpc('pest_batch_return',{p_truck:inv.truck_id,p_product:x.r.pid,p_qty:x.qty,p_ref:cn.id,p_by:me.id});}}catch(e){}
  }
  await auditLog('credit',inv.id,{invoice_no:inv.invoice_no,credit_no:cn.credit_no,total,reason,to_truck:document.getElementById('ctk').checked});
  try{const __u=(await roleUids('owner')).concat(await truckRepUids(inv.truck_id));await notify(__u,'credit_note','إشعار دائن رقم '+cn.credit_no,'على فاتورة '+inv.invoice_no+' بقيمة '+money(total),inv.id,null);}catch(e){}
