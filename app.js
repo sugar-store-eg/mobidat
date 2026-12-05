@@ -1204,13 +1204,15 @@ function dueTxt(d){
 async function suppliersPage(back){
  const {data}=await sb.from('pest_v_supplier_balance').select('*').order('name');
  const list=data||[];
+ const __mn=((await sb.from('pest_suppliers').select('id,is_main')).data||[]).filter(x=>x.is_main).map(x=>x.id);
+ const __isOwner=profile&&profile.role==='owner';
  shell('الموردين',`<button class="back" id="bk">→ رجوع</button>
  <div class="card"><h2>🏭 الموردين</h2>
   <p class="small">اكتب رصيد المورد: إما فلوس عليك له، أو فلوس ليك عنده.</p>
   ${list.length?list.map(s=>`<div class="item" style="text-align:right">
-   <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><b style="font-size:17px">${esc(s.name)}</b><span class="cph" style="margin:0">${s.inv_count} فاتورة</span></div>
+   <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><b style="font-size:17px">${esc(s.name)}${__mn.includes(s.supplier_id)?' ⭐':''}</b><span class="cph" style="margin:0">${s.inv_count} فاتورة</span></div>
    <div style="font-weight:800;margin-top:6px;font-size:15px;color:${(+s.due||0)>0.001?'#c00':'#0a7a4a'}">${dueTxt(s.due)}</div>
-   <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="opn2" data-pr="${s.supplier_id}">📂 افتح المورد</button><button class="opn2" data-ed="${s.supplier_id}">تعديل</button></div>
+   <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="opn2" data-pr="${s.supplier_id}">📂 افتح المورد</button><button class="opn2" data-ed="${s.supplier_id}">تعديل</button>${__isOwner?(__mn.includes(s.supplier_id)?`<button class="opn2" data-mn="0">⭐ المورد الرئيسي · شيل العلامة</button>`:`<button class="opn2" data-mn="${s.supplier_id}">⭐ خليه المورد الرئيسي</button>`):''}</div>
   </div>`).join(''):'<p class="small">مفيش موردين لسه.</p>'}
   <button class="big" id="sp-rep" style="margin:6px 0 4px;padding:13px;justify-content:center">📊 تقرير المشتريات</button>
   <div style="margin-top:12px"><label>اسم المورد</label><input id="sp-name"><label>الموبايل</label><input id="sp-phone" inputmode="tel"><label>الرصيد الافتتاحي</label>
@@ -1222,6 +1224,7 @@ async function suppliersPage(back){
  document.querySelectorAll('#sp-dir button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#sp-dir button').forEach(x=>x.classList.remove('sel'));b.classList.add('sel');DIRV=+b.dataset.v;});
  document.querySelectorAll('[data-pr]').forEach(b=>b.onclick=()=>supplierDetail(b.dataset.pr,()=>suppliersPage(back)));
  document.getElementById('sp-rep').onclick=()=>purchasesReport(()=>suppliersPage(back));
+ document.querySelectorAll('[data-mn]').forEach(b=>b.onclick=async()=>{const v=b.dataset.mn;const r1=await sb.from('pest_suppliers').update({is_main:false}).eq('is_main',true);if(r1.error){alert(r1.error.message);return;}if(v!=='0'){const r2=await sb.from('pest_suppliers').update({is_main:true}).eq('id',v);if(r2.error){alert(r2.error.message);return;}}suppliersPage(back);});
  let EDIT=null;
  document.querySelectorAll('[data-ed]').forEach(b=>b.onclick=async()=>{const s=list.find(x=>x.supplier_id===b.dataset.ed);if(!s)return;EDIT=s.supplier_id;document.getElementById('sp-name').value=s.name||'';document.getElementById('sp-phone').value=s.phone||'';let obv=0;try{const ob=await sb.from('pest_suppliers').select('opening_balance').eq('id',EDIT).maybeSingle();obv=+((ob.data&&ob.data.opening_balance)||0);}catch(e){}const dv=obv<0?-1:1;DIRV=dv;document.querySelectorAll('#sp-dir button').forEach(x=>x.classList.toggle('sel',+x.dataset.v===dv));document.getElementById('sp-open').value=Math.abs(obv);window.scrollTo(0,0);});
  document.getElementById('sp-save').onclick=async()=>{
@@ -1502,7 +1505,7 @@ async function purchaseNew(back,presetSup){
    const newA=(oldQ>0&&oldA>0)?((oldQ*oldA)+(l.qty*l.cost))/(oldQ+l.qty):l.cost;
    await sb.from('pest_products').update({avg_cost:Math.round(newA*1000)/1000}).eq('id',l.pid);
    if(pr.data&&l.cost>+pr.data.price+0.001)warns.push(pr.data.name+' — شراء '+fmt(l.cost)+' · بيع '+fmt(pr.data.price));
-   const wi=await sb.from('pest_warehouse_in').insert({product_id:l.pid,qty:l.qty,note:'فاتورة مشتريات رقم '+inv.inv_no});
+   const wi=await sb.from('pest_warehouse_in').insert({product_id:l.pid,qty:l.qty,supplier_id:hid.value,note:'فاتورة مشتريات رقم '+inv.inv_no});
    if(wi.error){m.innerHTML='<div class="msg err">'+esc(wi.error.message)+'</div>';return;}
   }
   m.innerHTML='<div class="msg ok">اتحفظت الفاتورة رقم '+inv.inv_no+' ونزلت المخزن ✔</div>'+(presetSup?'<button class="big" id="p-back" style="margin-top:8px;padding:12px;justify-content:center">→ رجوع للمورد</button>':'')+(warns.length?'<div class="msg err" style="text-align:right"><b>تنبيه: سعر الشراء أعلى من سعر البيع</b><br>'+warns.map(w=>esc(w)).join('<br>')+'</div>':'');
@@ -1707,6 +1710,8 @@ async function moveStock(kind,back,fixedTruck){
  const ftCol=(function(){const i=trucks.findIndex(t=>t.id===fixedTruck);return ['var(--g)','var(--accInk)','#1d4ed8','#7c3aed'][(i<0?0:i)%4];})();
  const titles={load:'تحميل عربية',ret:'مرتجع من عربية',win:'توريد للمخزن'};
  let avail={};
+ let __sups=[];
+ if(kind==='win'){__sups=(await sb.from('pest_suppliers').select('id,name,is_main').eq('active',true).order('name')).data||[];}
  if(kind!=='win'){
  const {data}=await sb.from(kind==='load'?'pest_v_warehouse_stock':'pest_v_truck_stock').select('*');
  (data||[]).forEach(r=>{avail[(kind==='load'?r.product_id:r.truck_id+'|'+r.product_id)]=r;});
@@ -1726,6 +1731,7 @@ async function moveStock(kind,back,fixedTruck){
  <div class="qty"><button type="button" id="mn">−</button><input id="m-q" type="number" min="1" step="1" value="1" inputmode="decimal"><button type="button" id="pl">+</button></div>
  ${kind==='load'?'<label>كمية زيادة (احتياطي فوق المخطط)</label><input id="m-x" type="number" min="0" step="0.5" value="0" inputmode="decimal">':''}
  ${kind==='load'?'<label>تاريخ الانتهاء (مش شرط — بيساعد في التنبيه للصلاحية)</label><input id="m-e" type="date">':''}
+ ${kind==='win'?(__sups.length?'<label>المورد (لازم تختار)</label><select id="m-sup"><option value="">اختار المورد</option>'+__sups.map(x=>'<option value="'+x.id+'">'+esc(x.name)+(x.is_main?' ⭐':'')+'</option>').join('')+'</select>':'<div class="msg err">مفيش موردين لسه. ضيف المورد الأول من شاشة الموردين وبعدها سجّل التوريد.</div>'):''}
  ${kind==='win'?'<label>ملاحظة (مش شرط)</label><input id="m-n" placeholder="مثال: رصيد أول المدة">':''}
  <div id="mm"></div>
  <button class="big go" id="m-s">سجّل</button>
@@ -1802,7 +1808,7 @@ async function moveStock(kind,back,fixedTruck){
  if(kind==='load'){const __e=document.getElementById('m-e');table='pest_loads';body={truck_id:document.getElementById('m-t').value,product_id:document.getElementById('m-p').value,qty,created_by:me.id,expiry:(__e&&__e.value)?__e.value:null};
  const r=avail[body.product_id]; if(r&&(qty+extra)> +r.qty){document.getElementById('mm').innerHTML='<div class="msg err">الكمية + الزيادة أكتر من رصيد المخزن ('+fmt(r.qty)+').</div>';return;}}
  if(kind==='ret'){table='pest_returns';body={truck_id:document.getElementById('m-t').value,product_id:document.getElementById('m-p').value,qty,created_by:me.id};}
- if(kind==='win'){table='pest_warehouse_in';body={product_id:document.getElementById('m-p').value,qty,note:document.getElementById('m-n').value.trim(),created_by:me.id};}
+ if(kind==='win'){const __sv=(document.getElementById('m-sup')||{}).value;if(!__sv){document.getElementById('mm').innerHTML='<div class="msg err">اختار المورد الأول. لازم كل توريد يتسجل على مورد.</div>';return;}table='pest_warehouse_in';body={product_id:document.getElementById('m-p').value,qty,supplier_id:__sv,note:document.getElementById('m-n').value.trim(),created_by:me.id};}
  const {error}=await sb.from(table).insert(body);
  if(error){document.getElementById('mm').innerHTML='<div class="msg err">ما اتسجلش: '+esc(error.message)+'</div>';return;}
  if(kind==='load'&&extra>0){const ex=await sb.from('pest_loads').insert({truck_id:body.truck_id,product_id:body.product_id,qty:extra,created_by:me.id,expiry:body.expiry,note:'زيادة'});if(ex.error){document.getElementById('mm').innerHTML='<div class="msg err">التحميل اتسجل بس بند الزيادة ما اتسجلش: '+esc(ex.error.message)+'</div>';return;}}
@@ -1982,13 +1988,17 @@ async function expirySoon(back){
 }
 
 async function storeStocks(back){
- const [{data:ws},{data:ts},{data:ps},{data:lds},{data:sls},{data:rts}]=await Promise.all([
+ const [{data:ws},{data:ts},{data:ps},{data:lds},{data:sls},{data:rts},{data:bys},{data:sps}]=await Promise.all([
  sb.from('pest_v_warehouse_stock').select('*').order('name'),
  sb.from('pest_v_truck_stock').select('*').order('name'),
  sb.from('pest_products').select('id,name,unit,price'),
  sb.from('pest_loads').select('truck_id,product_id,qty,created_at'),
  sb.from('pest_invoice_items').select('product_id,qty,unit_price,pest_invoices!inner(truck_id,created_at)').eq('pest_invoices.delivered',true),
- sb.from('pest_returns').select('truck_id,product_id,qty,created_at')]);
+ sb.from('pest_returns').select('truck_id,product_id,qty,created_at'),
+ sb.from('pest_v_wh_by_supplier').select('*'),
+ sb.from('pest_suppliers').select('id,name,is_main')]);
+ const mainSup=(sps||[]).find(x=>x.is_main);
+ const supName={};(sps||[]).forEach(x=>{supName[x.id]=x.name;});
  const price={},pname={},punit={};(ps||[]).forEach(p=>{price[p.id]=+p.price||0;pname[p.id]=p.name;punit[p.id]=p.unit;});
  const today=cairoDay(new Date()),lt={},st={};
  (lds||[]).forEach(r=>{if(cairoDay(new Date(r.created_at))!==today)return;const k=r.truck_id+'|'+r.product_id;lt[k]=(lt[k]||0)+(+r.qty||0);});
@@ -1999,8 +2009,8 @@ async function storeStocks(back){
  const seen={},tl=[];
  (ts||[]).forEach(r=>{if(!seen[r.truck_id]){seen[r.truck_id]=1;tl.push({id:r.truck_id,name:r.truck_name});}});
  tl.sort((a,b)=>String(a.name).localeCompare(String(b.name),'ar'));
- const tabs=[{id:'',name:'🏭 المخزن'}].concat(tl.map(t=>({id:t.id,name:'🚚 '+t.name})));
- let cur='';
+ const tabs=[{id:'M',name:'🏭 '+(mainSup?mainSup.name:'المورد الرئيسي')},{id:'O',name:'📦 موردين تانيين'}].concat(tl.map(t=>({id:t.id,name:'🚚 '+t.name})));
+ let cur='M';
  shell('الأرصدة',`<button class="back" id="bk">→ رجوع</button>
  <div class="card">
  <div class="tabs" id="tabs">${tabs.map((t,i)=>`<button class="tab${i===0?' sel':''}" data-t="${t.id}">${esc(t.name)}</button>`).join('')}</div>
@@ -2016,17 +2026,22 @@ async function storeStocks(back){
  const q=document.getElementById('ss-q');
  const draw=()=>{
  const t=norm(q.value.trim());
- if(cur===''){
- const list=(ws||[]).filter(r=>t?norm(r.name).includes(t):+r.qty>0);
- let n=0,tq=0,tv=0;
- list.forEach(r=>{const qty=+r.qty||0;if(qty>0){n++;tq+=qty;tv+=qty*(price[r.product_id]||0);}});
- document.getElementById('st-n').textContent=fmt(n);
- document.getElementById('st-q').textContent=fmt(tq);
- document.getElementById('st-v').textContent=fmt(tv);
- document.getElementById('st-n-l').textContent='صنف موجود';
- document.getElementById('st-q-l').textContent='إجمالي الكمية';
- document.getElementById('st-v-l').textContent='القيمة (ج.م)';
- document.getElementById('ss-t').innerHTML=list.length?`<table><tr><th>الصنف</th><th>الرصيد</th><th>القيمة</th></tr>`+list.map(r=>{const qty=+r.qty||0;return `<tr><td>${esc(r.name)}</td><td><b>${fmt(qty)}</b> ${esc(r.unit)}</td><td>${qty>0?fmt(qty*(price[r.product_id]||0)):'—'}</td></tr>`;}).join('')+`</table>`:'<p class="small" style="text-align:center;padding:14px">مفيش أصناف هنا.</p>';
+ if(cur==='M'||cur==='O'){
+ const setL=()=>{document.getElementById('st-n-l').textContent='صنف موجود';document.getElementById('st-q-l').textContent='إجمالي الكمية';document.getElementById('st-v-l').textContent='القيمة (ج.م)';};
+ const rowsOf=sid=>(bys||[]).filter(r=>r.supplier_id===sid&&(+r.qty||0)>0&&(!t||norm(r.name).includes(t))).sort((a,b)=>String(a.name).localeCompare(String(b.name),'ar'));
+ const tbl=rows=>`<table><tr><th>الصنف</th><th>الرصيد</th><th>القيمة</th></tr>`+rows.map(r=>{const qty=+r.qty||0;return `<tr><td>${esc(r.name)}</td><td><b>${fmt(qty)}</b> ${esc(r.unit)}</td><td>${fmt(qty*(price[r.product_id]||0))}</td></tr>`;}).join('')+`</table>`;
+ const val=rows=>rows.reduce((a,r)=>a+(+r.qty||0)*(price[r.product_id]||0),0);
+ const put=(rows,html)=>{const pids=new Set(rows.map(r=>r.product_id));document.getElementById('st-n').textContent=fmt(pids.size);document.getElementById('st-q').textContent=fmt(rows.reduce((a,r)=>a+(+r.qty||0),0));document.getElementById('st-v').textContent=fmt(val(rows));setL();document.getElementById('ss-t').innerHTML=html;};
+ if(cur==='M'){
+ if(!mainSup){put([],'<div class="msg warn" style="text-align:center">لسه مفيش مورد رئيسي. يا مالك، حدده من شاشة الموردين (زرار ⭐ جنب اسم المورد).</div>');return;}
+ const rows=rowsOf(mainSup.id);
+ put(rows,rows.length?tbl(rows):'<p class="small" style="text-align:center;padding:14px">مفيش أصناف هنا.</p>');
+ return;
+ }
+ const ids=[...new Set((bys||[]).filter(r=>!mainSup||r.supplier_id!==mainSup.id).map(r=>r.supplier_id))].sort((a,b)=>String(supName[a]||'').localeCompare(String(supName[b]||''),'ar'));
+ const blocks=ids.map(id=>({id,rows:rowsOf(id)})).filter(b=>b.rows.length);
+ const all=blocks.reduce((a,b)=>a.concat(b.rows),[]);
+ put(all,blocks.length?blocks.map(b=>`<div class="item" style="text-align:right;margin-top:10px"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><b style="font-size:16px">🏭 ${esc(supName[b.id]||'مورد')}</b><span class="cph" style="margin:0">${fmt(val(b.rows))} ج.م</span></div>${tbl(b.rows)}</div>`).join(''):'<p class="small" style="text-align:center;padding:14px">مفيش أصناف هنا.</p>');
  return;
  }
  const ids=new Set();
