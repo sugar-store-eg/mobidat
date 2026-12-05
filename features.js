@@ -176,9 +176,13 @@ async function dueCount(){try{const r=await debtData();const isRep=profile&&prof
 /* ---------- 4) صلاحية: الأقرب انتهاءً الأول (FEFO) + تنبيه ---------- */
 const EXP_ALERT=60;
 async function expRows(truckOnly){
- let q=sb.from('pest_v_expiry').select('truck_id,truck_name,product_id,name,unit,expiry,qty_left,days_left').gt('qty_left',0).order('expiry');
- if(truckOnly)q=q.eq('truck_id',truckOnly);
- const {data}=await q;return data||[];
+ const [{data:bs},{data:tl}]=await Promise.all([
+  sb.from('pest_batches').select('product_id,qty_remaining,expiry_date,pest_products(name,unit)').gt('qty_remaining',0).not('expiry_date','is',null),
+  sb.from('pest_truck_lots').select('product_id,qty_remaining,expiry_date,truck_id,pest_trucks(name),pest_products(name,unit)').gt('qty_remaining',0).not('expiry_date','is',null)]);
+ const out=[];
+ (bs||[]).forEach(b=>{if(truckOnly)return;const pr=b.pest_products||{};out.push({truck_id:null,truck_name:'المخزن',product_id:b.product_id,name:pr.name,unit:pr.unit,expiry:b.expiry_date,qty_left:+b.qty_remaining,days_left:batchDays(b.expiry_date)});});
+ (tl||[]).forEach(t=>{if(truckOnly&&t.truck_id!==truckOnly)return;const pr=t.pest_products||{};out.push({truck_id:t.truck_id,truck_name:(t.pest_trucks&&t.pest_trucks.name)||'عربية',product_id:t.product_id,name:pr.name,unit:pr.unit,expiry:t.expiry_date,qty_left:+t.qty_remaining,days_left:batchDays(t.expiry_date)});});
+ return out;
 }
 function expTag(d){return d<0?`<b style="color:var(--redInk)">خلصت صلاحيتها من ${-d} يوم</b>`:(d<=30?`<b style="color:var(--red)">باقي ${d} يوم</b>`:`<b style="color:var(--accInk)">باقي ${d} يوم</b>`);}
 async function expirySoon2(back){
@@ -194,14 +198,14 @@ async function expirySoon2(back){
  ${body||'<p style="margin-top:8px">مفيش حاجة قربت تنتهي 👌</p>'}</div>`);
  document.getElementById('bk').onclick=back;
 }
-window.expirySoon=expirySoon2;
+/* expirySoon stays the batch-aware one from app.js */
 async function expAlert(){
  try{const isRep=profile&&profile.role==='sales';
   const rows=(await expRows(isRep?profile.truck_id:null)).filter(r=>+r.days_left<=EXP_ALERT);
   if(!rows.length)return;
   const gone=rows.filter(r=>+r.days_left<0).length;
   const n=new Set(rows.map(r=>r.product_id+'|'+r.truck_id)).size;
-  putAlert(alertCard('eal','⏳ بضاعة قربت تنتهي',[n+' صنف صلاحيته '+EXP_ALERT+' يوم أو أقل'+(gone?' ('+gone+' دفعة منتهية فعلاً)':'')+'.'],()=>expirySoon2(window.__lowBack||ownerHome)));
+  putAlert(alertCard('eal','⏳ بضاعة قربت تنتهي',[n+' صنف صلاحيته '+EXP_ALERT+' يوم أو أقل'+(gone?' ('+gone+' دفعة منتهية فعلاً)':'')+'.'],()=>expirySoon(window.__lowBack||ownerHome)));
  }catch(e){}
 }
 async function expHint(){
