@@ -1977,19 +1977,19 @@ function batchExp(d){const k=batchDays(d);if(k===null)return '<span class="cph">
 async function batchList(back){
  const [{data:bs},{data:tl}]=await Promise.all([
   sb.from('pest_batches').select('*, pest_products(name,unit), pest_suppliers(name)').order('expiry_date',{ascending:true,nullsFirst:false}).limit(2000),
-  sb.from('pest_truck_lots').select('product_id,qty_remaining,unit_cost,expiry_date,pest_products(name,unit)').gt('qty_remaining',0).limit(2000)]);
+  sb.from('pest_truck_lots').select('product_id,qty_remaining,unit_cost,expiry_date,truck_id,pest_trucks(name),pest_products(name,unit)').gt('qty_remaining',0).order('expiry_date',{ascending:true,nullsFirst:false}).limit(2000)]);
  const rows=(bs||[]).filter(b=>+b.qty_remaining>0);
  const byP={};
  rows.forEach(b=>{const k=b.product_id;const x=byP[k]||(byP[k]={name:(b.pest_products&&b.pest_products.name)||'—',unit:(b.pest_products&&b.pest_products.unit)||'',qty:0,val:0,next:null,batches:[]});x.qty+=+b.qty_remaining;x.val+=(+b.qty_remaining)*(+b.unit_cost);x.batches.push({sup:(b.pest_suppliers&&b.pest_suppliers.name)||'مورد',qty:+b.qty_remaining,cost:+b.unit_cost,rec:b.received_at,exp:b.expiry_date});if(b.expiry_date&&(!x.next||String(b.expiry_date)<String(x.next)))x.next=b.expiry_date;});
  const list=Object.values(byP).sort((a,b)=>String(a.next||'9999').localeCompare(String(b.next||'9999')));
  const totVal=rows.reduce((t,b)=>t+(+b.qty_remaining)*(+b.unit_cost),0);
  const soon=rows.filter(b=>{const k=batchDays(b.expiry_date);return k!==null&&k<=60;});
- const onTruck={};(tl||[]).forEach(t=>{const k=t.product_id;const x=onTruck[k]||(onTruck[k]={name:(t.pest_products&&t.pest_products.name)||'—',qty:0,next:null});x.qty+=+t.qty_remaining;if(t.expiry_date&&(!x.next||String(t.expiry_date)<String(x.next)))x.next=t.expiry_date;});
+ const onTruck={};(tl||[]).forEach(t=>{const k=t.product_id;const x=onTruck[k]||(onTruck[k]={name:(t.pest_products&&t.pest_products.name)||'—',unit:(t.pest_products&&t.pest_products.unit)||'',qty:0,next:null,lots:[]});x.qty+=+t.qty_remaining;x.lots.push({qty:+t.qty_remaining,cost:+t.unit_cost,exp:t.expiry_date,truck:(t.pest_trucks&&t.pest_trucks.name)||''});if(t.expiry_date&&(!x.next||String(t.expiry_date)<String(x.next)))x.next=t.expiry_date;});
  shell('رصّات الصنف',`<button class="back" id="bk">→ رجوع</button>
  <div class="card"><h2>📦 رصّات الصنف</h2>
   <div class="msg ok" style="font-size:16px">${rows.length} دفعة في المخزن · قيمتها ${money(totVal)}${soon.length?' · <b style="color:var(--redInk)">'+soon.length+' دفعة قربت تنتهي</b>':''}</div>
   ${list.length?list.map(x=>`<div class="prw"><div class="pn">${esc(x.name)} <span class="cph">${fmt(x.qty)} ${esc(x.unit)}</span></div><div class="cph">قيمة المخزون ${money(x.val)}${x.next?' · أقرب انتهاء '+esc(fmtDate(x.next)):''}</div>${x.batches.map(b=>`<div style="margin-top:8px;padding-right:10px;border-right:3px solid var(--line)"><div class="small"><b>${esc(b.sup)}</b> · ${fmt(b.qty)} · ${money(b.cost)} للوحدة</div><div class="cph">استلام ${esc(fmtDate(b.rec))} · ${batchExp(b.exp)}</div></div>`).join('')}</div>`).join(''):'<p class="small" style="text-align:center;padding:14px">مفيش دفعات في المخزن لسه.</p>'}
-  ${Object.keys(onTruck).length?'<h2 style="font-size:15px;margin-top:14px">على العربيات</h2>'+Object.values(onTruck).map(x=>`<div class="cph" style="margin-top:6px">${esc(x.name)} · ${fmt(x.qty)}${x.next?' · أقرب انتهاء '+esc(fmtDate(x.next)):''}</div>`).join(''):''}
+  ${Object.keys(onTruck).length?'<h2 style="font-size:15px;margin-top:14px">على العربيات</h2>'+Object.values(onTruck).map(x=>`<div class="prw"><div class="pn">${esc(x.name)} <span class="cph">${fmt(x.qty)} ${esc(x.unit)}</span></div><div class="cph">${x.next?'أقرب انتهاء '+esc(fmtDate(x.next)):'من غير صلاحية'}</div>${x.lots.sort((a,b)=>String(a.exp||'9999').localeCompare(String(b.exp||'9999'))).map(l=>`<div style="margin-top:8px;padding-right:10px;border-right:3px solid var(--line)"><div class="small"><b>${fmt(l.qty)}</b> · ${money(l.cost)} للوحدة</div><div class="cph">${l.truck?esc(l.truck)+' · ':''}${batchExp(l.exp)}</div></div>`).join('')}</div>`).join(''):''}
  </div>`);
  document.getElementById('bk').onclick=back;
 }
