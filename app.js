@@ -890,7 +890,8 @@ async function saleNew(preset){
  const prevBal=await custBal(cid);
  const {data:inv,error:e1}=await sb.from('pest_invoices').insert({truck_id:profile.truck_id,customer_id:cid,payment_type:ptype,pay_method:pmethod,paid_amount:paid,total,created_by:me.id,delivered:false,prev_balance:prevBal}).select().single();
  if(e1){document.getElementById('fm').innerHTML='<div class="msg err">الفاتورة ما اتسجلتش: '+esc(e1.message)+'</div>';document.getElementById('save').disabled=false;return;}
- const {error:e2}=await sb.from('pest_invoice_items').insert(rows.map(r=>({...r,invoice_id:inv.id,cost_price:+((products.find(p=>p.id===r.product_id)||{}).avg_cost||0)})));
+ const {data:__its2,error:e2}=await sb.from('pest_invoice_items').insert(rows.map(r=>({...r,invoice_id:inv.id,cost_price:+((products.find(p=>p.id===r.product_id)||{}).avg_cost||0)}))).select('id,product_id,qty');
+ if(!e2&&__its2){try{for(const __i of __its2){const {data:__c}=await sb.rpc('pest_batch_sell',{p_truck:inv.truck_id,p_product:__i.product_id,p_qty:__i.qty,p_ref:__i.id,p_by:me.id});if(__c&&+__c>0)await sb.from('pest_invoice_items').update({cost_price:+__c}).eq('id',__i.id);}}catch(e){}}
  if(e2){document.getElementById('save').disabled=false;document.getElementById('fm').innerHTML='<div class="msg err">الأصناف ما اتسجلتش. الفاتورة لسه معلقة، راجع الإدارة.</div>';return;}
  const {error:edlv}=await sb.from('pest_invoices').update({delivered:true}).eq('id',inv.id);
  if(edlv){document.getElementById('save').disabled=false;document.getElementById('fm').innerHTML='<div class="msg err">الفاتورة اتسجلت معلقة، التسليم ما اتسجلش: '+esc(edlv.message)+'</div>';return;}
@@ -1467,7 +1468,8 @@ async function purchaseNew(back,presetSup){
   const d=document.createElement('div');d.className='pi item';
   d.innerHTML=`<div style="display:flex;gap:8px;align-items:center"><input type="hidden" class="pd"><div class="pk-host" style="flex:1"></div><button class="del">مسح ✕</button></div>
   <div style="display:flex;gap:8px;margin-top:8px"><div style="flex:1"><span class="small">الكمية</span><input class="q" type="number" min="0" step="1" value="1" inputmode="decimal"></div>
-  <div style="flex:1"><span class="small">سعر الشراء</span><input class="c" type="number" min="0" step="0.25" inputmode="decimal" placeholder="0"></div></div>`;
+  <div style="flex:1"><span class="small">سعر الشراء</span><input class="c" type="number" min="0" step="0.25" inputmode="decimal" placeholder="0"></div></div>
+  <div style="margin-top:8px"><span class="small">تاريخ الانتهاء (اختياري)</span><input class="e" type="date"></div>`;
   const pd=d.querySelector('.pd');
   const pk=picker(pd,popts,()=>{const v=SP[pd.value];const c=d.querySelector('.c');if(v!=null&&(!(+c.value>0)||c.dataset.auto==='1')){c.value=v;c.dataset.auto='1';}calc();},'اختار الصنف');
   if(popts.length)pd.value=popts[0].v;
@@ -1486,7 +1488,7 @@ async function purchaseNew(back,presetSup){
  document.querySelectorAll('#p-pays button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#p-pays button').forEach(x=>x.classList.remove('sel'));b.classList.add('sel');PAYV=b.dataset.v;});
  document.getElementById('p-save').onclick=async()=>{
   const m=document.getElementById('p-m');m.innerHTML='';
-  const lines=[...itemsEl.querySelectorAll('.pi')].map(d=>({pid:d.querySelector('.pd').value,qty:+d.querySelector('.q').value||0,cost:+d.querySelector('.c').value||0})).filter(l=>l.pid&&l.qty>0&&l.cost>=0);
+  const lines=[...itemsEl.querySelectorAll('.pi')].map(d=>({pid:d.querySelector('.pd').value,qty:+d.querySelector('.q').value||0,cost:+d.querySelector('.c').value||0,e:(d.querySelector('.e')&&d.querySelector('.e').value)||null})).filter(l=>l.pid&&l.qty>0&&l.cost>=0);
   if(!hid.value){m.innerHTML='<div class="msg err">اختار المورد الأول</div>';return;}
   if(!lines.length){m.innerHTML='<div class="msg err">ضيف صنف بكمية وسعر شراء</div>';return;}
   const total=lines.reduce((s,l)=>s+l.qty*l.cost,0);
@@ -1507,6 +1509,7 @@ async function purchaseNew(back,presetSup){
    if(pr.data&&l.cost>+pr.data.price+0.001)warns.push(pr.data.name+' — شراء '+fmt(l.cost)+' · بيع '+fmt(pr.data.price));
    const wi=await sb.from('pest_warehouse_in').insert({product_id:l.pid,qty:l.qty,supplier_id:hid.value,note:'فاتورة مشتريات رقم '+inv.inv_no});
    if(wi.error){m.innerHTML='<div class="msg err">'+esc(wi.error.message)+'</div>';return;}
+   try{await sb.rpc('pest_batch_receive',{p_product:l.pid,p_supplier:hid.value,p_qty:l.qty,p_cost:l.cost,p_expiry:l.e||null,p_source:'purchase',p_source_id:inv.id,p_by:me.id});}catch(e){}
   }
   let __spErr=false;try{const __last={};lines.forEach(l=>{__last[l.pid]=l.cost;});const __rows=Object.keys(__last).map(pid=>({supplier_id:hid.value,product_id:pid,price:__last[pid],updated_at:new Date().toISOString(),created_by:me.id}));const __u=await sb.from('pest_supplier_prices').upsert(__rows,{onConflict:'supplier_id,product_id'});if(__u.error)__spErr=true;}catch(e){__spErr=true;}
   m.innerHTML='<div class="msg ok">اتحفظت الفاتورة رقم '+inv.inv_no+' ونزلت المخزن ✔'+(__spErr?'<br><small>سعر المورد في قايمة أسعاره ما اتحدثش، عدّله من أصناف المورد.</small>':'')+'</div>'+(presetSup?'<button class="big" id="p-back" style="margin-top:8px;padding:12px;justify-content:center">→ رجوع للمورد</button>':'')+(warns.length?'<div class="msg err" style="text-align:right"><b>تنبيه: سعر الشراء أعلى من سعر البيع</b><br>'+warns.map(w=>esc(w)).join('<br>')+'</div>':'');
@@ -1646,7 +1649,8 @@ function orderNew(back){
  const prevBal=await custBal(cid);
  const {data:inv,error:e3}=await sb.from('pest_invoices').insert({truck_id:tid,customer_id:cid,payment_type:ptype,pay_method:pmethod,paid_amount:paid,total,created_by:me.id,delivered:false,prev_balance:prevBal}).select().single();
  if(e3){om.innerHTML='<div class="msg err">الطلب اتسجل بس الفاتورة ما اتعملتش ('+esc(e3.message)+'). اعملها من قايمة الطلبات بزرار 🧾.</div>';document.getElementById('o-save').disabled=false;return;}
- const {error:e4}=await sb.from('pest_invoice_items').insert(rows.map(r=>({...r,invoice_id:inv.id,cost_price:+((products.find(p=>p.id===r.product_id)||{}).avg_cost||0)})));
+ const {data:__its4,error:e4}=await sb.from('pest_invoice_items').insert(rows.map(r=>({...r,invoice_id:inv.id,cost_price:+((products.find(p=>p.id===r.product_id)||{}).avg_cost||0)}))).select('id,product_id,qty');
+ if(!e4&&__its4){try{for(const __i of __its4){const {data:__c}=await sb.rpc('pest_batch_sell',{p_truck:inv.truck_id,p_product:__i.product_id,p_qty:__i.qty,p_ref:__i.id,p_by:me.id});if(__c&&+__c>0)await sb.from('pest_invoice_items').update({cost_price:+__c}).eq('id',__i.id);}}catch(e){}}
  if(ptype==='credit'&&paid>0)await sb.from('pest_payments').insert({customer_id:cid,amount:paid,method:pmethod,created_by:me.id,invoice_id:inv.id});
  await sb.from('pest_orders').update({status:'done',invoice_id:inv.id}).eq('id',ord.id);
  try{const __u=(await roleUids('owner')).concat(await roleUids('storekeeper'));await notify(__u,'order_new','طلب عميل جديد 📝',(profile.display_name||'')+' · الإجمالي '+money(total),inv.id,null);}catch(e){}
@@ -1812,6 +1816,8 @@ async function moveStock(kind,back,fixedTruck){
  if(kind==='win'){const __sv=(document.getElementById('m-sup')||{}).value;if(!__sv){document.getElementById('mm').innerHTML='<div class="msg err">اختار المورد الأول. لازم كل توريد يتسجل على مورد.</div>';return;}table='pest_warehouse_in';body={product_id:document.getElementById('m-p').value,qty,supplier_id:__sv,note:document.getElementById('m-n').value.trim(),created_by:me.id};}
  const {error}=await sb.from(table).insert(body);
  if(error){document.getElementById('mm').innerHTML='<div class="msg err">ما اتسجلش: '+esc(error.message)+'</div>';return;}
+ if(kind==='win'){try{const __e2=document.getElementById('m-e');await sb.rpc('pest_batch_receive',{p_product:body.product_id,p_supplier:body.supplier_id,p_qty:qty,p_cost:0,p_expiry:(__e2&&__e2.value)?__e2.value:null,p_source:'supply',p_source_id:null,p_by:me.id});}catch(e){}}
+ if(kind==='load'){try{await sb.rpc('pest_batch_load',{p_truck:body.truck_id,p_product:body.product_id,p_qty:qty,p_by:me.id});}catch(e){}}
  if(kind==='load'&&extra>0){const ex=await sb.from('pest_loads').insert({truck_id:body.truck_id,product_id:body.product_id,qty:extra,created_by:me.id,expiry:body.expiry,note:'زيادة'});if(ex.error){document.getElementById('mm').innerHTML='<div class="msg err">التحميل اتسجل بس بند الزيادة ما اتسجلش: '+esc(ex.error.message)+'</div>';return;}}
  if(kind==='load'){try{const __u=(await truckRepUids(body.truck_id)).concat(await roleUids('owner'));const __tn=(trucks.find(t=>t.id===body.truck_id)||{}).name||'عربية';const __pn=(products.find(p=>p.id===body.product_id)||{}).name||'صنف';await notify(__u,'truck_load','تحميل '+__tn+' 🚚',__pn+' · الكمية '+fmt(qty)+' · بواسطة '+(profile.display_name||''),null,null);}catch(e){}}
  shell('المخزن',`<div class="card done"><div class="tick">✅</div><div class="no">اتسجل</div>
@@ -2207,7 +2213,7 @@ async function addProd(back){
  </div>`}
  <div class="card"><h2>المنتجات (${(data||[]).length})${(data||[]).filter(x=>!(+x.price>0)).length?' · '+(data||[]).filter(x=>!(+x.price>0)).length+' من غير سعر':''}</h2>
  <input id="pr-q" placeholder="🔍 ابحث بالاسم..." style="margin-bottom:10px">
- ${data&&data.length?`<table><tr><th>الاسم</th><th>السعر</th><th>عبوات/كرتونة</th></tr>`+data.map(p=>`<tr class="prow" data-n="${esc(p.name)}"><td>${esc(p.name)}${(+p.price>0)?'':'<div class="cph" style="color:var(--redInk)">من غير سعر</div>'}<div class="cph">${lastTxt(p.id)}</div>${profile.role==='owner'?`<button class="mini bh" data-id="${p.id}">📈 تاريخ الشراء</button>`:''}</td><td>${profile.role==='owner'?`<input class="pp" data-id="${p.id}" type="number" min="0" step="0.5" inputmode="decimal" value="${+p.price||0}" style="width:96px;display:inline-block"> <button class="mini ps" data-id="${p.id}">حفظ</button>`:fmt(p.price)}</td><td>${profile.role==='owner'?`<input class="pkq" data-id="${p.id}" type="number" min="0" step="1" inputmode="numeric" value="${+p.pack_qty||''}" placeholder="—" style="width:70px;display:inline-block">`:(+p.pack_qty||'—')}</td></tr>`).join('')+`</table>${profile.role==='owner'?'<p class="small" style="margin-top:8px">أي تغيير في السعر بيتسجل في سجل التغييرات بالسعر القديم والجديد واسمك والوقت.</p>':''}`:''}
+ ${data&&data.length?`<table class="ptbl"><tr><th>الاسم</th><th>السعر</th><th>عبوات/كرتونة</th></tr>`+data.map(p=>`<tr class="prow" data-n="${esc(p.name)}"><td>${esc(p.name)}${(+p.price>0)?'':'<div class="cph" style="color:var(--redInk)">من غير سعر</div>'}<div class="cph">${lastTxt(p.id)}</div>${profile.role==='owner'?`<button class="mini bh" data-id="${p.id}">📈 تاريخ الشراء</button>`:''}</td><td>${profile.role==='owner'?`<input class="pp" data-id="${p.id}" type="number" min="0" step="0.5" inputmode="decimal" value="${+p.price||0}"><button class="mini ps" data-id="${p.id}">حفظ</button>`:fmt(p.price)}</td><td>${profile.role==='owner'?`<input class="pkq" data-id="${p.id}" type="number" min="0" step="1" inputmode="numeric" value="${+p.pack_qty||''}" placeholder="—">`:(+p.pack_qty||'—')}</td></tr>`).join('')+`</table>${profile.role==='owner'?'<p class="small" style="margin-top:8px">أي تغيير في السعر بيتسجل في سجل التغييرات بالسعر القديم والجديد واسمك والوقت.</p>':''}`:''}
  </div>`);
  document.getElementById('bk').onclick=back;
  document.querySelectorAll('.ps').forEach(b=>b.onclick=async()=>{
