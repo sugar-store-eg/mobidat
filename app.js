@@ -2213,7 +2213,7 @@ async function addProd(back){
  </div>`}
  <div class="card"><h2>المنتجات (${(data||[]).length})${(data||[]).filter(x=>!(+x.price>0)).length?' · '+(data||[]).filter(x=>!(+x.price>0)).length+' من غير سعر':''}</h2>
  <input id="pr-q" placeholder="🔍 ابحث بالاسم..." style="margin-bottom:10px">
- ${data&&data.length?`<table class="ptbl"><tr><th>الاسم</th><th>السعر</th><th>عبوات/كرتونة</th></tr>`+data.map(p=>`<tr class="prow" data-n="${esc(p.name)}"><td>${esc(p.name)}${(+p.price>0)?'':'<div class="cph" style="color:var(--redInk)">من غير سعر</div>'}<div class="cph">${lastTxt(p.id)}</div>${profile.role==='owner'?`<button class="mini bh" data-id="${p.id}">📈 تاريخ الشراء</button>`:''}</td><td>${profile.role==='owner'?`<input class="pp" data-id="${p.id}" type="number" min="0" step="0.5" inputmode="decimal" value="${+p.price||0}"><button class="mini ps" data-id="${p.id}">حفظ</button>`:fmt(p.price)}</td><td>${profile.role==='owner'?`<input class="pkq" data-id="${p.id}" type="number" min="0" step="1" inputmode="numeric" value="${+p.pack_qty||''}" placeholder="—">`:(+p.pack_qty||'—')}</td></tr>`).join('')+`</table>${profile.role==='owner'?'<p class="small" style="margin-top:8px">أي تغيير في السعر بيتسجل في سجل التغييرات بالسعر القديم والجديد واسمك والوقت.</p>':''}`:''}
+ ${data&&data.length?`<div class="plist">`+data.map(p=>`<div class="prow" data-n="${esc(p.name)}"><div class="pn">${esc(p.name)}${(+p.price>0)?'':' <span class="cph" style="color:var(--redInk)">من غير سعر</span>'}</div><div class="cph">${lastTxt(p.id)}</div><div class="pf">${profile.role==='owner'?`<div><span class="small">سعر البيع</span><input class="pp" data-id="${p.id}" type="number" min="0" step="0.5" inputmode="decimal" value="${+p.price||0}"></div><div><span class="small">عبوات/كرتونة</span><input class="pkq" data-id="${p.id}" type="number" min="0" step="1" inputmode="numeric" value="${+p.pack_qty||''}" placeholder="—"></div>`:`<div><span class="small">السعر</span><b>${fmt(p.price)}</b></div><div><span class="small">عبوات/كرتونة</span><b>${+p.pack_qty||'—'}</b></div>`}</div>${profile.role==='owner'?`<div class="pbtns"><button class="mini ps" data-id="${p.id}">حفظ السعر</button><button class="mini bh" data-id="${p.id}">📈 تاريخ الشراء</button></div>`:''}</div>`).join('')+`</div>${profile.role==='owner'?'<p class="small" style="margin-top:8px">أي تغيير في السعر بيتسجل في سجل التغييرات بالسعر القديم والجديد واسمك والوقت.</p>':''}`:''}
  </div>`);
  document.getElementById('bk').onclick=back;
  document.querySelectorAll('.ps').forEach(b=>b.onclick=async()=>{
@@ -2234,7 +2234,7 @@ async function addProd(back){
  });
  const __nm=s=>String(s||'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي');
  document.querySelectorAll('.bh').forEach(b=>b.onclick=()=>{const p=(data||[]).find(x=>x.id===b.dataset.id);buyHist(p.id,p.name,()=>addProd(back));});
- document.getElementById('pr-q').oninput=e=>{const t=__nm(e.target.value.trim());document.querySelectorAll('tr.prow').forEach(r=>{r.style.display=(!t||__nm(r.dataset.n).includes(t))?'':'none';});};
+ document.getElementById('pr-q').oninput=e=>{const t=__nm(e.target.value.trim());document.querySelectorAll('.prow').forEach(r=>{r.style.display=(!t||__nm(r.dataset.n).includes(t))?'':'none';});};
  if(profile.role==='owner'){
  const sph=document.getElementById('sp-pid');
  const sopts=(data||[]).map(p=>({v:p.id,label:p.name,sub:(+p.price>0)?(fmt(p.price)+' ج.م'):'من غير سعر'}));
