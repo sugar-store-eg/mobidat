@@ -1494,7 +1494,7 @@ async function purchaseNew(back,presetSup){
   const ins=await sb.from('pest_purchase_invoices').insert({supplier_id:hid.value,total,paid,payment_type:PAYV,created_by:me.id}).select().single();
   if(ins.error){m.innerHTML='<div class="msg err">'+esc(ins.error.message)+'</div>';return;}
   const inv=ins.data;
-  const it=await sb.from('pest_purchase_items').insert(lines.map(l=>({invoice_id:inv.id,product_id:l.pid,qty:l.qty,unit_cost:l.cost})));
+  const it=await sb.from('pest_purchase_items').insert(lines.map((l,i)=>({invoice_id:inv.id,product_id:l.pid,qty:l.qty,unit_cost:l.cost,line_no:i+1})));
   if(it.error){m.innerHTML='<div class="msg err">'+esc(it.error.message)+'</div>';return;}
   const warns=[];
   for(const l of lines){
@@ -2168,8 +2168,8 @@ async function custPrices(back){
 }
 
 async function buyHist(pid,pname,back){
- const {data}=await sb.from('pest_purchase_items').select('qty,unit_cost,pest_purchase_invoices!inner(created_at,supplier_id,pest_suppliers(name))').eq('product_id',pid);
- const rows=(data||[]).map(r=>({d:r.pest_purchase_invoices.created_at,sup:(r.pest_purchase_invoices.pest_suppliers&&r.pest_purchase_invoices.pest_suppliers.name)||'مورد',sid:r.pest_purchase_invoices.supplier_id,q:+r.qty||0,c:+r.unit_cost||0})).sort((a,b)=>String(b.d).localeCompare(String(a.d)));
+ const {data}=await sb.from('pest_purchase_items').select('qty,unit_cost,line_no,pest_purchase_invoices!inner(created_at,supplier_id,pest_suppliers(name))').eq('product_id',pid);
+ const rows=(data||[]).map(r=>({d:r.pest_purchase_invoices.created_at,ln:+r.line_no||0,sup:(r.pest_purchase_invoices.pest_suppliers&&r.pest_purchase_invoices.pest_suppliers.name)||'مورد',sid:r.pest_purchase_invoices.supplier_id,q:+r.qty||0,c:+r.unit_cost||0})).sort((a,b)=>{const x=String(b.d).localeCompare(String(a.d));return x!==0?x:(b.ln-a.ln);});
  const by={};rows.forEach(r=>{const x=by[r.sid]||(by[r.sid]={sup:r.sup,last:r.c,lastD:r.d,min:r.c,n:0});x.n++;if(r.c<x.min)x.min=r.c;});
  const sums=Object.values(by).sort((a,b)=>a.last-b.last);
  shell('أسعار الشراء',`<button class="back" id="bk">→ رجوع</button>
@@ -2179,8 +2179,8 @@ async function buyHist(pid,pname,back){
  document.getElementById('bk').onclick=back;
 }
 async function addProd(back){
- const [{data},{data:__bi}]=await Promise.all([sb.from('pest_products').select('*').order('name'),sb.from('pest_purchase_items').select('product_id,unit_cost,pest_purchase_invoices!inner(created_at,pest_suppliers(name))')]);
- const LASTB={};(__bi||[]).forEach(r=>{const d=r.pest_purchase_invoices.created_at;if(!LASTB[r.product_id]||String(d)>String(LASTB[r.product_id].d))LASTB[r.product_id]={d,c:+r.unit_cost||0,sup:(r.pest_purchase_invoices.pest_suppliers&&r.pest_purchase_invoices.pest_suppliers.name)||'مورد'};});
+ const [{data},{data:__bi}]=await Promise.all([sb.from('pest_products').select('*').order('name'),sb.from('pest_purchase_items').select('product_id,unit_cost,line_no,pest_purchase_invoices!inner(created_at,pest_suppliers(name))')]);
+ const LASTB={};(__bi||[]).forEach(r=>{const d=String(r.pest_purchase_invoices.created_at),ln=+r.line_no||0,o=LASTB[r.product_id];if(!o||d>o.d||(d===o.d&&ln>=o.ln))LASTB[r.product_id]={d,ln,c:+r.unit_cost||0,sup:(r.pest_purchase_invoices.pest_suppliers&&r.pest_purchase_invoices.pest_suppliers.name)||'مورد'};});
  const lastTxt=pid=>{const x=LASTB[pid];return x?('آخر شراء <b>'+fmt(x.c)+'</b> ج.م · '+esc(x.sup)+' · '+esc(fmtDate(x.d))):'لسه ماتشراش';};
  shell('المخزن',`<button class="back" id="bk">→ رجوع</button>
  ${profile.role==='owner'?`<div class="card"><h2>سعر صنف</h2>
