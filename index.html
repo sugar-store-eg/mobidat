@@ -99,6 +99,14 @@ input:focus,select:focus{outline:none;border-color:var(--g);box-shadow:0 0 0 4px
 table{width:100%;border-collapse:collapse;font-size:14px}
 th,td{padding:11px 7px;border-bottom:1px solid #eef3ef;text-align:right;vertical-align:middle}
 th{color:var(--gray);font-weight:700;font-size:12px;letter-spacing:.2px;background:var(--card2);border-bottom:1px solid var(--line)}
+.ptbl{table-layout:fixed;width:100%}
+.ptbl th,.ptbl td{padding:10px 6px;word-break:break-word}
+.ptbl th:nth-child(1),.ptbl td:nth-child(1){width:46%}
+.ptbl th:nth-child(2),.ptbl td:nth-child(2){width:30%}
+.ptbl th:nth-child(3),.ptbl td:nth-child(3){width:24%}
+.ptbl input.pp,.ptbl input.pkq{width:100%!important;box-sizing:border-box;margin:0}
+.ptbl .ps{width:100%;margin-top:4px}
+.ptbl .bh{width:100%;margin-top:4px}
 td{font-variant-numeric:tabular-nums}
 tr:last-child td{border-bottom:0}
 tbody tr:active{background:var(--card2)}
@@ -317,6 +325,6 @@ body{padding-bottom:86px}
 </div>
 <div id="root"></div>
 <div id="print-root"></div>
-<script src="app.js?v=81"></script><script src="features.js?v=81"></script>
+<script src="app.js?v=82"></script><script src="features.js?v=82"></script>
 </body>
 </html>
