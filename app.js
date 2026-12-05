@@ -1991,7 +1991,7 @@ async function storeStocks(back){
  const [{data:ws},{data:ts},{data:ps},{data:lds},{data:sls},{data:rts},{data:bys},{data:sps}]=await Promise.all([
  sb.from('pest_v_warehouse_stock').select('*').order('name'),
  sb.from('pest_v_truck_stock').select('*').order('name'),
- sb.from('pest_products').select('id,name,unit,price'),
+ sb.from('pest_products').select('id,name,unit,price,supplier_id'),
  sb.from('pest_loads').select('truck_id,product_id,qty,created_at'),
  sb.from('pest_invoice_items').select('product_id,qty,unit_price,pest_invoices!inner(truck_id,created_at)').eq('pest_invoices.delivered',true),
  sb.from('pest_returns').select('truck_id,product_id,qty,created_at'),
@@ -2029,13 +2029,18 @@ async function storeStocks(back){
  if(cur==='M'||cur==='O'){
  const setL=()=>{document.getElementById('st-n-l').textContent='صنف موجود';document.getElementById('st-q-l').textContent='إجمالي الكمية';document.getElementById('st-v-l').textContent='القيمة (ج.م)';};
  const rowsOf=sid=>(bys||[]).filter(r=>r.supplier_id===sid&&(+r.qty||0)>0&&(!t||norm(r.name).includes(t))).sort((a,b)=>String(a.name).localeCompare(String(b.name),'ar'));
- const tbl=rows=>`<table><tr><th>الصنف</th><th>الرصيد</th><th>القيمة</th></tr>`+rows.map(r=>{const qty=+r.qty||0;return `<tr><td>${esc(r.name)}</td><td><b>${fmt(qty)}</b> ${esc(r.unit)}</td><td>${fmt(qty*(price[r.product_id]||0))}</td></tr>`;}).join('')+`</table>`;
+ const tbl=rows=>`<table><tr><th>الصنف</th><th>الرصيد</th><th>القيمة</th></tr>`+rows.map(r=>{const qty=+r.qty||0;return `<tr><td>${esc(r.name)}</td><td><b>${fmt(qty)}</b> ${esc(r.unit)}</td><td>${qty>0?fmt(qty*(price[r.product_id]||0)):'—'}</td></tr>`;}).join('')+`</table>`;
  const val=rows=>rows.reduce((a,r)=>a+(+r.qty||0)*(price[r.product_id]||0),0);
  const put=(rows,html)=>{const pids=new Set(rows.map(r=>r.product_id));document.getElementById('st-n').textContent=fmt(pids.size);document.getElementById('st-q').textContent=fmt(rows.reduce((a,r)=>a+(+r.qty||0),0));document.getElementById('st-v').textContent=fmt(val(rows));setL();document.getElementById('ss-t').innerHTML=html;};
  if(cur==='M'){
  if(!mainSup){put([],'<div class="msg warn" style="text-align:center">لسه مفيش مورد رئيسي. يا مالك، حدده من شاشة الموردين (زرار ⭐ جنب اسم المورد).</div>');return;}
- const rows=rowsOf(mainSup.id);
+ const have={};(bys||[]).filter(r=>r.supplier_id===mainSup.id).forEach(r=>{have[r.product_id]=+r.qty||0;});
+ const mrows=(ps||[]).filter(x=>x.supplier_id===mainSup.id).map(x=>({product_id:x.id,name:x.name,unit:x.unit,qty:have[x.id]||0}));
+ const ids2=new Set(mrows.map(x=>x.product_id));
+ (bys||[]).filter(r=>r.supplier_id===mainSup.id&&!ids2.has(r.product_id)).forEach(r=>mrows.push({product_id:r.product_id,name:r.name,unit:r.unit,qty:+r.qty||0}));
+ const rows=mrows.filter(r=>!t||norm(r.name).includes(t)).sort((a,b)=>String(a.name).localeCompare(String(b.name),'ar'));
  put(rows,rows.length?tbl(rows):'<p class="small" style="text-align:center;padding:14px">مفيش أصناف هنا.</p>');
+ document.getElementById('st-n-l').textContent='عدد الأصناف';
  return;
  }
  const ids=[...new Set((bys||[]).filter(r=>!mainSup||r.supplier_id!==mainSup.id).map(r=>r.supplier_id))].sort((a,b)=>String(supName[a]||'').localeCompare(String(supName[b]||''),'ar'));
