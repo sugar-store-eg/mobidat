@@ -1803,12 +1803,7 @@ async function moveStock(kind,back,fixedTruck){
  document.getElementById('cfy').onclick=()=>{__ok=true;document.getElementById('m-s').click();};
  return;
  }
- if(kind==='load'&&!window.__noExpOk){const __x=document.getElementById('m-e');if(!__x||!__x.value){
- document.getElementById('mm').innerHTML='<div class="msg warn" style="border:1.5px solid #c9a227;color:#111;background:var(--card);text-align:center">⚠️ مفيش تاريخ انتهاء للصنف ده. متأكد تكمّل من غيره؟<div style="margin-top:10px"><button id="nex" style="background:#c9a227;color:#000;border:0;border-radius:10px;padding:11px 18px;font-weight:800;font-family:inherit">أكمّل من غير تاريخ</button> <button id="nen" style="background:#e2e8f0;color:#111;border:0;border-radius:10px;padding:11px 18px;font-family:inherit">هكتب التاريخ</button></div></div>';
- document.getElementById('nen').onclick=()=>{document.getElementById('mm').innerHTML='';if(__x)__x.focus();};
- document.getElementById('nex').onclick=()=>{window.__noExpOk=true;document.getElementById('m-s').click();};
- return;}}
- window.__noExpOk=false;
+
  let body,table;
  const extra=kind==='load'?(+((document.getElementById('m-x')||{}).value)||0):0;
  if(kind==='load'){const __e=document.getElementById('m-e');table='pest_loads';body={truck_id:document.getElementById('m-t').value,product_id:document.getElementById('m-p').value,qty,created_by:me.id,expiry:(__e&&__e.value)?__e.value:null};
