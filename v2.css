@@ -448,6 +448,13 @@ h2{font-size:14.5px;font-weight:800;color:var(--ink);margin-bottom:12px}
 .kpi.hero .ks{color:var(--onGSoft);font-size:11.5px;opacity:.95}
 .kpi.hero .up{color:#B9F2C9;font-weight:800}
 .kpi.hero .down{color:#FFD9C9;font-weight:800}
+.brand h1 .hsub{font-size:10.5px;font-weight:700;color:var(--accInk);margin-inline-start:3px}
+@media (max-width:899px){
+  .kpis:has(> .kpi.hero) > .kpi:last-child{grid-column:1/-1;display:flex;align-items:center;gap:10px;padding:11px 13px}
+  .kpis:has(> .kpi.hero) > .kpi:last-child .kh{margin:0}
+  .kpis:has(> .kpi.hero) > .kpi:last-child .kv{margin:0;margin-inline-start:auto;font-size:18px}
+  .kpis:has(> .kpi.hero) > .kpi:last-child .ks{display:none}
+}
 
 /* ---------- 5) مربعات الأقسام ---------- */
 .grid{gap:9px;margin-bottom:12px}
