@@ -1270,7 +1270,7 @@ async function suppliersPage(back){
   ${list.length?list.map(s=>`<div class="suprow">
    <div class="sup-h"><b class="sup-n">${esc(s.name)}${__mn.includes(s.supplier_id)?'<span class="sup-tag">رئيسي</span>':''}</b><span class="sup-c">${s.inv_count} فاتورة</span></div>
    <div class="sup-due ${(+s.due||0)>0.001?'neg':'pos'}">${dueTxt(s.due)}</div>
-   <div class="sup-acts"><button class="opn2" data-pr="${s.supplier_id}">افتح المورد</button><button class="opn2" data-ed="${s.supplier_id}">تعديل</button>${__isOwner?(__mn.includes(s.supplier_id)?`<button class="opn2" data-mn="0">شيل علامة الرئيسي</button>`:`<button class="opn2" data-mn="${s.supplier_id}">خليه الرئيسي</button>`):''}</div>
+   <div class="sup-acts"><button class="opn2 pri" data-pr="${s.supplier_id}">افتح المورد</button><button class="opn2" data-ed="${s.supplier_id}">تعديل</button>${__isOwner?(__mn.includes(s.supplier_id)?`<button class="opn2" data-mn="0">شيل علامة الرئيسي</button>`:`<button class="opn2" data-mn="${s.supplier_id}">خليه الرئيسي</button>`):''}</div>
   </div>`).join(''):'<p class="small">مفيش موردين لسه.</p>'}
   <button class="big" id="sp-rep" style="margin:6px 0 4px;padding:13px;justify-content:center">تقرير المشتريات</button>
  </div>
