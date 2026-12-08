@@ -2998,8 +2998,9 @@ async function payrollHome(back){
  const advM={},payM={};
  advs.forEach(a=>{if(String(a.adv_date||'').slice(0,7)===mk)advM[a.employee_id]=(advM[a.employee_id]||0)+(+a.amount||0);});
  pays.forEach(p=>{if(p.month===mk)payM[p.employee_id]=p;});
+ const SECAR={store:'المخزن',sales:'المناديب',owner:'الإدارة',warehouse:'المخزن'};
  const extra=[...new Set(emps.map(e=>e.section).filter(k=>!SECTIONS.some(x=>x[0]===k)))];
- const groups=SECTIONS.concat(extra.map(k=>[k,k]));
+ const groups=SECTIONS.concat(extra.map(k=>[k,SECAR[k]||'أقسام تانية']));
  let total=0;
  emps.forEach(e=>{total+=Math.max(0,(+e.monthly_salary||0)-(advM[e.id]||0)-((payM[e.id]||{}).amount||0));});
  let body='';
