@@ -518,3 +518,12 @@ label{font-size:11.5px;font-weight:700;color:var(--gray);margin:12px 0 5px}
   .loginhero .mark,.loginhero .mark svg{width:72px;height:72px;border-radius:21px}
   .loginhero h1{font-size:20px}
 }
+
+/* ---------- 17) شاشات فيها 3 مربعات بس: تتحول لقائمة بعرض الشاشة ---------- */
+@media (max-width:899px){
+  .grid:has(> .tile:nth-child(3):last-child){grid-template-columns:1fr;gap:8px}
+  .grid:has(> .tile:nth-child(3):last-child) > .tile{padding:13px 14px}
+}
+.tabs{overflow-x:auto;-ms-overflow-style:none;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none;height:0}
+.rolecard .chev2{color:var(--gray);opacity:.45}
