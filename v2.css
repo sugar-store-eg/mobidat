@@ -347,3 +347,17 @@ input:focus,select:focus{border-color:var(--g);box-shadow:0 0 0 3px var(--gl);ou
 .opn2:hover{background:#F1F7F6;border-color:#CFE0DD}
 .opn2.pri{background:#16736B;border-color:#16736B;color:#fff}
 .opn2.pri:hover{background:#0F5B54;border-color:#0F5B54}
+
+/* جداول التقارير والأسعار: صفوف واسعة بحواف ناعمة بدل الشبكة المتكدسة */
+.card table{width:100%;border-collapse:separate;border-spacing:0 7px}
+.card table th{font-size:12.5px;font-weight:800;color:#6B7C83;background:#F4F9F8;padding:9px 11px;text-align:right;border:none}
+.card table th:first-child{border-start-start-radius:10px;border-end-start-radius:10px}
+.card table th:last-child{border-start-end-radius:10px;border-end-end-radius:10px}
+.card table td{background:#fff;border-top:1px solid #EDF2F2;border-bottom:1px solid #EDF2F2;padding:11px 11px;font-size:14.5px;color:var(--ink);vertical-align:middle}
+.card table td:first-child{border-inline-start:1px solid #EDF2F2;border-start-start-radius:12px;border-end-start-radius:12px}
+.card table td:last-child{border-inline-end:1px solid #EDF2F2;border-start-end-radius:12px;border-end-end-radius:12px}
+@media(max-width:700px){.card{overflow-x:auto}.card table{min-width:420px}}
+
+/* مربع الاختيار على يمين الكلام في RTL */
+.tgt{direction:rtl}
+.tgt input{margin:0}

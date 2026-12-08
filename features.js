@@ -29,7 +29,7 @@ async function restockList(back){
  const trs=rows.length?rows.map(r=>`<tr><td><b>${esc(r.name)}</b>${r.set?'':'<div class="cph">حد افتراضي</div>'}</td><td style="color:${r.qty<=0?'var(--red)':'var(--accInk)'}"><b>${fmt(r.qty)}</b></td><td class="small">${fmt(r.th)}</td><td><b>${fmt(r.need)}</b> <span class="small">${esc(r.unit)}</span></td></tr>`).join(''):'<tr><td colspan="4">كل الأصناف فوق الحد الأدنى 👌</td></tr>';
  shell('قايمة الشراء',`<button class="back" id="bk">→ رجوع</button>
  <div class="card"><h2>📉 قايمة الشراء (${rows.length} صنف)</h2>
- <p class="small" style="margin-bottom:8px">أي صنف رصيد المخزن بتاعه وصل للحد الأدنى أو أقل بيظهر هنا. الكمية المطلوبة بتوصّله لضعف الحد الأدنى. لو الصنف ما اتحددش له حد، بنستخدم ١٠.</p>
+ <p class="small" style="margin-bottom:8px">أي صنف رصيد المخزن بتاعه وصل للحد الأدنى أو أقل بيظهر هنا. الكمية المطلوبة بتوصّله لضعف الحد الأدنى. لو الصنف ما اتحددش له حد، بنستخدم 10.</p>
  <table><tr><th>الصنف</th><th>المتاح</th><th>الحد</th><th>اشتري</th></tr>${trs}</table>
  ${rows.length?'<button class="big go" id="rs-cp">نسخ القايمة</button><button class="big" id="rs-wa">إرسال على واتساب</button>':''}
  <button class="big" id="rs-min">تحديد الحد الأدنى للأصناف</button>
@@ -51,7 +51,7 @@ async function minStockScreen(back){
  const norm=s=>String(s||'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي');
  shell('الحد الأدنى',`<button class="back" id="bk">→ رجوع</button>
  <div class="card"><h2>الحد الأدنى للمخزن</h2>
- <p class="small" style="margin-bottom:8px">اكتب لكل صنف أقل كمية عايز المخزن ينزل عنها. بعد ما تكتب الرقم اضغط حفظ. الفاضي معناه الحد الافتراضي (١٠).</p>
+ <p class="small" style="margin-bottom:8px">اكتب لكل صنف أقل كمية عايز المخزن ينزل عنها. بعد ما تكتب الرقم اضغط حفظ. الفاضي معناه الحد الافتراضي (10).</p>
  <input id="mn-q" placeholder="ابحث باسم الصنف..." style="margin-bottom:8px">
  <div id="mn-l"></div><div id="mn-m"></div></div>`);
  document.getElementById('bk').onclick=back;
@@ -191,11 +191,11 @@ async function expirySoon2(back){
  const isRep=profile&&profile.role==='sales';
  let rows=[];try{rows=await expRows(isRep?profile.truck_id:null);}catch(e){}
  const soon=rows.filter(r=>+r.days_left<=90).sort((a,b)=>a.days_left-b.days_left);
- const groups=[['منتهية الصلاحية ⛔',r=>r.days_left<0],['أقل من ٣٠ يوم 🔴',r=>r.days_left>=0&&r.days_left<=30],['من ٣١ لـ ٦٠ يوم 🟠',r=>r.days_left>30&&r.days_left<=60],['من ٦١ لـ ٩٠ يوم 🟡',r=>r.days_left>60&&r.days_left<=90]];
+ const groups=[['منتهية الصلاحية ⛔',r=>r.days_left<0],['أقل من 30 يوم 🔴',r=>r.days_left>=0&&r.days_left<=30],['من 31 لـ 60 يوم 🟠',r=>r.days_left>30&&r.days_left<=60],['من 61 لـ 90 يوم 🟡',r=>r.days_left>60&&r.days_left<=90]];
  const body=groups.map(([t,f])=>{const L=soon.filter(f);if(!L.length)return '';
   return `<h2 style="margin-top:12px">${t}</h2><table><tr><th>الصنف</th><th>الانتهاء</th><th>الباقي</th><th>الكمية</th></tr>${L.map(r=>`<tr><td><b>${esc(r.name)}</b><div class="cph">${esc(r.truck_name||'')}</div></td><td class="small">${dmy(r.expiry+'T12:00:00')}</td><td>${expTag(+r.days_left)}</td><td>${fmt(r.qty_left)} ${esc(r.unit||'')}</td></tr>`).join('')}</table>`;}).join('');
  shell('الصلاحية',`<button class="back" id="bk">→ رجوع</button>
- <div class="card"><h2>⏳ الصلاحية (٩٠ يوم)</h2>
+ <div class="card"><h2>⏳ الصلاحية (90 يوم)</h2>
  <p class="small">بيتحسب من تاريخ الانتهاء اللي بيتكتب وقت تحميل العربية. السيستم بيعتبر إن المبيعات بتخرج من الدفعة الأقرب انتهاءً الأول (FEFO)، فلازم المندوب يبيع منها الأول. تنبيه الشاشة الرئيسية بيظهر لما الصلاحية تبقى ${EXP_ALERT} يوم أو أقل.</p>
  ${body||'<p style="margin-top:8px">مفيش حاجة قربت تنتهي 👌</p>'}</div>`);
  document.getElementById('bk').onclick=back;
@@ -332,7 +332,7 @@ async function loadList(box){
  const {data,error}=await sb.from('pest_backups').select('day,created_at').order('day',{ascending:false});
  if(error){box.innerHTML='<div class="small" style="color:var(--redInk)">مش قادر يحمّل القايمة</div>';return;}
  if(!data.length){box.innerHTML='<div class="small">لسه مفيش نسخ تلقائية. أول نسخة هتتعمل الليلة الساعة 3 الفجر، أو دوس "اعمل نسخة دلوقتي".</div>';return;}
- box.innerHTML=data.map(r=>{const t=new Date(r.created_at);const hh=t.toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit',timeZone:'Africa/Cairo'});
+ box.innerHTML=data.map(r=>{const t=new Date(r.created_at);const hh=t.toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit',timeZone:'Africa/Cairo',numberingSystem:'latn'});
   return `<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-top:1px solid var(--line,#ddd)"><div><b>${fmt(r.day)}</b><div class="small">اتعملت ${hh}</div></div><button class="big" data-day="${r.day}" style="width:auto;padding:8px 14px;font-size:15px">⬇️ إكسل</button></div>`;}).join('');
  box.querySelectorAll('button[data-day]').forEach(b=>b.onclick=async()=>{
   const day=b.dataset.day; b.disabled=true; b.textContent='…';
