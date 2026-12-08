@@ -282,3 +282,7 @@ input:focus,select:focus{border-color:var(--g);box-shadow:0 0 0 3px var(--gl);ou
   .item .qty{max-width:200px}
   .sale-pay .big.go{margin-top:6px}
 }
+
+/* ---------- 17) تحميل العربية ---------- */
+.qty{max-width:260px}
+.truckbar{border-radius:12px;box-shadow:none;font-size:16px;padding:11px}
