@@ -104,7 +104,7 @@ async function debtData(){
  });
 }
 const ageTag=a=>a>AGE_LATE?`<b style="color:var(--redInk)">متأخر ${a} يوم</b>`:(a>=AGE_SOON?`<b style="color:var(--accInk)">قرّب (${a} يوم)</b>`:`<span class="small">${a} يوم</span>`);
-const dmy=d=>{const q=cairoDay(new Date(d)).split('-');return q[2]+'/'+q[1]+'/'+q[0];};
+const dmy=d=>{const q=cairoDay(new Date(d)).split('-');return (+q[2])+' '+(AR_MONTHS[+q[1]-1]||'')+' '+q[0];};
 async function customerStatement(cid,back){
  const [{data:c},{data:inv},{data:pays},{data:cns}]=await Promise.all([
   sb.from('pest_v_customer_balance').select('customer_id,name,phone,area,balance').eq('customer_id',cid).maybeSingle(),
