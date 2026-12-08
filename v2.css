@@ -364,3 +364,6 @@ input:focus,select:focus{border-color:var(--g);box-shadow:0 0 0 3px var(--gl);ou
 
 /* مربعات الاختيار بلون التطبيق */
 input[type=checkbox],input[type=radio]{accent-color:#16736B}
+
+/* شارة أعلى مندوب */
+.best-badge{display:inline-block;margin-inline-start:8px;font-size:11.5px;font-weight:800;color:#0F5B54;background:#E6F2F0;border-radius:8px;padding:2px 8px;vertical-align:middle}

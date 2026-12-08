@@ -1612,7 +1612,7 @@ async function purchasesReport(back){
   <h2 style="margin-top:12px">لكل مورد</h2>
   ${Object.keys(bySup).length?Object.entries(bySup).map(([k,v])=>`<div class="item" style="display:flex;justify-content:space-between;text-align:right"><span>${esc(k)}</span><b>${money(v)}</b></div>`).join(''):'<p class="small">مفيش مشتريات لسه.</p>'}
   <h2 style="margin-top:12px">لكل شهر</h2>
-  ${Object.keys(byMon).length?Object.entries(byMon).map(([k,v])=>`<div class="item" style="display:flex;justify-content:space-between;text-align:right"><span>${esc(k)}</span><b>${money(v)}</b></div>`).join(''):'<p class="small">—</p>'}
+  ${Object.keys(byMon).length?Object.entries(byMon).map(([k,v])=>`<div class="item" style="display:flex;justify-content:space-between;text-align:right"><span>${esc(monthName(k))}</span><b>${money(v)}</b></div>`).join(''):'<p class="small">—</p>'}
  </div>`);
  document.getElementById('bk').onclick=back;
 }
@@ -2979,7 +2979,7 @@ const SECTIONS=[['store','المخزن'],['truck1','عربية 1'],['truck2','ع
 const SECNAME=k=>{const f=SECTIONS.find(x=>x[0]===k);return f?f[1]:(k||'');};
 const monthKey=()=>cairoDay(new Date()).slice(0,7);
 const MONTHS=['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
-const fmtDay=iso=>{const q=String(iso||'').slice(0,10).split('-');return q.length===3?q[2]+'/'+q[1]+'/'+q[0]:'';};
+const fmtDay=iso=>{const q=String(iso||'').slice(0,10).split('-');return q.length===3?((+q[2])+' '+(MONTHS[+q[1]-1]||'')+' '+q[0]):'';};
 const monthName=m=>{const p=String(m||'').split('-');const i=+p[1]-1;return (MONTHS[i]||m)+' '+p[0];};
 const monthOpts=n=>{const out=[];const d=new Date();for(let i=0;i<n;i++){const y=d.getFullYear(),m=d.getMonth()-i;out.push(cairoDay(new Date(y,m,1)).slice(0,7));}return out;};
 

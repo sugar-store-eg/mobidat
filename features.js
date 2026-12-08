@@ -300,19 +300,19 @@ async function repPerf(back){
  }).sort((a,b)=>b.sales-a.sales);
  const lbl={'0':'النهاردة','7':'آخر 7 أيام','30':'آخر 30 يوم','all':'الكل'};
  const best=rows[0]&&rows[0].sales>0?rows[0].name:null;
- const card=r=>`<div class="card" style="margin-bottom:12px;${r.name===best?'border:2px solid #c9a227':''}">
- <div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">${esc(r.name)}${r.name===best?' 🏆':''}</b><span class="small">${esc(r.truck)}</span></div>
+ const card=r=>`<div class="card" style="margin-bottom:12px;${r.name===best?'border:2px solid #16736B;box-shadow:0 0 0 3px rgba(22,115,107,.10)':''}">
+ <div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">${esc(r.name)}${r.name===best?'<span class="best-badge">الأعلى مبيعًا</span>':''}</b><span class="small">${esc(r.truck)}</span></div>
  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">
  <div class="kpi"><div class="kh">المبيعات</div><div class="kv" style="font-weight:800">${money(r.sales)}</div><div class="ks">${r.cnt} فاتورة</div></div>
- <div class="kpi"><div class="kh">اتقبض من المبيعات</div><div class="kv" style="font-weight:800">${money(r.cashIn)}</div><div class="ks">آجل ${money(r.credit)}</div></div>
+ <div class="kpi"><div class="kh">اتقبض من المبيعات</div><div class="kv" style="font-weight:800">${money(r.cashIn)}</div><div class="ks">المتبقي على المناديب ${money(r.credit)}</div></div>
  <div class="kpi"><div class="kh">تحصيل ديون قديمة</div><div class="kv" style="font-weight:800">${money(r.debtCol)}</div></div>
  <div class="kpi"><div class="kh">نسبة المرتجع</div><div class="kv" style="font-weight:800;color:${r.rate!=null&&r.rate>20?'var(--redInk)':'inherit'}">${r.rate==null?'—':fmt(Math.round(r.rate*10)/10)+'%'}</div><div class="ks">رجّع ${fmt(r.ret)} من ${fmt(r.loaded)}</div></div>
  </div></div>`;
  const tot=rows.reduce((a,r)=>({s:a.s+r.sales,c:a.c+r.cashIn,d:a.d+r.debtCol}),{s:0,c:0,d:0});
  shell('الأداء',`<button class="back" id="rpb">→ رجوع</button>
  <div class="card"><h3>📈 أداء المناديب</h3>
- <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0">${Object.keys(lbl).map(k=>`<button class="pill rp" data-k="${k}" style="padding:9px 14px;border-radius:999px;border:1.5px solid ${k===per?'#c9a227':'var(--line)'};background:${k===per?'#0b0b0b':'var(--card)'};color:${k===per?'#e8c458':'inherit'};font-family:inherit;font-weight:700">${lbl[k]}</button>`).join('')}</div>
- <p class="small">الإجمالي (${lbl[per]}): مبيعات ${money(tot.s)} · مقبوض ${money(tot.c)} · تحصيل ديون ${money(tot.d)}</p></div>
+ <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0">${Object.keys(lbl).map(k=>`<button class="pill rp" data-k="${k}" style="padding:9px 14px;border-radius:999px;border:1.5px solid ${k===per?'#16736B':'var(--line)'};background:${k===per?'#E6F2F0':'var(--card)'};color:${k===per?'#0F5B54':'inherit'};font-weight:${k===per?'800':'700'};font-family:inherit;font-weight:700">${lbl[k]}</button>`).join('')}</div>
+ <p class="small">الإجمالي (${lbl[per]}): مبيعات ${money(tot.s)} · اتقبض من المبيعات ${money(tot.c)} · المتبقي على المناديب ${money(tot.s-tot.c)} · تحصيل ديون ${money(tot.d)}</p></div>
  ${rows.length?rows.map(card).join(''):'<div class="card">مفيش مناديب.</div>'}
  <p class="small" style="margin:8px 4px">المبيعات = الفواتير المسلّمة وغير الملغية. نسبة المرتجع = اللي رجع للمخزن ÷ اللي اتحمّل على العربية في نفس الفترة (بتبقى دقيقة أكتر على فترات أطول). الأرقام دي من تسجيل الفواتير والجرد، مش من عدّ فعلي للبضاعة.</p>`);
  document.getElementById('rpb').onclick=()=>back();
