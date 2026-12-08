@@ -361,3 +361,6 @@ input:focus,select:focus{border-color:var(--g);box-shadow:0 0 0 3px var(--gl);ou
 /* مربع الاختيار على يمين الكلام في RTL */
 .tgt{direction:rtl}
 .tgt input{margin:0}
+
+/* مربعات الاختيار بلون التطبيق */
+input[type=checkbox],input[type=radio]{accent-color:#16736B}
