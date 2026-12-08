@@ -469,7 +469,7 @@ async function eodSummary(back,day){
  const stockVal=(ts||[]).reduce((t,r)=>t+(+r.qty||0)*(price[r.product_id]||0),0)+(ws||[]).reduce((t,r)=>t+(+r.qty||0)*(price[r.product_id]||0),0);
  const trucksN=(tr||[]).length;
  const closedN=(cl||[]).filter(c=>c.day===day).length;
- const lbl=d=>d===today?'النهاردة':(d===days[1]?'امبارح':d.slice(8,10)+'/'+d.slice(5,7));
+ const lbl=d=>d===today?'النهاردة':(d===days[1]?'امبارح':(+d.slice(8,10))+' '+(AR_MONTHS[+d.slice(5,7)-1]||''));
  shell('ملخص اليوم',`<button class="back" id="bk">→ رجوع</button>
  <div class="card"><h2>ملخص ${lbl(day)}</h2>
  <div class="stats">
