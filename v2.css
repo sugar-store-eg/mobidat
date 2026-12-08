@@ -286,3 +286,8 @@ input:focus,select:focus{border-color:var(--g);box-shadow:0 0 0 3px var(--gl);ou
 /* ---------- 17) تحميل العربية ---------- */
 .qty{max-width:260px}
 .truckbar{border-radius:12px;box-shadow:none;font-size:16px;padding:11px}
+
+/* ---------- 18) خانة التاريخ العربية ---------- */
+.dfield{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.dfield select{border:1px solid var(--line);border-radius:10px;padding:11px 6px;font-size:14px;font-weight:700;background:var(--card);color:var(--ink);text-align:center}
+.dfield select:focus{border-color:var(--g);box-shadow:0 0 0 3px var(--gl);outline:none}

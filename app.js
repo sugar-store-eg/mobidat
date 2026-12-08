@@ -122,6 +122,32 @@ function loginPass(email){
 function killBoot(){const b=document.getElementById('boot');if(b)b.remove();}
 setTimeout(killBoot,4000);
 try{if(localStorage.getItem('pest_vm')==='list')document.documentElement.classList.add('vm-list');}catch(e){}
+
+/* ---------- خانة تاريخ عربية (بدون أي حروف لاتينية) ---------- */
+const AR_MON=['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+function dfSync(el){
+ const d=el.parentElement, y=d.querySelector('.df-y').value, m=+d.querySelector('.df-m').value||0;
+ const dyEl=d.querySelector('.df-d');
+ let dd=+dyEl.value||0;
+ const maxD=m?new Date(+y,m,0).getDate():31;
+ if(dd>maxD){dd=maxD;dyEl.value=String(dd);}
+ const h=d.querySelector('input[type=hidden]');
+ h.value=(y&&m&&dd)?(y+'-'+String(m).padStart(2,'0')+'-'+String(dd).padStart(2,'0')):'';
+}
+function dateField(id,val,cls,optional){
+ const parts=String(val||'').split('-');
+ const y0=parts[0]||'', m0=+parts[1]||0, d0=+parts[2]||0;
+ const now=new Date().getFullYear();
+ let yrs='';for(let y=now-1;y<=now+7;y++)yrs+=`<option value="${y}"${String(y)===y0?' selected':''}>${y}</option>`;
+ let mons='';AR_MON.forEach((nm,i)=>{mons+=`<option value="${i+1}"${(i+1)===m0?' selected':''}>${nm}</option>`;});
+ let days='';for(let d=1;d<=31;d++)days+=`<option value="${d}"${d===d0?' selected':''}>${d}</option>`;
+ const em=optional?'<option value="">—</option>':'';
+ return `<div class="dfield"><input type="hidden"${id?' id="'+id+'"':''}${cls?' class="'+cls+'"':''} value="${val||''}">`
+  +`<select class="df-d" onchange="dfSync(this)">${em}${days}</select>`
+  +`<select class="df-m" onchange="dfSync(this)">${em}${mons}</select>`
+  +`<select class="df-y" onchange="dfSync(this)">${em}${yrs}</select></div>`;
+}
+
 function shell(title,bodyHTML){
  killBoot();
  const __tb=document.querySelector('.tabbar'); if(__tb)__tb.remove();
@@ -1738,7 +1764,7 @@ async function moveStock(kind,back,fixedTruck){
  <label>الكمية</label>
  <div class="qty"><button type="button" id="mn">−</button><input id="m-q" type="number" min="1" step="1" value="1" inputmode="decimal"><button type="button" id="pl">+</button></div>
  ${kind==='load'?'<label>كمية زيادة (احتياطي فوق المخطط)</label><input id="m-x" type="number" min="0" step="0.5" value="0" inputmode="decimal">':''}
- ${kind==='load'?'<label>تاريخ الانتهاء (مش شرط — بيساعد في التنبيه للصلاحية)</label><input id="m-e" type="date">':''}
+ ${kind==='load'?'<label>تاريخ الانتهاء (مش شرط — بيساعد في التنبيه للصلاحية)</label>'+dateField('m-e','',null,true):''}
  ${kind==='win'?(__sups.length?'<label>المورد (لازم تختار)</label><select id="m-sup"><option value="">اختار المورد</option>'+__sups.map(x=>'<option value="'+x.id+'">'+esc(x.name)+(x.is_main?' ⭐':'')+'</option>').join('')+'</select>':'<div class="msg err">مفيش موردين لسه. ضيف المورد الأول من شاشة الموردين وبعدها سجّل التوريد.</div>'):''}
  ${kind==='win'?'<label>ملاحظة (مش شرط)</label><input id="m-n" placeholder="مثال: رصيد أول المدة">':''}
  <div id="mm"></div>
@@ -3010,7 +3036,7 @@ async function advNew(emp,back){
  <label>المبلغ</label>
  <input id="av" type="number" inputmode="decimal" placeholder="0" style="width:100%;font-size:18px">
  <label>التاريخ</label>
- <input id="ad" type="date" value="${cairoDay(new Date())}" style="width:100%;font-size:16px">
+ ${dateField('ad',cairoDay(new Date()),null,false)}
  <label>ملاحظة (اختياري)</label>
  <input id="an" placeholder="مثال: سلفة نص الشهر" style="width:100%">
  <div id="am"></div>
@@ -3659,7 +3685,7 @@ async function custDetail(c,back){
 async function ownerReport(back){
  shell('المالك',`<button class="back" id="bk">→ رجوع</button>
  <div class="card"><h2>تقرير يوم</h2>
- <label>اليوم</label><input type="date" id="r-d" value="${cairoDay(new Date())}">
+ <label>اليوم</label>${dateField('r-d',cairoDay(new Date()),null,false)}
  <button class="big go" id="r-g" style="margin-top:12px">عرض</button>
  <div id="r-o" style="margin-top:12px"></div>
  </div>`);
