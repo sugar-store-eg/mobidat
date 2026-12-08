@@ -1,14 +1,16 @@
 /* ===== features.js: ميزات إضافية (تُحمّل بعد app.js) ===== */
 (function(){
-const RED='background:#fdecec;border:2px solid var(--red);border-radius:16px;padding:14px;margin-bottom:12px;text-align:right;cursor:pointer';
+const RED='background:var(--card);border:1px solid var(--line);border-inline-start:3px solid var(--red);border-radius:14px;padding:13px 15px;margin-bottom:10px;text-align:right;cursor:pointer';
 function alertCard(id,title,lines,fn){
  const d=document.createElement('div');d.id=id;d.style.cssText=RED;
- d.innerHTML=`<b style="color:var(--redInk);font-size:17px">${title}</b>${lines.map(l=>`<div style="color:var(--redInk);margin-top:4px">${l}</div>`).join('')}<div style="color:var(--redInk);margin-top:4px;font-size:13px">اضغط للتفاصيل.</div>`;
+ d.innerHTML=`<b style="color:var(--redInk);font-size:14px">${title}</b>${lines.map(l=>`<div style="color:var(--gray);margin-top:3px;font-size:12.5px;font-weight:600">${l}</div>`).join('')}<div style="color:var(--gray);margin-top:5px;font-size:11.5px;font-weight:700">اضغط للتفاصيل ›</div>`;
  d.onclick=fn;return d;
 }
 function putAlert(el){
  const hm=document.getElementById('hm');if(!hm||!hm.parentElement)return;
  const box=hm.parentElement;
+ const ha=document.getElementById('halerts');
+ if(ha){ha.appendChild(el);const hc=document.getElementById('hcols');if(hc)hc.classList.remove('solo');return;}
  const gal=document.getElementById('gal');
  if(gal&&gal.nextSibling)box.insertBefore(el,gal.nextSibling);else box.insertBefore(el,box.firstChild);
 }

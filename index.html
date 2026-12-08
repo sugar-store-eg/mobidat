@@ -26,9 +26,7 @@ function loadPdfLibs(){
   return _pdfLibs;
 }
 </script>
-<script>(function(){var t='navy';try{var s=localStorage.getItem('layeq_theme');if(s==='navy'||s==='warm'||s==='dark')t=s;}catch(e){}
-var f={navy:['fa-plex1.css','fa-plex2.css'],warm:['fa-almarai.css'],dark:['fa-tajawal.css']}[t];
-for(var i=0;i<f.length;i++)document.writeln('<link rel="stylesheet" href="./'+f[i]+'">');})();</script><style>
+<link rel="stylesheet" href="./fa-tajawal.css"><style>
 :root{
   --g:#17386B;--gd:#0E2547;--gl:#E8EFFA;--acc:#C2760A;--red:#B4342C;--accInk:#B45309;--accBg:#FDF1E2;--redInk:#B91C1C;--redBg:#FBEAE8;
   --ink:#0F1B2B;--gray:#5C6B80;--line:#DDE5F0;--bg:#F4F7FB;--card:#fff;--card2:#FBFCFE;
@@ -328,8 +326,9 @@ body{padding-bottom:86px}
 }
 </style>
 <script>try{var __t=localStorage.getItem("layeq_theme");if(__t&&["navy","warm","dark"].indexOf(__t)>=0)document.documentElement.setAttribute("data-theme",__t);}catch(e){}</script>
-<style>/* Theme fonts, self-hosted: PlexArabic (navy) / Almarai (warm) / Tajawal (dark). Arabic + Latin subsets. */
+<style>/* خط التطبيق: Tajawal — بيتحمّل فوق من fa-tajawal.css */
 </style>
+<link rel="stylesheet" href="./v2.css?v=90">
 </head>
 <body>
 <div id="boot" style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:var(--g);color:var(--onG);z-index:99999;font-family:system-ui,-apple-system,Tahoma,sans-serif">
@@ -337,6 +336,6 @@ body{padding-bottom:86px}
 </div>
 <div id="root"></div>
 <div id="print-root"></div>
-<script src="app.js?v=89"></script><script src="features.js?v=89"></script>
+<script src="app.js?v=90"></script><script src="features.js?v=90"></script>
 </body>
 </html>

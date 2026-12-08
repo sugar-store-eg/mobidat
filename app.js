@@ -91,7 +91,7 @@ async function reloadRefs(){
 function loginPick(){
  killBoot();
  root.innerHTML=`<div class="loginhero">${LOGO}<h1>${COMPANY}</h1><p>إدارة المخزن والعربيات والتحصيل</p></div>
- <div class="wrap"><div class="sec"><b>مين إنت؟</b></div>
+ <div class="wrap loginwrap"><div class="sec"><b>مين إنت؟</b></div>
  ${ACCOUNTS.map(a=>{const g=ico(a.ic);return `<button class="rolecard" data-e="${a.email}"><span class="ri">${g?('<svg viewBox="0 0 24 24">'+g+'</svg>'):a.ic}</span><span class="rt"><b>${a.name}</b><small>ادخل بحساب ${a.name}</small></span><span class="chev2">‹</span></button>`;}).join('')}
  <p class="small" style="text-align:center;margin-top:10px">بتسجل دخول مرة واحدة بس على الموبايل ده.</p></div>`;
  root.querySelectorAll('.rolecard').forEach(b=>b.onclick=()=>loginPass(b.dataset.e));
@@ -100,7 +100,7 @@ function loginPass(email){
  killBoot();
  const a=ACCOUNTS.find(x=>x.email===email);
  root.innerHTML=`<div class="loginhero">${LOGO}<h1>${COMPANY}</h1><p>${a.name}</p></div>
- <div class="wrap"><button class="back" id="bk">→ رجوع</button>
+ <div class="wrap loginwrap"><button class="back" id="bk">→ رجوع</button>
  <div class="card"><h2>كلمة السر</h2>
  <input type="password" id="pw" dir="ltr" inputmode="text" autocomplete="current-password" placeholder="اكتب كلمة السر">
  <div id="lm"></div>
@@ -126,7 +126,7 @@ function shell(title,bodyHTML){
  killBoot();
  const __tb=document.querySelector('.tabbar'); if(__tb)__tb.remove();
  const ROLEL={owner:'المالك',storekeeper:'المخزن',sales:'مندوب'};
- root.innerHTML=`<div class="top inline"><div class="brand">${LOGO}<div class="bt"><h1>${COMPANY}</h1><div class="who">${esc(profile.display_name)} ${(ROLEL[profile.role]&&ROLEL[profile.role]!==profile.display_name)?'<span class="rolechip">'+ROLEL[profile.role]+'</span>':''} · <a href="#" id="out">خروج</a></div></div></div><button id="vm" class="vmtgl" title="عرض شبكة أو قائمة">▦</button><button id="bell" class="bellbtn" title="الإشعارات"><svg class="bellic" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/></svg><span id="bellb" class="bbdg" style="display:none"></span></button></div>
+ root.innerHTML=`<div class="top inline"><div class="brand">${LOGO}<div class="bt"><h1>${COMPANY}</h1><div class="who">${esc(profile.display_name)} ${(ROLEL[profile.role]&&ROLEL[profile.role]!==profile.display_name)?'<span class="rolechip">'+ROLEL[profile.role]+'</span>':''} · <a href="#" id="out">خروج</a></div></div></div><div class="ptitle">${esc(title||'')}</div><button id="vm" class="vmtgl" title="عرض شبكة أو قائمة">▦</button><button id="bell" class="bellbtn" title="الإشعارات"><svg class="bellic" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/></svg><span id="bellb" class="bbdg" style="display:none"></span></button></div>
  <div class="wrap">${bodyHTML}</div>`;
  document.getElementById('out').onclick=async e=>{e.preventDefault();await sb.auth.signOut();location.reload();};
  const __bl=document.getElementById('bell'); if(__bl){__bl.onclick=()=>notifsPage(homeForRole()); updateBell();}
@@ -139,28 +139,29 @@ function shell(title,bodyHTML){
 function homeBtn(ic,title,sub,fn,big,badge){
  const b=document.createElement('button'); b.className='tile';
  const g=ico(ic);
- b.innerHTML=`<span class="ic2">${g?('<svg viewBox="0 0 24 24">'+g+'</svg>'):ic}</span><b>${title}</b>${(badge>0)?`<span class="bdg">${badge}</span>`:''}`;
- if(sub)b.title=String(sub).replace(/<[^>]*>/g,'');
+ const _sb=sub?esc(String(sub).replace(/<[^>]*>/g,'')):'';
+ b.innerHTML=`<span class="ic2">${g?('<svg viewBox="0 0 24 24">'+g+'</svg>'):ic}</span><span class="tt"><b>${title}</b>${_sb?'<small>'+_sb+'</small>':''}</span>${(badge>0)?`<span class="bdg">${badge}</span>`:''}`;
+ if(sub)b.title=_sb;
  b.onclick=fn; return b;
 }
 function signOutNow(){sb.auth.signOut().then(()=>location.reload());}
 
 /* ---------------- THEME ---------------- */
 const THEMES={
- navy:{name:'أزرق هادئ',desc:'حديث وواضح · خط IBM Plex Sans Arabic',top:['#0E2547','#26579A'],bg:'#F4F7FB',card:'#FFFFFF',acc:'#17386B'},
- warm:{name:'دافي',desc:'تركواز وكريمي · خط Almarai',top:['#0A4A42','#189080'],bg:'#FAF5EE',card:'#FFFFFF',acc:'#C4622D'},
- dark:{name:'داكن فخم',desc:'فحمي وذهبي · خط Tajawal',top:['#151A21','#2A3442'],bg:'#0D1116',card:'#171D25',acc:'#C9A227'}
+ navy:{name:'فاتح هادي',desc:'أخضر مائي ورمادي دافئ',top:['#16736B','#0F5B54'],bg:'#F2F5F5',card:'#FFFFFF',acc:'#16736B'},
+ warm:{name:'دافئ',desc:'كريمي ورملي',top:['#8A6A3A','#6E5228'],bg:'#F6F2EA',card:'#FFFDFA',acc:'#8A6A3A'},
+ dark:{name:'داكن',desc:'فحمي وأخضر فاتح',top:['#141C1C','#1D2A29'],bg:'#0D1414',card:'#141C1C',acc:'#4FBFAE'}
 };
 const THEME_ORDER=['navy','warm','dark'];
 function themeName(){try{const t=localStorage.getItem('layeq_theme');return THEMES[t]?t:'navy';}catch(e){return 'navy';}}
-const THEME_FONTS={navy:['fa-plex1.css','fa-plex2.css'],warm:['fa-almarai.css'],dark:['fa-tajawal.css']};
+const THEME_FONTS={navy:['fa-tajawal.css'],warm:['fa-tajawal.css'],dark:['fa-tajawal.css']};
 function ensureThemeFont(n){(THEME_FONTS[n]||[]).forEach(h=>{if(!document.querySelector('link[href="./'+h+'"]')){const l=document.createElement('link');l.rel='stylesheet';l.href='./'+h;document.head.appendChild(l);}});}
 function applyTheme(n){
  if(!THEMES[n])n='navy';
  ensureThemeFont(n);
  document.documentElement.setAttribute('data-theme',n);
  const mc=document.querySelector('meta[name="theme-color"]');
- if(mc)mc.setAttribute('content',n==='dark'?'#0D1116':(n==='warm'?'#0A4A42':'#0E2547'));
+ if(mc)mc.setAttribute('content',n==='dark'?'#0D1414':(n==='warm'?'#F6F2EA':'#F2F5F5'));
 }
 function pickTheme(n){
  if(!THEMES[n])n='navy';
@@ -205,7 +206,8 @@ function addTabs(items,hl){
  const old=document.querySelector('.tabbar'); if(old)old.remove();
  window.__TABS=items;
  const bar=document.createElement('div'); bar.className='tabbar';
- bar.innerHTML=items.map((t,i)=>{const g=ico(t.ic);return `<button data-i="${i}" class="${(hl!==false&&t.on)?'on':''}">${g?('<svg viewBox="0 0 24 24">'+g+'</svg>'):''}<span>${t.label}</span>${(t.badge>0)?`<span class="tbdg">${t.badge}</span>`:''}</button>`;}).join('');
+ document.documentElement.classList.add('has-rail');
+ bar.innerHTML=`<div class="railhead">${LOGO}<div class="rht"><b>${COMPANY}</b><small>${esc((profile&&profile.display_name)||'')}</small></div></div>`+items.map((t,i)=>{const g=ico(t.ic);return `<button data-i="${i}" class="${(hl!==false&&t.on)?'on':''}">${g?('<svg viewBox="0 0 24 24">'+g+'</svg>'):''}<span>${t.label}</span>${(t.badge>0)?`<span class="tbdg">${t.badge}</span>`:''}</button>`;}).join('');
  items.forEach((t,i)=>{const el=bar.querySelector('button[data-i="'+i+'"]'); el.onclick=()=>{bar.remove();t.fn();};});
  document.body.appendChild(bar);
 }
@@ -3447,13 +3449,13 @@ async function ownerHome(){
  const lc=(cl.data||[]).filter(c=>c.truck_id===t.id).map(c=>c.day).sort().pop();
  const lr=(ck.data||[]).filter(c=>c.truck_id===t.id).map(c=>cairoDay(new Date(c.created_at))).sort().pop();
  if(lc&&(!lr||lr<lc)&&(sk.data||[]).some(r=>r.truck_id===t.id&&+r.qty>0.0001))late.push({n:t.name,d:lc.split('-').reverse().join('/')});});
- if(late.length)gAlert=`<div id="gal" style="background:#fdecec;border:2px solid var(--red);border-radius:16px;padding:14px;margin-bottom:12px;text-align:right;cursor:pointer"><b style="color:var(--redInk);font-size:17px">⚠️ بضاعة لسه ما اتسلمتش</b>${late.map(x=>`<div style="color:var(--redInk);margin-top:4px">${esc(x.n)}: قفلت الكاش يوم ${x.d} ولسه البضاعة ما رجعتش المخزن.</div>`).join('')}<div style="color:var(--redInk);margin-top:4px;font-size:13px">اضغط للتفاصيل.</div></div>`;
+ if(late.length)gAlert=`<div id="gal" style="background:var(--redBg);border:1px solid var(--red);border-radius:14px;padding:13px 14px;margin-bottom:10px;text-align:right;cursor:pointer"><b style="color:var(--redInk);font-size:17px">⚠️ بضاعة لسه ما اتسلمتش</b>${late.map(x=>`<div style="color:var(--redInk);margin-top:4px">${esc(x.n)}: قفلت الكاش يوم ${x.d} ولسه البضاعة ما رجعتش المخزن.</div>`).join('')}<div style="color:var(--redInk);margin-top:4px;font-size:13px">اضغط للتفاصيل.</div></div>`;
  }catch(e){}
  try{
  const sur=(srR.data||[]).filter(r=>days.indexOf(cairoDay(new Date(r.created_at)))>=0);
  if(sur.length){const nm={};products.forEach(p=>{nm[p.id]=p.name;});const tn={};trucks.forEach(t=>{tn[t.id]=t.name;});
  const tot=sur.reduce((s,r)=>s+ +r.surplus,0);
- sAlert=`<div id="sal" style="background:#fff6e0;border:2px solid #d97706;border-radius:16px;padding:14px;margin-bottom:12px;text-align:right;cursor:pointer"><b style="color:#8a4b00;font-size:17px">⬆️ زيادة في استلام مرتجع</b>${sur.slice(0,6).map(r=>`<div style="color:#8a4b00;margin-top:4px">${esc(nm[r.product_id]||'')} · ${esc(tn[r.truck_id]||'')}: زيادة ${fmt(r.surplus)} (اتسلم ${fmt(r.qty)})</div>`).join('')}<div style="color:#8a4b00;margin-top:4px;font-size:13px">إجمالي الزيادة ${fmt(tot)} في آخر ٧ أيام — راجع مصدرها. اضغط للتفاصيل.</div></div>`;}
+ sAlert=`<div id="sal" style="background:var(--accBg);border:1px solid var(--acc);border-radius:14px;padding:13px 14px;margin-bottom:10px;text-align:right;cursor:pointer"><b style="color:#8a4b00;font-size:17px">⬆️ زيادة في استلام مرتجع</b>${sur.slice(0,6).map(r=>`<div style="color:#8a4b00;margin-top:4px">${esc(nm[r.product_id]||'')} · ${esc(tn[r.truck_id]||'')}: زيادة ${fmt(r.surplus)} (اتسلم ${fmt(r.qty)})</div>`).join('')}<div style="color:#8a4b00;margin-top:4px;font-size:13px">إجمالي الزيادة ${fmt(tot)} في آخر ٧ أيام — راجع مصدرها. اضغط للتفاصيل.</div></div>`;}
  }catch(e){}
  const ds=dsR.data, cb=cbR.data;
  const agg={};days.forEach(d=>agg[d]={total:0,invs:0,credit:0,pc:0,pw:0,pi:0});
@@ -3462,17 +3464,21 @@ async function ownerHome(){
  const coll=(T.pc||0)+(T.pw||0)+(T.pi||0);
  const debt=(cb||[]).reduce((t,c)=>t+ +c.balance,0);
  const mx=Math.max(...days.map(d=>agg[d].total),1);
- const bars=[...days].reverse().map(d=>{const v=agg[d].total;const h=Math.max(5,Math.round(v/mx*62));return `<div class="bcol"><div class="bv">${v?fmt(Math.round(v)):''}</div><i style="height:${h}px"${d===today?' class="on"':''}></i><span>${d.slice(8,10)}</span></div>`;}).join('');
+ const bars=[...days].reverse().map(d=>{const v=agg[d].total;const h=Math.max(5,Math.round(v/mx*96));return `<div class="bcol"><div class="bv">${v?fmt(Math.round(v)):''}</div><i style="height:${h}px"${d===today?' class="on"':''}></i><span>${d.slice(8,10)}</span></div>`;}).join('');
+ const anySale=days.some(d=>agg[d].total>0);
  const dlt=(Y.total>0)?Math.round(((T.total-Y.total)/Y.total)*100):null;
  const dtxt=(dlt===null)?'مفيش مبيعات امبارح':(dlt>=0?`<span class="up">▲ ${dlt}%</span> عن امبارح`:`<span class="down">▼ ${Math.abs(dlt)}%</span> عن امبارح`);
- shell('المالك',`${gAlert}${sAlert}
+ shell('المالك',`
  <div class="kpis">
  <div class="kpi hero"><div class="kh"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg> مبيعات النهاردة</div><div class="kv">${money(T.total)}</div><div class="ks">${T.invs} فاتورة · ${dtxt}</div></div>
  <div class="kpi"><div class="kh"><svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9v6M18 9v6"/></svg> المحصل النهاردة</div><div class="kv">${money(coll)}</div><div class="ks">كاش ${fmt(T.pc)} · محفظة ${fmt(T.pw)} · انستاباي ${fmt(T.pi)}</div></div>
  <div class="kpi"><div class="kh"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="6.5" rx="7" ry="3"/><path d="M5 6.5v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5"/></svg> مديونية العملاء</div><div class="kv">${money(debt)}</div><div class="ks">إجمالي اللي على العملاء</div></div>
  <div class="kpi"><div class="kh"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg> آجل النهاردة</div><div class="kv">${money(T.credit)}</div><div class="ks">باقي من فواتير النهاردة</div></div>
  </div>
- <div class="card"><h2>مبيعات آخر ٧ أيام</h2><div class="chart">${bars}</div></div>
+ <div class="home-cols${(gAlert||sAlert)?'':' solo'}" id="hcols">
+ <div class="card"><h2>مبيعات آخر ٧ أيام</h2><div class="chart">${anySale?bars:'<div class="chart-empty">مفيش مبيعات في آخر ٧ أيام</div>'}</div></div>
+ <div class="home-alerts" id="halerts">${gAlert}${sAlert}</div>
+ </div>
  <div class="sec"><b>الإدارة والعمليات</b></div>
  <div class="grid" id="hm"></div>`);
  {const g=document.getElementById('gal');if(g)g.onclick=()=>ownerClosings(ownerHome);}
