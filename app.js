@@ -54,6 +54,8 @@ const ICO={
 '🖼':'<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.6"/><path d="M4 18l5-5 3.5 3.5L16 13l4 4"/>',
 '🚫':'<circle cx="12" cy="12" r="9"/><path d="M6 18L18 6"/>',
 '🧭':'<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',
+'⚠️':'<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/>',
+'⚠':'<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/>',
 '☰':'<path d="M4 7h16M4 12h16M4 17h16"/>',
 '▦':'<rect x="4" y="4" width="7" height="7"/><rect x="13" y="4" width="7" height="7"/><rect x="4" y="13" width="7" height="7"/><rect x="13" y="13" width="7" height="7"/>'
 };
@@ -2804,7 +2806,7 @@ async function ownerAudit(back){
 
 
 /* ---------------- TASKS (مهام) ---------------- */
-const STL={sent:'أُرسلت ✉️',read:'اتقرت 👀',done:'اتعملت ✅'};
+const STL={sent:'أُرسلت',read:'اتقرت',done:'اتعملت'};
 function tgtLabel(t){return t==='store'?'المخزن':((trucks.find(x=>x.id===t)||{}).name||'عربية');}
 async function tasksPage(back){
  const isOwner=profile.role==='owner';
@@ -2813,17 +2815,21 @@ async function tasksPage(back){
  if(!isOwner)q=q.eq('created_by',me.id);
  const {data:rows}=await q;
  shell('المهام',`<button class="back" id="bk">→ رجوع</button>
- <div class="card"><h2>📋 مهمة جديدة</h2>
- <label>اكتب المهمة</label>
- <textarea id="tb" rows="3" style="width:100%;font-family:inherit;font-size:16px;border:1.5px solid var(--line);border-radius:14px;padding:10px;resize:vertical"></textarea>
- <label style="margin-top:8px">لمين؟</label>
- <div id="tgts">${canTargets.map(t=>`<label class="small" style="display:block;margin:4px 0"><input type="checkbox" value="${t.v}"> ${esc(t.label)}</label>`).join('')}</div>
+ <div class="card"><h2>مهمة جديدة</h2>
+ <div class="fld"><label for="tb">اكتب المهمة</label>
+ <textarea id="tb" rows="3"></textarea></div>
+ <div class="fld"><label>لمين؟</label>
+ <div id="tgts" class="tgts">${canTargets.map(t=>`<label class="tgt"><input type="checkbox" value="${t.v}"><span>${esc(t.label)}</span></label>`).join('')}</div></div>
  <div id="vhost" style="margin-top:12px"></div>
  <div id="tm"></div>
  <button class="big go" id="tsend">ابعت المهمة</button>
  </div>
  <div class="card"><h2>${isOwner?'كل المهام':'مهامي اللي بعتها'}</h2>
- ${rows&&rows.length?`<table><tr><th>المهمة</th><th>لمين</th><th>الحالة</th></tr>`+rows.map(r=>`<tr><td>${esc(r.body)}<div class="cph">${esc(r.sender_name||'')} · ${fmtDT(r.created_at)}</div></td><td>${esc(tgtLabel(r.target))}</td><td><b>${STL[r.status]||r.status}</b><div class="cph">${r.done_at?'اتعملت '+fmtDT(r.done_at):(r.read_at?'اتقرت '+fmtDT(r.read_at):'')}</div></td></tr>`).join('')+`</table>`:'<p class="small">مفيش مهام لسه.</p>'}
+ ${rows&&rows.length?rows.map(r=>`<div class="taskrow">
+ <div class="tk-b">${esc(r.body)}</div>
+ <div class="tk-m"><span class="tk-chip">${esc(tgtLabel(r.target))}</span><span class="tk-st">${STL[r.status]||esc(r.status)}</span></div>
+ <div class="cph">${esc(r.sender_name||'')} · ${fmtDT(r.created_at)}${r.done_at?' · اتعملت '+fmtDT(r.done_at):(r.read_at?' · اتقرت '+fmtDT(r.read_at):'')}</div>
+ </div>`).join(''):'<p class="small">مفيش مهام لسه.</p>'}
  </div>`);
  document.getElementById('bk').onclick=back;
  attachVoiceRecorder('vhost');
@@ -3168,11 +3174,11 @@ async function updateBell(){try{const b=document.getElementById('bellb');if(!b)r
 async function notifsPage(back){
  const {data:rows}=await sb.from('pest_notifications').select('*').eq('user_id',me.id).order('created_at',{ascending:false}).limit(80);
  shell('الإشعارات',`<button class="back" id="bk">→ رجوع</button>
- <div class="card"><h2>🔔 الإشعارات</h2>
- ${rows&&rows.length?rows.map(r=>`<div class="item notif" data-id="${r.id}" data-inv="${r.invoice_id||''}" style="text-align:right;cursor:pointer;${r.read_at?'':'background:var(--gl);border:1.5px solid var(--g)'}">
- <div style="font-weight:700;font-size:16px">${NICONS[r.type]||'🔔'} ${esc(r.title)}</div>
+ <div class="card"><h2>الإشعارات</h2>
+ ${rows&&rows.length?rows.map(r=>`<div class="item notif${r.read_at?'':' new'}" data-id="${r.id}" data-inv="${r.invoice_id||''}">
+ <div class="nf-h"><span class="nf-ic">${IC(NICONS[r.type]||'🔔')}</span><b>${esc(r.title)}</b></div>
  ${r.body?`<div class="small">${esc(r.body)}</div>`:''}
- <div class="cph" style="margin-top:4px">${fmtDT(r.created_at)}${r.read_at?'':' · <b style="color:#1d4ed8">جديد</b>'}</div>
+ <div class="cph">${fmtDT(r.created_at)}${r.read_at?'':' · <span class="nf-new">جديد</span>'}</div>
  </div>`).join(''):'<p class="small" style="text-align:center;padding:14px">مفيش إشعارات لسه.</p>'}
  </div>`);
  document.getElementById('bk').onclick=back;
