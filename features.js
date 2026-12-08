@@ -36,7 +36,7 @@ async function restockList(back){
  <div id="rs-m"></div>
  </div>`);
  document.getElementById('bk').onclick=back;
- const txt=()=>'قايمة الشراء - شركة لايق\n'+rows.map(r=>`${r.name}: المتاح ${fmt(r.qty)} / اشتري ${fmt(r.need)} ${r.unit}`).join('\n');
+ const txt=()=>'قايمة الشراء - '+COMPANY+'\n'+rows.map(r=>`${r.name}: المتاح ${fmt(r.qty)} / اشتري ${fmt(r.need)} ${r.unit}`).join('\n');
  const cp=document.getElementById('rs-cp');
  if(cp)cp.onclick=async()=>{try{await navigator.clipboard.writeText(txt());document.getElementById('rs-m').innerHTML='<div class="msg ok">اتنسخت ✔</div>';}catch(e){document.getElementById('rs-m').innerHTML='<div class="msg err">النسخ ما نفعش على الجهاز ده.</div>';}};
  const wa=document.getElementById('rs-wa');
@@ -136,7 +136,7 @@ async function customerStatement(cid,back){
  document.getElementById('bk').onclick=back;
  document.getElementById('st-c').onclick=async()=>{await collect(()=>customerStatement(cid,back));const s=document.getElementById('c-c');if(s)s.value=cid;};
  document.getElementById('st-w').onclick=()=>{
-  const t='كشف حساب - شركة لايق\n'+c.name+'\nالمتبقي: '+fmt(c.balance)+' ج.م\n'+open.map(o=>'فاتورة '+o.inv.invoice_no+' ('+dmy(o.inv.created_at)+'): '+fmt(o.rem)+' ج.م').join('\n');
+  const t='كشف حساب - '+COMPANY+'\n'+c.name+'\nالمتبقي: '+fmt(c.balance)+' ج.م\n'+open.map(o=>'فاتورة '+o.inv.invoice_no+' ('+dmy(o.inv.created_at)+'): '+fmt(o.rem)+' ج.م').join('\n');
   window.open((c.phone?'https://wa.me/'+String(c.phone).replace(/[^0-9]/g,'').replace(/^0/,'20'):'https://wa.me/')+'?text='+encodeURIComponent(t),'_blank');};
 }
 async function customerPick(back){
@@ -260,7 +260,7 @@ window.shareInvoiceImg=async function(inv,its){
  try{
  renderPrint(inv,its);
  const b=await capPng();const f=new File([b],'فاتورة-لايق-'+inv.invoice_no+'.png',{type:'image/png'});
- if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:'فاتورة شركة لايق رقم '+inv.invoice_no});invBar(null);return;}catch(e){if(e&&e.name==='AbortError'){invBar(null);return;}}}
+ if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:'فاتورة '+COMPANY+' رقم '+inv.invoice_no});invBar(null);return;}catch(e){if(e&&e.name==='AbortError'){invBar(null);return;}}}
  const u=URL.createObjectURL(f);
  invBar('✅ الصورة جاهزة<div style="display:flex;gap:8px;margin-top:8px"><a href="'+u+'" download="'+f.name+'" style="flex:1;background:#c9a227;color:#000;border-radius:10px;padding:13px;font-weight:800;text-decoration:none">⬇️ تحميل الصورة</a><button id="ib-x" style="background:#334155;border:0;color:#fff;border-radius:10px;padding:12px 14px;font-size:15px">✖</button></div>');
  document.getElementById('ib-x').onclick=()=>invBar(null);
