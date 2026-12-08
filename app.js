@@ -3476,7 +3476,7 @@ async function ownerHome(){
  <div class="kpi"><div class="kh"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg> آجل النهاردة</div><div class="kv">${money(T.credit)}</div><div class="ks">باقي من فواتير النهاردة</div></div>
  </div>
  <div class="home-cols${(gAlert||sAlert)?'':' solo'}" id="hcols">
- <div class="card"><h2>مبيعات آخر ٧ أيام</h2><div class="chart">${anySale?bars:'<div class="chart-empty">مفيش مبيعات في آخر ٧ أيام</div>'}</div></div>
+ <div class="card"><h2>مبيعات آخر ٧ أيام</h2><div class="chart${anySale?'':' is-empty'}">${anySale?bars:'<div class="chart-empty">مفيش مبيعات في آخر ٧ أيام</div>'}</div></div>
  <div class="home-alerts" id="halerts">${gAlert}${sAlert}</div>
  </div>
  <div class="sec"><b>الإدارة والعمليات</b></div>

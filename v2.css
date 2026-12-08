@@ -263,3 +263,4 @@ input:focus,select:focus{border-color:var(--g);box-shadow:0 0 0 3px var(--gl);ou
   .loginhero{border-radius:18px;margin:28px auto 0;max-width:560px;border:1px solid var(--line)}
   .wrap.loginwrap{max-width:560px;padding:14px 0 0}
 }
+.chart.is-empty{height:auto;border-bottom:0;align-items:center;padding:16px 0 6px}
