@@ -578,7 +578,7 @@ async function salesHome(){
  homeBtn('💬','طلب من واتساب','الصق رسالة العميل وحوّلها لفاتورة',()=>waOrder(salesHome)),
  homeBtn('📦','بضاعة عربيتي','الموجود معاك دلوقتي',()=>myStock(salesHome)),
  homeBtn('↩️','المرتجع المتوقع','اللي المفروض يرجع المخزن',()=>expectedReturns(salesHome)),
- homeBtn('📁','الفواتير','كل يوم في فولدر، وافتح PDF',()=>invoicesByDay(salesHome)),
+ homeBtn('📁','الفواتير','كل يوم في فولدر، وافتح ملف',()=>invoicesByDay(salesHome)),
  homeBtn('💵','مرتبي','مرتبك وسلفك والباقي',()=>myPayroll(salesHome)),
  homeBtn('🎨','المظهر','الشكل والألوان',()=>themeScreen(salesHome)),
  ],[
@@ -949,7 +949,7 @@ function waOpen(inv,its){
 async function custBal(cid){try{const {data,error}=await sb.rpc('pest_cust_balance',{p_cid:cid});return error||data==null?0:+data;}catch(e){return 0;}}
 async function captureRootToPdf(fname,title){
  await loadPdfLibs();
- if(typeof html2canvas!=='function'||!window.jspdf||!window.jspdf.jsPDF)throw new Error('مكتبات PDF محملتش، ممكن النت ضعيف');
+ if(typeof html2canvas!=='function'||!window.jspdf||!window.jspdf.jsPDF)throw new Error('مكتبات الملفات محملتش، ممكن النت ضعيف');
  try{await document.fonts.ready;await document.fonts.load('400 16px Cairo');await document.fonts.load('700 16px Cairo');await document.fonts.load('800 16px Cairo');}catch(e){}
  const el=document.getElementById('print-root');
  const prev=el.getAttribute('style')||'';
@@ -980,12 +980,12 @@ async function captureRootToPdf(fname,title){
  return new File([pdf.output('blob')],fname,{type:'application/pdf'});
 }
 async function sharePrintRoot(fname,title){
- invBar('⏳ بيجهز الـ PDF… استنى ثواني');
+ invBar('⏳ بيجهز الملف… استنى ثواني');
  let file=null,blobUrl=null;
  try{
  file=await captureRootToPdf(fname,title);
  blobUrl=URL.createObjectURL(file);
- }catch(e){invBar(null);alert('مشكلة في تجهيز الـ PDF: '+(e&&e.message?e.message:e));return;}
+ }catch(e){invBar(null);alert('مشكلة في تجهيز الملف: '+(e&&e.message?e.message:e));return;}
  if(navigator.canShare&&navigator.canShare({files:[file]})){
  try{await navigator.share({files:[file],title});invBar(null);return;}catch(e){if(e&&e.name==='AbortError'){invBar(null);return;}}
  }
@@ -1012,10 +1012,10 @@ function invBar(html){
  bar.innerHTML=html;
 }
 async function shareInvoice(inv,its){
- invBar('⏳ بيجهز الفاتورة PDF… استنى ثواني');
+ invBar('⏳ بيجهز الفاتورة ملف… استنى ثواني');
  const fname='فاتورة-لايق-'+inv.invoice_no+'.pdf';
  const ph=waPhone(inv.pest_customers&&inv.pest_customers.phone);
- const waUrl=ph?('https://wa.me/'+ph+'?text='+encodeURIComponent('الفاتورة الرسمية اتنزلت عندك PDF. ارفقها هنا من علامة المشبك.')):'';
+ const waUrl=ph?('https://wa.me/'+ph+'?text='+encodeURIComponent('الفاتورة الرسمية اتنزلت عندك. ارفقها هنا من علامة المشبك.')):'';
  let file=null,blobUrl=null;
  try{
  renderPrint(inv,its);
@@ -1023,7 +1023,7 @@ async function shareInvoice(inv,its){
  blobUrl=URL.createObjectURL(file);
  }catch(e){
  invBar(null);
- alert('حصلت مشكلة في تجهيز الـ PDF ('+(e&&e.message?e.message:'خطأ غير معروف')+'). هفتح واتساب بالفاتورة نص بدلها.');
+ alert('حصلت مشكلة في تجهيز الملف ('+(e&&e.message?e.message:'خطأ غير معروف')+'). هفتح واتساب بالفاتورة نص بدلها.');
  waOpen(inv,its);
  return;
  }
@@ -1033,7 +1033,7 @@ async function shareInvoice(inv,its){
  }
  const canFiles=!!(navigator.canShare&&navigator.canShare({files:[file]}));
  invBar('✅ الفاتورة جاهزة<div style="display:flex;gap:8px;margin-top:8px">'
- +'<button id="ib-share" style="flex:1.5;background:var(--g);border:0;color:#fff;border-radius:10px;padding:13px 12px;font-size:15.5px;font-weight:800;font-family:inherit">📤 ابعت الفاتورة PDF</button>'
+ +'<button id="ib-share" style="flex:1.5;background:var(--g);border:0;color:#fff;border-radius:10px;padding:13px 12px;font-size:15.5px;font-weight:800;font-family:inherit">📤 ابعت الفاتورة ملف</button>'
  +'<a href="'+blobUrl+'" download="'+fname+'" style="flex:1;background:#2563eb;color:#fff;border-radius:10px;padding:13px 12px;font-size:15px;font-weight:700;text-decoration:none;font-family:inherit">⬇️ تحميل</a>'
  +(waUrl?'<a href="'+waUrl+'" target="_blank" rel="noopener" style="flex:1;background:#0d9488;color:#fff;border-radius:10px;padding:13px 12px;font-size:15px;font-weight:700;text-decoration:none;font-family:inherit">💬 شات العميل</a>':'')
  +'<button id="ib-x" style="background:#334155;border:0;color:#fff;border-radius:10px;padding:12px 14px;font-size:15px;font-family:inherit">✖</button></div>'
@@ -1088,8 +1088,8 @@ async function saleDone(invId,back){
  saleDone(inv.id,back);
  },true));
  }
- dn.appendChild(homeBtn('🖨️','اطبع / احفظ PDF','للعميل',()=>window.print(),true));
- dn.appendChild(homeBtn('📲','ابعت الفاتورة واتساب','فاتورة رسمية PDF للعميل',()=>shareInvoice(inv,its),true));
+ dn.appendChild(homeBtn('🖨️','اطبع أو احفظ','للعميل',()=>window.print(),true));
+ dn.appendChild(homeBtn('📲','ابعت الفاتورة واتساب','فاتورة رسمية للعميل',()=>shareInvoice(inv,its),true));
  const homeBack=back||(profile.role==='sales'?salesHome:(profile.role==='storekeeper'?storeHome:ownerHome));
  const isSales=profile.role==='sales';
  dn.appendChild(homeBtn('🧾',isSales?'بيع تاني':'طلب تاني',isSales?'فاتورة جديدة':'رجوع للطلبات',isSales?()=>saleNew():()=>ordersPage(homeBack)));
@@ -1115,7 +1115,7 @@ async function collect(back){
  const amt=+document.getElementById('c-a').value||0;
  if(amt<=0){document.getElementById('cm').innerHTML='<div class="msg err">اكتب المبلغ.</div>';return;}
  const {error}=await sb.from('pest_payments').insert({customer_id:document.getElementById('c-c').value,amount:amt,method:document.querySelector('#c-pays .sel').dataset.v,created_by:me.id});
- document.getElementById('cm').innerHTML=error?'<div class="msg err">ما اتسجلش: '+esc(error.message)+'</div>':'<div class="msg ok">اتسجل تحصيل '+money(amt)+' ✅<div style="margin-top:8px"><button id="rcpt" style="background:var(--card);color:var(--g);border:1.5px solid var(--g);border-radius:12px;padding:10px 14px;font-family:inherit;font-size:15px;font-weight:800;cursor:pointer">🧾 إيصال تحصيل PDF</button></div></div>';
+ document.getElementById('cm').innerHTML=error?'<div class="msg err">ما اتسجلش: '+esc(error.message)+'</div>':'<div class="msg ok">اتسجل تحصيل '+money(amt)+' ✅<div style="margin-top:8px"><button id="rcpt" style="background:var(--card);color:var(--g);border:1.5px solid var(--g);border-radius:12px;padding:10px 14px;font-family:inherit;font-size:15px;font-weight:800;cursor:pointer">🧾 إيصال تحصيل</button></div></div>';
  if(!error){document.getElementById('rcpt').onclick=async()=>{
  const cid=document.getElementById('c-c').value;
  const cc=(bals||[]).find(x=>x.customer_id===cid)||{name:'عميل',phone:''};
@@ -2304,7 +2304,7 @@ async function addProd(back){
 
 /* ---------------- INVOICES BY DAY ---------------- */
 const FOLDER_SVG='<svg viewBox="0 0 24 24" fill="none"><path d="M3 7.1A2.6 2.6 0 0 1 5.6 4.5h3.2c.8 0 1.5.3 2 .9l.9.9c.4.4.9.6 1.5.6h5.2A2.6 2.6 0 0 1 21 9.5v7.9a2.6 2.6 0 0 1-2.6 2.6H5.6A2.6 2.6 0 0 1 3 17.4V7.1z" fill="var(--g)"/><path d="M3 11.2h18v6.2a2.6 2.6 0 0 1-2.6 2.6H5.6A2.6 2.6 0 0 1 3 17.4v-6.2z" fill="#ffffff" opacity=".26"/></svg>';
-const PDF_SVG='<svg viewBox="0 0 24 24" fill="none" width="26" height="26"><path d="M6.5 3.2h7.2l5.1 5.1v12A1.7 1.7 0 0 1 17.1 22H6.5a1.7 1.7 0 0 1-1.7-1.7V4.9a1.7 1.7 0 0 1 1.7-1.7z" fill="var(--gl)" stroke="var(--g)" stroke-width="1.6"/><path d="M13.4 3.4v5.1h5.2" stroke="var(--g)" stroke-width="1.6"/><text x="12" y="18" text-anchor="middle" font-size="5.6" font-weight="700" fill="var(--g)" font-family="Cairo,Arial">PDF</text></svg>';
+const PDF_SVG='<svg viewBox="0 0 24 24" fill="none" width="26" height="26"><path d="M6.5 3.2h7.2l5.1 5.1v12A1.7 1.7 0 0 1 17.1 22H6.5a1.7 1.7 0 0 1-1.7-1.7V4.9a1.7 1.7 0 0 1 1.7-1.7z" fill="var(--gl)" stroke="var(--g)" stroke-width="1.6"/><path d="M13.4 3.4v5.1h5.2" stroke="var(--g)" stroke-width="1.6"/><text x="12" y="18" text-anchor="middle" font-size="5.6" font-weight="700" fill="var(--g)" font-family="Cairo,Arial"></text></svg>';
 function dayLabel(d){
  const today=cairoDay(new Date());
  const yd=cairoDay(new Date(Date.now()-86400000));
@@ -2349,7 +2349,7 @@ async function invoicesByDay(back){
  const days=Object.keys(groups).sort().reverse();
  shell('الفواتير',`<button class="back" id="bk">→ رجوع</button>
  <div class="card"><h2>الفواتير بالأيام (${days.length} يوم)</h2>
- <p class="small" style="margin-bottom:14px">اضغط على اليوم تشوف فواتيره، وجنب كل فاتورة زرار PDF.</p>
+ <p class="small" style="margin-bottom:14px">اضغط على اليوم تشوف فواتيره، وجنب كل فاتورة زرار ملف.</p>
  ${days.length?days.map((d,ix)=>{const g=groups[d];const live=g.filter(i=>!i.canceled);const cnd=(window.__cnByDay&&window.__cnByDay[d])||0;const tot=live.reduce((t,i)=>t+ +i.total,0)-cnd;const pend=live.filter(i=>!i.delivered).length;const canc=g.length-live.length;const lb=dayLabel(d);return `<button class="fold${lb.today?' today':''}" data-i="${ix}">
  <span class="fico">${FOLDER_SVG}</span>
  <span class="fmain"><b>${esc(lb.t)}</b><small>${lb.s?esc(lb.s)+' · ':''}${live.length} فاتورة${pend?' · ⏳ '+pend+' مستنية تسليم':''}${canc?' · ❌ '+canc+' ملغية':''}${cnd?' · ↩️ دائن -'+fmt(cnd):''}</small></span>
@@ -2377,14 +2377,14 @@ async function invoicesDay(day,invs,back){
  </div>
  ${cnd?`<div class="cph" style="margin-bottom:10px;color:var(--redInk);font-weight:700">↩️ اتخصم من النهاردة إشعارات دائن بقيمة ${money(cnd)} (محسوبة يوم إصدار الإشعار)</div>`:''}
  ${pend.length?`<div class="msg" style="background:var(--accBg);color:var(--accInk);margin-bottom:12px">⏳ ${pend.length} فاتورة لسه ما اتسلمتش (${money(pendTot)})، مش محسوبة في مبيعات اليوم ولا في رصيد العربية.</div>`:''}
- <table><tr><th>رقم</th><th>العميل</th><th>القيمة</th><th>المدفوع</th><th>الباقي</th><th>PDF</th></tr>
+ <table><tr><th>رقم</th><th>العميل</th><th>القيمة</th><th>المدفوع</th><th>الباقي</th><th>ملف</th></tr>
  ${invs.map((i,ix)=>{const pd=i.payment_type==='cash'?+i.total:+(i.paid_amount||0);const rm=+i.total-pd;return `<tr>
  <td>${i.invoice_no}${i.canceled?'<div class="cph" style="color:var(--redInk);font-weight:800">❌ ملغية</div>':(i.delivered?'':'<div class="cph" style="color:var(--accInk);font-weight:800">⏳ مستنية تسليم</div>')}</td>
  <td>${esc(i.pest_customers?i.pest_customers.name:'')}${showTruck?`<div class="cph">${esc((i.pest_trucks&&i.pest_trucks.name)||'')}</div>`:''}</td>
  <td><b>${fmt(i.total)}</b></td>
  <td>${fmt(pd)}<div class="cph">${PAY[i.pay_method]||'كاش'}</div></td>
  <td>${rm>0.001?`<b style="color:#c00">${fmt(rm)}</b>`:'✔'}</td>
- <td style="white-space:nowrap">${(!i.delivered&&!i.canceled)?`<button class="dlv" data-i="${ix}">تسليم</button>`:''}<button class="pdfb" data-i="${ix}" title="فاتورة PDF">${PDF_SVG}</button><button class="opn" data-i="${ix}" style="font-size:13px">فتح</button></td>
+ <td style="white-space:nowrap">${(!i.delivered&&!i.canceled)?`<button class="dlv" data-i="${ix}">تسليم</button>`:''}<button class="pdfb" data-i="${ix}" title="فاتورة ملف">${PDF_SVG}</button><button class="opn" data-i="${ix}" style="font-size:13px">فتح</button></td>
  </tr>`}).join('')}
  </table>
  </div>`);
@@ -2614,7 +2614,7 @@ async function invoiceDetail(invId,back){
  document.getElementById('bk').onclick=back;
  thermalSheet(inv,its||[],'th-host');
  const acts=document.getElementById('acts');
- acts.appendChild(homeBtn('🖨️','اطبع / احفظ PDF','للعميل',()=>shareInvoice(inv,its||[])));
+ acts.appendChild(homeBtn('🖨️','اطبع أو احفظ','للعميل',()=>shareInvoice(inv,its||[])));
  if(!inv.delivered&&!inv.canceled){
  acts.appendChild(homeBtn('✅','تسليم للعميل','ينزل البضاعة من العربية',async()=>{
  const r=await deliverInvoice(inv.id);
@@ -3644,7 +3644,7 @@ async function custDetail(c,back){
  <div class="stat"><div class="v" style="color:var(--red)">${money(lastBal)}</div><div class="l">المتبقي عليه دلوقتي</div></div>
  <div class="stat"><div class="v">${ev.filter(e=>e.kind==='inv').length}</div><div class="l">فاتورة متسلمة</div></div>
  </div>
- <button class="big go" id="cstmt">🧾 كشف حساب PDF</button>
+ <button class="big go" id="cstmt">🧾 كشف حساب ملف</button>
  </div>
  <div class="card"><h2>حد الائتمان</h2>
  <p class="small" style="margin-bottom:8px">لو الفاتورة الآجلة هتخلي اللي عليه أكتر من الحد، البيع بيتوقف. سيب الخانة فاضية يعني مفيش حد.</p>
