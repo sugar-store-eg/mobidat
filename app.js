@@ -28,9 +28,38 @@ const ICO={
 '💵':'<rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9v6M18 9v6"/>',
 '🏪':'<path d="M4 9h16v11H4z"/><path d="M3 9l2-5h14l2 5"/><path d="M9 20v-6h6v6"/>',
 '👑':'<path d="M3 8l4 3 5-6 5 6 4-3-2 11H5z"/>',
-'🎨':'<path d="M12 3a9 9 0 1 0 0 18h1.6a1.9 1.9 0 0 0 0-3.8H13a2 2 0 0 1 0-4h4.2A2.8 2.8 0 0 0 20 10.4 7.4 7.4 0 0 0 12 3z"/><circle cx="7.6" cy="11.2" r=".9"/><circle cx="11.4" cy="7.6" r=".9"/><circle cx="15.8" cy="9.6" r=".9"/>'
+'🎨':'<path d="M12 3a9 9 0 1 0 0 18h1.6a1.9 1.9 0 0 0 0-3.8H13a2 2 0 0 1 0-4h4.2A2.8 2.8 0 0 0 20 10.4 7.4 7.4 0 0 0 12 3z"/><circle cx="7.6" cy="11.2" r=".9"/><circle cx="11.4" cy="7.6" r=".9"/><circle cx="15.8" cy="9.6" r=".9"/>',
+'⚙️':'<circle cx="12" cy="12" r="3.2"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>',
+'⚙':'<circle cx="12" cy="12" r="3.2"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>',
+'✅':'<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16.5 9.5"/>',
+'✍️':'<path d="M4 20h16"/><path d="M14.5 4.5l3 3L9 16l-4 1 1-4z"/>',
+'✍':'<path d="M4 20h16"/><path d="M14.5 4.5l3 3L9 16l-4 1 1-4z"/>',
+'✏️':'<path d="M4 20h16"/><path d="M14.5 4.5l3 3L9 16l-4 1 1-4z"/>',
+'✏':'<path d="M4 20h16"/><path d="M14.5 4.5l3 3L9 16l-4 1 1-4z"/>',
+'⬇️':'<path d="M12 3v12"/><path d="M7.5 11l4.5 4.5L16.5 11"/><path d="M4 20h16"/>',
+'⬇':'<path d="M12 3v12"/><path d="M7.5 11l4.5 4.5L16.5 11"/><path d="M4 20h16"/>',
+'🏭':'<path d="M3 20V10l5 3V10l5 3V8l8 4v8z"/><path d="M3 20h18"/>',
+'🏷️':'<path d="M4 4h8l8 8-8 8-8-8z"/><circle cx="8.5" cy="8.5" r="1.4"/>',
+'🏷':'<path d="M4 4h8l8 8-8 8-8-8z"/><circle cx="8.5" cy="8.5" r="1.4"/>',
+'💬':'<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12.5h5"/>',
+'💲':'<path d="M12 3v18"/><path d="M16 7.5c0-1.9-1.8-3-4-3s-4 1-4 3 1.8 2.6 4 3 4 1.1 4 3-1.8 3-4 3-4-1.1-4-3"/>',
+'💹':'<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
+'📒':'<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 4v16M11 9h6M11 13h6"/>',
+'📤':'<path d="M12 20V8"/><path d="M7.5 12.5L12 8l4.5 4.5"/><path d="M4 4h16"/>',
+'📲':'<rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 18.5h3"/><path d="M9 7h6M9 10.5h4"/>',
+'🔁':'<path d="M4 12a8 8 0 0 1 13.7-5.6L20 8"/><path d="M20 4v4h-4"/><path d="M20 12a8 8 0 0 1-13.7 5.6L4 16"/><path d="M4 20v-4h4"/>',
+'🖨️':'<path d="M7 8V3h10v5"/><rect x="4" y="8" width="16" height="7" rx="2"/><path d="M7 15h10v6H7z"/>',
+'🖨':'<path d="M7 8V3h10v5"/><rect x="4" y="8" width="16" height="7" rx="2"/><path d="M7 15h10v6H7z"/>',
+'🖼️':'<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.6"/><path d="M4 18l5-5 3.5 3.5L16 13l4 4"/>',
+'🖼':'<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.6"/><path d="M4 18l5-5 3.5 3.5L16 13l4 4"/>',
+'🚫':'<circle cx="12" cy="12" r="9"/><path d="M6 18L18 6"/>',
+'🧭':'<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',
+'☰':'<path d="M4 7h16M4 12h16M4 17h16"/>',
+'▦':'<rect x="4" y="4" width="7" height="7"/><rect x="13" y="4" width="7" height="7"/><rect x="4" y="13" width="7" height="7"/><rect x="13" y="13" width="7" height="7"/>'
 };
-function ico(k){return ICO[k]||null;}
+const ICO_DEF='<circle cx="12" cy="12" r="4" fill="currentColor" stroke="none"/>';
+function ico(k){return ICO[k]||ICO[String(k||'').replace(/\uFE0F/g,'')]||ICO_DEF;}
+function IC(k){return '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+ico(k)+'</svg>';}
 
 const sb=supabase.createClient(SUPA_URL,SUPA_KEY);
 const root=document.getElementById('root');
@@ -92,7 +121,7 @@ function loginPick(){
  killBoot();
  root.innerHTML=`<div class="loginhero">${LOGO}<h1>${COMPANY}</h1><p>إدارة المخزن والعربيات والتحصيل</p></div>
  <div class="wrap loginwrap"><div class="sec"><b>مين إنت؟</b></div>
- ${ACCOUNTS.map(a=>{const g=ico(a.ic);return `<button class="rolecard" data-e="${a.email}"><span class="ri">${g?('<svg viewBox="0 0 24 24">'+g+'</svg>'):a.ic}</span><span class="rt"><b>${a.name}</b><small>ادخل بحساب ${a.name}</small></span><span class="chev2">‹</span></button>`;}).join('')}
+ ${ACCOUNTS.map(a=>{const g=ico(a.ic);return `<button class="rolecard" data-e="${a.email}"><span class="ri">${g?('<svg viewBox="0 0 24 24">'+g+'</svg>'):''}</span><span class="rt"><b>${a.name}</b><small>ادخل بحساب ${a.name}</small></span><span class="chev2">‹</span></button>`;}).join('')}
  <p class="small" style="text-align:center;margin-top:10px">بتسجل دخول مرة واحدة بس على الموبايل ده.</p></div>`;
  root.querySelectorAll('.rolecard').forEach(b=>b.onclick=()=>loginPass(b.dataset.e));
 }
@@ -152,21 +181,21 @@ function shell(title,bodyHTML){
  killBoot();
  const __tb=document.querySelector('.tabbar'); if(__tb)__tb.remove();
  const ROLEL={owner:'المالك',storekeeper:'المخزن',sales:'مندوب'};
- root.innerHTML=`<div class="top inline"><div class="brand">${LOGO}<div class="bt"><h1>${COMPANY}</h1><div class="who">${esc(profile.display_name)} ${(ROLEL[profile.role]&&ROLEL[profile.role]!==profile.display_name)?'<span class="rolechip">'+ROLEL[profile.role]+'</span>':''} · <a href="#" id="out">خروج</a></div></div></div><div class="ptitle">${esc(title||'')}</div><button id="vm" class="vmtgl" title="عرض شبكة أو قائمة">▦</button><button id="bell" class="bellbtn" title="الإشعارات"><svg class="bellic" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/></svg><span id="bellb" class="bbdg" style="display:none"></span></button></div>
+ root.innerHTML=`<div class="top inline"><div class="brand">${LOGO}<div class="bt"><h1>${COMPANY}</h1><div class="who">${esc(profile.display_name)} ${(ROLEL[profile.role]&&ROLEL[profile.role]!==profile.display_name)?'<span class="rolechip">'+ROLEL[profile.role]+'</span>':''} · <a href="#" id="out">خروج</a></div></div></div><div class="ptitle">${esc(title||'')}</div><button id="vm" class="vmtgl" title="عرض شبكة أو قائمة">${IC('▦')}</button><button id="bell" class="bellbtn" title="الإشعارات"><svg class="bellic" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/></svg><span id="bellb" class="bbdg" style="display:none"></span></button></div>
  <div class="wrap">${bodyHTML}</div>`;
  document.getElementById('out').onclick=async e=>{e.preventDefault();await sb.auth.signOut();location.reload();};
  const __bl=document.getElementById('bell'); if(__bl){__bl.onclick=()=>notifsPage(homeForRole()); updateBell();}
  const __vm=document.getElementById('vm');
  if(__vm){const on=()=>document.documentElement.classList.contains('vm-list');
-  __vm.textContent=on()?'☰':'▦';
-  __vm.onclick=()=>{const l=document.documentElement.classList.toggle('vm-list');try{localStorage.setItem('pest_vm',l?'list':'grid');}catch(e){};__vm.textContent=l?'☰':'▦';};}
+  __vm.innerHTML=on()?IC('☰'):IC('▦');
+  __vm.onclick=()=>{const l=document.documentElement.classList.toggle('vm-list');try{localStorage.setItem('pest_vm',l?'list':'grid');}catch(e){};__vm.innerHTML=l?IC('☰'):IC('▦');};}
  if(window.__TABS)addTabs(window.__TABS,false); else if(profile)addTabs(defaultTabs(),false);
 }
 function homeBtn(ic,title,sub,fn,big,badge){
  const b=document.createElement('button'); b.className='tile';
  const g=ico(ic);
  const _sb=sub?esc(String(sub).replace(/<[^>]*>/g,'')):'';
- b.innerHTML=`<span class="ic2">${g?('<svg viewBox="0 0 24 24">'+g+'</svg>'):ic}</span><span class="tt"><b>${title}</b>${_sb?'<small>'+_sb+'</small>':''}</span>${(badge>0)?`<span class="bdg">${badge}</span>`:''}`;
+ b.innerHTML=`<span class="ic2">${g?('<svg viewBox="0 0 24 24">'+g+'</svg>'):''}</span><span class="tt"><b>${title}</b>${_sb?'<small>'+_sb+'</small>':''}</span>${(badge>0)?`<span class="bdg">${badge}</span>`:''}`;
  if(sub)b.title=_sb;
  b.onclick=fn; return b;
 }
@@ -3714,3 +3743,27 @@ async function boot(){
 }
 boot();
 if('serviceWorker' in navigator){const had=!!navigator.serviceWorker.controller;let rl=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!rl){rl=true;location.reload();}});window.addEventListener('load',()=>{navigator.serviceWorker.register('./sw.js').then(r=>r.update()).catch(()=>{});});}
+
+/* ---- منع ظهور رموز الإيموجي كنصوص (بتطلع مربعات على أجهزة كتير) ---- */
+(function(){
+ const EMO=/[\u{1F000}-\u{1FAFF}\u{2300}-\u{23FF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}\u{2122}\u{2139}]/gu;
+ const ATTRS=['placeholder','title','alt','aria-label'];
+ const clean=function(v){return v.replace(EMO,'').replace(/[ \t]{2,}/g,' ').replace(/^[ \t]+|[ \t]+$/g,'');};
+ function walk(n){
+  if(!n) return;
+  if(n.nodeType===3){const v=n.nodeValue; if(v&&v.search(EMO)>-1)n.nodeValue=clean(v); return;}
+  if(n.nodeType!==1) return;
+  const tn=(n.tagName||'').toLowerCase(); if(tn==='svg'||tn==='script'||tn==='style') return;
+  for(let i=0;i<ATTRS.length;i++){const a=ATTRS[i],x=n.getAttribute&&n.getAttribute(a); if(x&&x.search(EMO)>-1)n.setAttribute(a,clean(x));}
+  for(let c=n.firstChild;c;c=c.nextSibling) walk(c);
+ }
+ let busy=false,queued=false;
+ function sweep(t){ if(busy){queued=true;return;} busy=true; try{walk(t||document.body);}catch(e){} busy=false; if(queued){queued=false;setTimeout(function(){sweep(document.body);},0);} }
+ window.__noemoji=function(){sweep(document.body);};
+ const mo=new MutationObserver(function(ms){ if(busy)return; for(let i=0;i<ms.length;i++){const m=ms[i];
+   if(m.type==='childList'){for(let j=0;j<m.addedNodes.length;j++){const n=m.addedNodes[j]; if(n.nodeType===1||n.nodeType===3)sweep(n.nodeType===1?n:(n.parentNode||document.body));}}
+   else if(m.type==='characterData'){sweep(m.target.parentNode||document.body);}
+   else {sweep(m.target);} } });
+ function start(){ if(!document.body){setTimeout(start,40);return;} sweep(document.body); mo.observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:ATTRS}); }
+ if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',start); else start();
+})();
