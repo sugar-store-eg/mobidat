@@ -1265,17 +1265,24 @@ async function suppliersPage(back){
  const __mn=((await sb.from('pest_suppliers').select('id,is_main')).data||[]).filter(x=>x.is_main).map(x=>x.id);
  const __isOwner=profile&&profile.role==='owner';
  shell('الموردين',`<button class="back" id="bk">→ رجوع</button>
- <div class="card"><h2>🏭 الموردين</h2>
+ <div class="card"><h2>الموردين</h2>
   <p class="small">اكتب رصيد المورد: إما فلوس عليك له، أو فلوس ليك عنده.</p>
-  ${list.length?list.map(s=>`<div class="item" style="text-align:right">
-   <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><b style="font-size:17px">${esc(s.name)}${__mn.includes(s.supplier_id)?' ⭐':''}</b><span class="cph" style="margin:0">${s.inv_count} فاتورة</span></div>
-   <div style="font-weight:800;margin-top:6px;font-size:15px;color:${(+s.due||0)>0.001?'#c00':'#0a7a4a'}">${dueTxt(s.due)}</div>
-   <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="opn2" data-pr="${s.supplier_id}">📂 افتح المورد</button><button class="opn2" data-ed="${s.supplier_id}">تعديل</button>${__isOwner?(__mn.includes(s.supplier_id)?`<button class="opn2" data-mn="0">⭐ المورد الرئيسي · شيل العلامة</button>`:`<button class="opn2" data-mn="${s.supplier_id}">⭐ خليه المورد الرئيسي</button>`):''}</div>
+  ${list.length?list.map(s=>`<div class="suprow">
+   <div class="sup-h"><b class="sup-n">${esc(s.name)}${__mn.includes(s.supplier_id)?'<span class="sup-tag">رئيسي</span>':''}</b><span class="sup-c">${s.inv_count} فاتورة</span></div>
+   <div class="sup-due ${(+s.due||0)>0.001?'neg':'pos'}">${dueTxt(s.due)}</div>
+   <div class="sup-acts"><button class="opn2" data-pr="${s.supplier_id}">افتح المورد</button><button class="opn2" data-ed="${s.supplier_id}">تعديل</button>${__isOwner?(__mn.includes(s.supplier_id)?`<button class="opn2" data-mn="0">شيل علامة الرئيسي</button>`:`<button class="opn2" data-mn="${s.supplier_id}">خليه الرئيسي</button>`):''}</div>
   </div>`).join(''):'<p class="small">مفيش موردين لسه.</p>'}
-  <button class="big" id="sp-rep" style="margin:6px 0 4px;padding:13px;justify-content:center">📊 تقرير المشتريات</button>
-  <div style="margin-top:12px"><label>اسم المورد</label><input id="sp-name"><label>الموبايل</label><input id="sp-phone" inputmode="tel"><label>الرصيد الافتتاحي</label>
-  <div class="pays" id="sp-dir"><button type="button" class="sel" data-v="1">عليّا للمورد</button><button type="button" data-v="-1">ليّا عند المورد</button></div>
-  <input id="sp-open" type="number" min="0" step="0.5" inputmode="decimal" placeholder="0"><div id="sp-m"></div><button class="big go" id="sp-save" style="margin-top:10px">احفظ المورد</button></div>
+  <button class="big" id="sp-rep" style="margin:6px 0 4px;padding:13px;justify-content:center">تقرير المشتريات</button>
+ </div>
+ <div class="card">
+  <h2>مورد جديد</h2>
+  <p class="small">اكتب بيانات المورد ورصيده الافتتاحي لو فيه.</p>
+  <div class="fld"><label for="sp-name">اسم المورد</label><input id="sp-name" autocomplete="off"></div>
+  <div class="fld"><label for="sp-phone">الموبايل</label><input id="sp-phone" inputmode="tel" autocomplete="off"></div>
+  <div class="fld"><label>الرصيد الافتتاحي</label>
+   <div class="pays" id="sp-dir"><button type="button" class="sel" data-v="1">عليّا للمورد</button><button type="button" data-v="-1">ليّا عند المورد</button></div>
+   <input id="sp-open" type="number" min="0" step="0.5" inputmode="decimal" placeholder="0"></div>
+  <div id="sp-m"></div><button class="big go" id="sp-save" style="margin-top:10px">احفظ المورد</button>
  </div>`);
  document.getElementById('bk').onclick=back;
  let DIRV=1;
