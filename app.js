@@ -2881,7 +2881,7 @@ function audDiff(r){
   if(JSON.stringify(x)===JSON.stringify(y))return;
   const vx=audVal(x), vy=audVal(y);
   if(!vx||!vy)return;
-  ch.push((AUD_F[k]||k)+': '+vx+' ← '+vy);
+  ch.push((AUD_F[k]||k)+': '+vy+(vx?' (كان '+vx+')':''));
  });
  return ch.slice(0,4).join(' · ')+(ch.length>4?' · …':'');
 }
@@ -2920,12 +2920,12 @@ async function ownerAudit(back){
    ent=[d.invoice_no?('فاتورة '+d.invoice_no):'',d.product||'',d.total!==undefined?money(d.total):''].filter(Boolean).join(' · ');
   }
   const who=r.actor_name&&r.actor_name!=='—'?r.actor_name:'حد من غير ما يسجّل دخول';
-  const rl=AUD_ROLE[d.role]||'';
+  const rl=(AUD_ROLE[d.role]&&AUD_ROLE[d.role]!==who)?(' · '+AUD_ROLE[d.role]):'';
   return `<div class="audrow">
    <div class="audt"><span class="audic">${meta[0]}</span><b>${esc(title)}</b><span class="audtime">${fmtDT(r.created_at)}</span></div>
    ${ent?`<div class="audent">${esc(ent)}</div>`:''}
    ${diff?`<div class="auddiff">${esc(diff)}</div>`:''}
-   <div class="audwho">${esc(who)}${rl?' · '+rl:''}</div>
+   <div class="audwho">${esc(who)}${rl}</div>
   </div>`;
  }
  function render(){
