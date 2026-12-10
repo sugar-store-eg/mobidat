@@ -2799,29 +2799,168 @@ async function creditNew(inv,its,back){
  };
 }
 
-async function ownerAudit(back){
- const {data:rows}=await sb.from('pest_audit_log').select('*').order('created_at',{ascending:false}).limit(100);
- const AL={cancel:'🚫 إلغاء فاتورة',edit:'✏️ تعديل فاتورة',credit:'↩️ إشعار دائن',invoice_price:'💲 سعر مختلف عن المتفق',cust_price:'💲 أسعار عميل',price_change:'💲 تعديل سعر صنف',return_receipt:'📦 استلام مرتجع من عربية',cash_receipt:'💰 استلام كاش عربية'};
- const dtxt=r=>{const d=r.details||{};
- const tname=d.truck||((trucks.find(x=>x.id===d.truck_id)||{}).name)||'';
- if(r.action==='price_change')return (d.product||'')+' · '+fmt(d.old_price||0)+' ← '+fmt(d.new_price||0)+' ج.م';
- if(r.action==='return_receipt')return [tname,'أصناف: '+(d.lines||0),'نواقص: '+(d.short||0),'زيادات: '+(d.surplus||0)].filter(Boolean).join(' · ');
- if(r.action==='cash_receipt'){const tot=+d.total||0,exp=+d.expected||0,diff=Math.round((tot-exp)*100)/100;
-  const cmp=Math.abs(diff)<0.01?'مطابق':(diff<0?'ناقص '+fmt(Math.abs(diff))+' ج.م':'زيادة '+fmt(diff)+' ج.م');
-  return [tname,'استلم '+money(tot),'المفروض '+money(exp),cmp].filter(Boolean).join(' · ');}
- let t=r.action==='cust_price'?('العميل '+(d.customer||'')+' · خصم '+fmt(d.discount||0)+'% · '+(d.specials||0)+' سعر خاص'):('فاتورة '+(d.invoice_no??''));
- if(r.action==='cancel')t+=' · قيمتها '+money(d.total||0);
- if(r.action==='edit')t+=' · من '+money(d.old_total||0)+' لـ '+money(d.new_total||0);
- if(r.action==='credit')t+=' · إشعار '+(d.credit_no??'')+' · '+money(d.total||0)+(d.reason?' · '+d.reason:'');
- if(r.action==='invoice_price')t+=' · '+((d.lines||[]).map(x=>x.product+': '+fmt(x.base)+' ← '+fmt(x.sold)).join(' · '));
- return t;};
- shell('سجل التغييرات',`<button class="back" id="bk">→ رجوع</button>
- <div class="card"><h2>📋 سجل التغييرات (${(rows||[]).length})</h2>
- ${rows&&rows.length?`<table><tr><th>الوقت</th><th>مين</th><th>إيه اللي حصل</th></tr>`+rows.map(r=>`<tr><td class="cph" style="white-space:nowrap">${fmtDT(r.created_at)}</td><td>${esc(r.actor_name)}</td><td><b>${AL[r.action]||esc(r.action)}</b><div class="cph">${esc(dtxt(r))}</div></td></tr>`).join('')+`</table>`:'<p class="small">مفيش تغييرات مسجلة لسه.</p>'}
- </div>`);
- document.getElementById('bk').onclick=back;
+/* ---------------- السجل: كل الحركات من السيرفر ---------------- */
+const AUD_TBL={
+ pest_invoices:['🧾','فاتورة بيع'], pest_invoice_items:['📦','صنف في فاتورة'],
+ pest_orders:['📝','طلب عميل'], pest_order_items:['📦','صنف في طلب'],
+ pest_payments:['💰','تحصيل/دفعة'], pest_customers:['👤','عميل'],
+ pest_customer_prices:['💲','سعر عميل'], pest_products:['🏷️','صنف'],
+ pest_loads:['🚚','تحميل عربية'], pest_truck_lots:['🚚','رصيد صنف في عربية'],
+ pest_warehouse_in:['🏭','توريد للمخزن'], pest_purchase_invoices:['🧾','فاتورة شراء'],
+ pest_purchase_items:['📦','صنف في فاتورة شراء'], pest_returns:['↩️','مرتجع'],
+ pest_return_checks:['🔍','جرد مرتجع'], pest_return_check_items:['🔍','صنف في جرد مرتجع'],
+ pest_writeoffs:['🗑️','نواقص/هالك'], pest_batches:['⏳','تشغيلة'], pest_batch_moves:['⏳','حركة تشغيلة'],
+ pest_credit_notes:['↩️','إشعار دائن'], pest_credit_note_items:['↩️','صنف في إشعار دائن'],
+ pest_cash_receipts:['💵','استلام كاش عربية'], pest_closings:['🔒','تقفيل يوم'],
+ pest_suppliers:['🏭','مورد'], pest_supplier_payments:['💵','دفعة لمورد'],
+ pest_supplier_prices:['💲','سعر مورد'], pest_trucks:['🚚','عربية'],
+ pest_employees:['👥','موظف'], pest_payroll_pays:['💵','مرتب'], pest_payroll_advances:['💵','سلفة'],
+ pest_profiles:['🔑','مستخدم'], pest_rep_perms:['🔑','صلاحية مندوب']
+};
+const AUD_OP={insert:['➕','إضافة'],update:['✏️','تعديل'],delete:['🗑️','حذف']};
+const AUD_F={
+ invoice_no:'رقم الفاتورة',total:'الإجمالي',subtotal:'قبل الخصم',discount:'الخصم',paid_amount:'المدفوع',
+ due:'الباقي',balance:'الرصيد',status:'الحالة',qty:'الكمية',quantity:'الكمية',price:'السعر',
+ unit_price:'سعر الوحدة',cost_price:'التكلفة',avg_cost:'متوسط التكلفة',amount:'المبلغ',method:'طريقة الدفع',
+ pay_method:'طريقة الدفع',name:'الاسم',phone:'التليفون',area:'المنطقة',address:'العنوان',notes:'ملاحظات',
+ note:'ملاحظة',body:'النص',stock:'الرصيد',surplus:'زيادة',delivered:'اتسلّمت',payment_type:'نوع الدفع',
+ expiry:'الصلاحية',reason:'السبب',role:'الصلاحية',active:'مفعّل',day:'اليوم',date:'التاريخ',
+ credit_no:'رقم الإشعار',supplier_id:'المورد',expected:'المتوقع',expected_cash:'الكاش المتوقع',
+ wallet:'محفظة',instapay:'انستاباي',revenue:'الإيراد',code:'الكود',unit:'الوحدة',type:'النوع'
+};
+const AUD_SKIP=new Set(['id','created_at','updated_at','created_by','row_id','tbl','op','before','after','err']);
+const AUD_ROLE={owner:'المالك',storekeeper:'المخزن',sales:'مندوب'};
+function audVal(v){
+ if(v===null||v===undefined||v==='')return 'فاضي';
+ if(typeof v==='boolean')return v?'أيوه':'لأ';
+ if(typeof v==='number')return fmt(v);
+ if(typeof v==='object')return '';
+ return String(v).slice(0,42);
 }
-
+function audName(t,id,kind){
+ try{
+  if(kind==='p'){const p=(typeof products!=='undefined'&&products?products:[]).find(x=>x.id===id);return p?p.name:'';}
+  if(kind==='t'){const q=(typeof trucks!=='undefined'&&trucks?trucks:[]).find(x=>x.id===id);return q?q.name:'';}
+ }catch(e){}
+ return '';
+}
+function audEnt(t,b){
+ if(!b)return '';
+ const g=k=>{const v=b[k];return (v===null||v===undefined)?'':v;};
+ const pn=id=>audName(t,id,'p'), tn=id=>audName(t,id,'t');
+ switch(t){
+  case 'pest_invoices': return ['فاتورة '+(g('invoice_no')||''), g('total')!==''?money(g('total')):''].filter(Boolean).join(' · ');
+  case 'pest_invoice_items': case 'pest_order_items': case 'pest_purchase_items': case 'pest_return_check_items':
+   return [pn(g('product_id')), g('qty')!==''?'كمية '+fmt(g('qty')):'', g('price')!==''?money(g('price')):''].filter(Boolean).join(' · ');
+  case 'pest_payments': return [money(g('amount')||0), payName(g('method'))].filter(Boolean).join(' · ');
+  case 'pest_cash_receipts': return [tn(g('truck_id')), g('total')!==''?money(g('total')):''].filter(Boolean).join(' · ');
+  case 'pest_closings': return [tn(g('truck_id')), g('day')||''].filter(Boolean).join(' · ');
+  case 'pest_customers': return [g('name'), g('phone')].filter(Boolean).join(' · ');
+  case 'pest_suppliers': return g('name')||'';
+  case 'pest_products': return [g('name'), g('price')!==''?money(g('price')):''].filter(Boolean).join(' · ');
+  case 'pest_loads': case 'pest_return_checks': return tn(g('truck_id'))||'';
+  case 'pest_truck_lots': case 'pest_warehouse_in': case 'pest_returns': case 'pest_writeoffs':
+   return [pn(g('product_id')), g('qty')!==''?'كمية '+fmt(g('qty')):'', g('truck_id')?tn(g('truck_id')):''].filter(Boolean).join(' · ');
+  case 'pest_credit_notes': return ['إشعار '+(g('credit_no')||''), g('total')!==''?money(g('total')):''].filter(Boolean).join(' · ');
+  case 'pest_orders': return [g('order_no')?('طلب '+g('order_no')):'', g('total')!==''?money(g('total')):''].filter(Boolean).join(' · ');
+  case 'pest_purchase_invoices': return ['فاتورة شراء '+(g('invoice_no')||''), g('total')!==''?money(g('total')):''].filter(Boolean).join(' · ');
+  case 'pest_employees': case 'pest_profiles': return g('display_name')||g('name')||'';
+  case 'pest_payroll_pays': case 'pest_payroll_advances': return [g('name')||'', g('amount')!==''?money(g('amount')):''].filter(Boolean).join(' · ');
+  case 'pest_trucks': return g('name')||'';
+  case 'pest_batches': return [g('name')||g('code')||'', g('expiry')||''].filter(Boolean).join(' · ');
+  default: return [g('name'),g('invoice_no'),g('number'),g('credit_no'),g('total')!==''?money(g('total')):''].filter(Boolean).join(' · ');
+ }
+}
+function audDiff(r){
+ const d=r.details||{}; const b=d.before, a=d.after;
+ if(d.op!=='update'||!b||!a)return '';
+ const ch=[];
+ Object.keys(a).forEach(k=>{
+  if(AUD_SKIP.has(k)||/_id$/.test(k))return;
+  const x=b[k], y=a[k];
+  if(JSON.stringify(x)===JSON.stringify(y))return;
+  const vx=audVal(x), vy=audVal(y);
+  if(!vx||!vy)return;
+  ch.push((AUD_F[k]||k)+': '+vx+' ← '+vy);
+ });
+ return ch.slice(0,4).join(' · ')+(ch.length>4?' · …':'');
+}
+const AUD_LEG={cancel:'🚫 إلغاء فاتورة',edit:'✏️ تعديل فاتورة',credit:'↩️ إشعار دائن',invoice_price:'💲 سعر مختلف عن المتفق',cust_price:'💲 أسعار عميل',price_change:'💲 تعديل سعر صنف',return_receipt:'📦 استلام مرتجع من عربية',cash_receipt:'💰 استلام كاش عربية'};
+const AUD_GROUPS=[
+ {k:'all',label:'الكل'},
+ {k:'sales',label:'فواتير وبيع',tbl:['pest_invoices','pest_invoice_items','pest_credit_notes','pest_credit_note_items','pest_orders','pest_order_items']},
+ {k:'money',label:'فلوس',tbl:['pest_payments','pest_cash_receipts','pest_closings','pest_customer_prices']},
+ {k:'stock',label:'مخزن وعربيات',tbl:['pest_loads','pest_truck_lots','pest_warehouse_in','pest_returns','pest_return_checks','pest_return_check_items','pest_writeoffs','pest_batches','pest_batch_moves','pest_purchase_invoices','pest_purchase_items']},
+ {k:'people',label:'عملاء وموردين',tbl:['pest_customers','pest_suppliers','pest_supplier_payments','pest_supplier_prices']},
+ {k:'items',label:'أصناف',tbl:['pest_products']},
+ {k:'team',label:'الفريق',tbl:['pest_employees','pest_payroll_pays','pest_payroll_advances','pest_profiles','pest_rep_perms','pest_trucks']}
+];
+async function ownerAudit(back){
+ const PAGE=200;
+ let rows=[], flt='all', done=false, busy=false;
+ shell('السجل',`<button class="back" id="bk">→ رجوع</button>
+ <div class="audf" id="audf">${AUD_GROUPS.map(g=>`<button class="audc${g.k==='all'?' on':''}" data-k="${g.k}">${g.label}</button>`).join('')}</div>
+ <div id="audlist"><div class="card"><p class="small">بيتحمّل…</p></div></div>
+ <div id="audmore"></div>`);
+ document.getElementById('bk').onclick=()=>back?back():ownerHome();
+ const listEl=document.getElementById('audlist'), moreEl=document.getElementById('audmore');
+ function rowHtml(r){
+  const d=r.details||{};
+  const tbl=d.tbl||'';
+  const meta=AUD_TBL[tbl]||['•','حركة'];
+  const opKey=(d.op||'').toLowerCase();
+  let title='', ent='', diff='';
+  if(opKey&&AUD_OP[opKey]){
+   title=AUD_OP[opKey][0]+' '+AUD_OP[opKey][1]+' · '+meta[1];
+   ent=audEnt(tbl,opKey==='delete'?d.before:d.after);
+   diff=audDiff(r);
+   if(!diff&&d.err)diff='';
+  }else{
+   title=AUD_LEG[r.action]||('• '+String(r.action||''));
+   ent=[d.invoice_no?('فاتورة '+d.invoice_no):'',d.product||'',d.total!==undefined?money(d.total):''].filter(Boolean).join(' · ');
+  }
+  const who=r.actor_name&&r.actor_name!=='—'?r.actor_name:'حد من غير ما يسجّل دخول';
+  const rl=AUD_ROLE[d.role]||'';
+  return `<div class="audrow">
+   <div class="audt"><span class="audic">${meta[0]}</span><b>${esc(title)}</b><span class="audtime">${fmtDT(r.created_at)}</span></div>
+   ${ent?`<div class="audent">${esc(ent)}</div>`:''}
+   ${diff?`<div class="auddiff">${esc(diff)}</div>`:''}
+   <div class="audwho">${esc(who)}${rl?' · '+rl:''}</div>
+  </div>`;
+ }
+ function render(){
+  const g=AUD_GROUPS.find(x=>x.k===flt)||AUD_GROUPS[0];
+  const list=rows.filter(r=>{const t=(r.details||{}).tbl||'';return g.k==='all'||(g.tbl||[]).indexOf(t)>=0;});
+  if(!list.length){listEl.innerHTML='<div class="card"><p class="small">مفيش حركات مسجلة في القسم ده.</p></div>';}
+  else{
+   let html='', lastDay='';
+   list.forEach(r=>{
+    const day=cairoDay(new Date(r.created_at));
+    if(day!==lastDay){lastDay=day;html+=`<div class="audday">${fmtDate(r.created_at)}</div>`;}
+    html+=rowHtml(r);
+   });
+   listEl.innerHTML=html;
+  }
+  moreEl.innerHTML=done?'':`<button class="big" id="am">عرض أقدم</button>`;
+  const am=document.getElementById('am'); if(am)am.onclick=()=>load(true);
+ }
+ async function load(more){
+  if(busy)return; busy=true;
+  const from=more?rows.length:0;
+  const {data,error}=await sb.from('pest_audit_log').select('*').order('created_at',{ascending:false}).range(from,from+PAGE-1);
+  busy=false;
+  if(error){listEl.innerHTML='<div class="card"><div class="msg err">ما اتحمّلش: '+esc(error.message)+'</div></div>';return;}
+  rows=more?rows.concat(data||[]):(data||[]);
+  if((data||[]).length<PAGE)done=true;
+  render();
+ }
+ document.querySelectorAll('.audc').forEach(b=>{b.onclick=()=>{
+  flt=b.dataset.k;
+  document.querySelectorAll('.audc').forEach(x=>x.classList.toggle('on',x===b));
+  render();
+ };});
+ load(false);
+}
 
 /* ---------------- TASKS (مهام) ---------------- */
 const STL={sent:'أُرسلت',read:'اتقرت',done:'اتعملت'};
@@ -3576,6 +3715,7 @@ async function ownerHome(){
  {const s=document.getElementById('sal');if(s)s.onclick=()=>expectedReturns(ownerHome);}
  document.getElementById('out').onclick=async e=>{e.preventDefault();await sb.auth.signOut();location.reload();};
  const hm=document.getElementById('hm');
+ hm.appendChild(homeBtn('📜','السجل','كل الحركات: مين عمل إيه وامتى',()=>ownerAudit(ownerHome),true));
   const gbtn=(ic,label,sub,items,big)=>hm.appendChild(homeBtn(ic,label,sub,()=>groupPage(label,sub,items,ownerHome),big));
  gbtn('💰','الفلوس والتحصيل','التحصيل والمديونية وكشف الحساب',[
   {ic:'💰',label:'تحصيل النهاردة',fn:()=>collectToday(ownerHome)},
@@ -3615,6 +3755,7 @@ const nb=+((document.getElementById('bellb')||{}).textContent||0);
  addTabs([
  {ic:'🏠',label:'الرئيسية',on:1,fn:ownerHome},
  {ic:'📊',label:'ملخص اليوم',fn:()=>eodSummary(ownerHome)},
+ {ic:'📜',label:'السجل',fn:()=>ownerAudit(ownerHome)},
  {ic:'🔔',label:'الإشعارات',badge:nb,fn:()=>notifsPage(ownerHome)},
  {ic:'📋',label:'المهام',fn:()=>tasksPage(ownerHome)},
  {ic:'🚪',label:'خروج',fn:signOutNow},
