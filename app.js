@@ -3742,22 +3742,8 @@ async function ownerHome(){
  <div class="card"><div class="ctop"><h2>مبيعات آخر 7 أيام</h2><span class="ctot">${money(weekTotal)}</span></div><div class="chart${anySale?'':' is-empty'}">${anySale?bars:'<div class="chart-empty">مفيش مبيعات في آخر 7 أيام</div>'}</div></div>
  <div class="home-alerts" id="halerts">${gAlert}${sAlert}</div>
  </div>
- <button class="drwtab" id="drwtab"><span>☰</span>الأقسام</button>
- <div class="drwmask" id="drwmask"></div>
- <aside class="drwpanel" id="drwpanel">
-  <div class="drwh"><b>الأقسام</b><button class="drwx" id="drwx">✕</button></div>
-  <div class="drwlist grid" id="hm"></div>
- </aside>`);
- {const p=document.getElementById('drwpanel'),mk=document.getElementById('drwmask');
-  const op=()=>{p.classList.add('open');mk.classList.add('open');};
-  const cl=()=>{p.classList.remove('open');mk.classList.remove('open');};
-  document.getElementById('drwtab').onclick=op;
-  document.getElementById('drwx').onclick=cl;
-  mk.onclick=cl;
-  let sy=0;
-  p.addEventListener('touchstart',e=>{sy=e.touches[0].clientX;},{passive:true});
-  p.addEventListener('touchend',e=>{const dx=e.changedTouches[0].clientX-sy;if(dx>60)cl();},{passive:true});
- }
+ <div class="sec"><b>الإدارة والعمليات</b></div>
+ <div class="grid" id="hm"></div>`);
  {const g=document.getElementById('gal');if(g)g.onclick=()=>ownerClosings(ownerHome);}
  {const s=document.getElementById('sal');if(s)s.onclick=()=>expectedReturns(ownerHome);}
  {const rc=document.getElementById('recent');
