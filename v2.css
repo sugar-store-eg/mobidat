@@ -630,3 +630,7 @@ html[dir="rtl"] .drwpanel{transform:translateX(100%)}
 /* ---- v121: إظهار/إخفاء الدرج بـ display (أضمن من transform) ---- */
 .drwpanel{display:none!important;transform:none!important;left:auto!important;right:0!important}
 .drwpanel.open{display:flex!important;transform:none!important}
+
+/* ---- v122: الستارة بـ display ---- */
+.drwmask{display:none!important;opacity:1!important}
+.drwmask.open{display:block!important}
