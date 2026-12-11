@@ -3908,6 +3908,9 @@ async function custDetail(c,back){
  ev.sort((a,b)=>new Date(a.ts)-new Date(b.ts));
  let run=0; const lines=ev.map(e=>{run+=e.in-e.out;return {ts:e.ts,kind:e.kind,ref:e.ref,in:e.in,out:e.out,run:run,cash:!!e.cash};});
  const lastBal=lines.length?lines[lines.length-1].run:0;
+ const totalCredit=lines.reduce((s,e)=>s+(e.kind==='inv'?e.in:0),0);
+ const totalPaid=lines.reduce((s,e)=>s+((e.kind==='pay'||e.kind==='cn')?e.out:0),0);
+ const payPct=totalCredit>0?Math.min(100,Math.round(totalPaid/totalCredit*100)):0;
  const trs=lines.map(e=>{
  if(e.kind==='inv')return `<tr><td>فاتورة #${e.ref.invoice_no}<div class="cph">${PAY[e.ref.pay_method]||'كاش'}${e.cash?' · مدفوعة كاش':' + آجل'}</div></td><td class="small">${cairoDay(new Date(e.ts))}</td><td>${e.cash?'<span class="small">مدفوعة</span>':'<b>'+fmt(e.in)+'</b>'}</td><td style="color:var(--red)"><b>${fmt(e.run)}</b></td></tr>`;
  if(e.kind==='pay')return `<tr><td>تحصيل ✔<div class="cph">${PAY[e.ref.method]||'كاش'}</div></td><td class="small">${cairoDay(new Date(e.ts))}</td><td style="color:var(--gd)"><b>− ${fmt(e.out)}</b></td><td style="color:var(--red)"><b>${fmt(e.run)}</b></td></tr>`;
@@ -3920,6 +3923,12 @@ async function custDetail(c,back){
  <div class="stat"><div class="v" style="color:var(--red)">${money(lastBal)}</div><div class="l">المتبقي عليه دلوقتي</div></div>
  <div class="stat"><div class="v">${ev.filter(e=>e.kind==='inv').length}</div><div class="l">فاتورة متسلمة</div></div>
  </div>
+ <div class="payprog">
+  <div class="pbar"><i style="width:${payPct}%"></i></div>
+  <div class="cph" style="margin-top:7px">اتحصّل ${money(totalPaid)} من ${money(totalCredit)} — ${payPct}%${lastBal>0.001?' · الباقي '+money(lastBal):' · الحساب مظبوط'}</div>
+ </div>
+ <button class="big go" id="cpay" style="width:100%;margin-bottom:10px">💰 تسجيل دفعة</button>
+ <div id="cpaybox"></div>
  <button class="big go" id="cstmt">🧾 كشف حساب ملف</button>
  </div>
  <div class="card"><h2>حد الائتمان</h2>
@@ -3938,6 +3947,22 @@ async function custDetail(c,back){
  const val=v===''?null:+v;
  const {error}=await sb.from('pest_customers').update({credit_limit:val}).eq('id',c.customer_id);
  document.getElementById('lim-m').innerHTML=error?'<div class="msg err">ما اتحفظش: '+esc(error.message)+'</div>':'<div class="msg ok">اتحفظ ✔ '+(val==null?'مفيش حد ائتمان':'الحد '+money(val))+'</div>';
+ };
+ document.getElementById('cpay').onclick=()=>{
+  const box=document.getElementById('cpaybox');
+  box.innerHTML='<div class="paybox"><label>المبلغ</label><input id="cp-a" type="number" min="0" step="0.5" inputmode="decimal" placeholder="المبلغ" value="'+(lastBal>0.001?Math.round(lastBal*100)/100:'')+'">'
+   +'<label>الطريقة</label><div class="pays" id="cp-pays"><button class="sel" data-v="cash">💵 كاش</button><button data-v="wallet">📱 محفظة</button><button data-v="instapay">🏦 انستاباي</button></div><div id="cp-m"></div><button class="big go" id="cp-s" style="width:100%">سجل الدفعة</button></div>';
+  box.querySelectorAll('#cp-pays button').forEach(x=>x.onclick=()=>{box.querySelectorAll('#cp-pays button').forEach(y=>y.classList.remove('sel'));x.classList.add('sel');});
+  document.getElementById('cp-s').onclick=async()=>{
+   const amt=+document.getElementById('cp-a').value||0;
+   const m=document.getElementById('cp-m');
+   if(amt<=0){m.innerHTML='<div class="msg err">اكتب المبلغ.</div>';return;}
+   const btn=document.getElementById('cp-s'); btn.disabled=true; btn.textContent='بيسجل…';
+   const {error}=await sb.from('pest_payments').insert({customer_id:c.customer_id,amount:amt,method:box.querySelector('#cp-pays .sel').dataset.v,created_by:me.id});
+   if(error){btn.disabled=false;btn.textContent='سجل الدفعة';m.innerHTML='<div class="msg err">ما اتسجلش: '+esc(error.message)+'</div>';return;}
+   try{const to=(await roleUids('owner')).concat(await roleUids('storekeeper'));await notify(to,'payment','دفعة من عميل 💰','من '+c.name+' · '+money(amt)+' · '+(PAY[box.querySelector('#cp-pays .sel').dataset.v]||'كاش')+' · '+(profile.display_name||''),null,null);}catch(e2){}
+   custDetail(c,back);
+  };
  };
  document.getElementById('cstmt').onclick=async()=>{
  const body=lines.map(e=>{
