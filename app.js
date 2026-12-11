@@ -1253,7 +1253,7 @@ async function ordersPage(back){
   <div class="otop"><b>${esc(o.pest_customers.name)}</b><span class="cph">${esc((o.pest_trucks&&o.pest_trucks.name)||'-')} · ${fmtDT(o.created_at)}</span></div>
   <div class="oits">${(o.pest_order_items||[]).map(it=>`<div class="oit"><span>${esc(it.pest_products.name)}</span><b>${fmt(it.qty)} ${esc(it.pest_products.unit||'')}</b></div>`).join('')}</div>
   ${o.note?`<div class="cph" style="margin-top:6px">ملاحظة: ${esc(o.note)}</div>`:''}
-  <div class="ofoot"><span class="cph">تقديري بالأسعار الحالية</span><b>${money(est(o))}</b></div>
+  <div class="ofoot"><span class="cph">تقديري بالأسعار الحالية</span><b>${est(o)>0?money(est(o)):'<span class="cph" style="font-size:14px">من غير سعر</span>'}</b></div>
   <div class="oacts">${isSales?`<button class="big go o-inv" data-i="${ix}">🧾 اعمله فاتورة</button>`:''}${canEdit?`<button class="big o-del" data-i="${ix}">🗑 لغي</button>`:''}</div>
  </div>`).join(''):'<div class="card emptyc"><b>مفيش طلبات مفتوحة</b><p class="small">أي طلب تسجله من الزرار اللي فوق هيبان هنا لحد ما يتعمله فاتورة.</p></div>';
  const doneCards=doneList.length?doneList.map((o,ix)=>{const iv=o.pest_invoices||{};const pd=iv.payment_type==='cash'?+iv.total:+(iv.paid_amount||0);const rm=+iv.total-pd;
@@ -1266,7 +1266,7 @@ async function ordersPage(back){
  shell('طلبات العملاء',`<button class="back" id="bk">→ رجوع</button>
  <div class="kpis2">
   <div class="kpi hero"><div class="kh"><svg viewBox="0 0 24 24"><path d="M8 4h8l2 3v13H6V7z"/><path d="M9 11h6M9 15h6"/></svg> طلبات مفتوحة</div><div class="kv">${list.length}</div><div class="ks">${list.length?'مستنية فاتورة':'مفيش ولا طلب'}</div></div>
-  <div class="kpi"><div class="kh"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M9.5 9.5h5"/></svg> قيمة الطلبات</div><div class="kv">${money(totEst)}</div><div class="ks">تقديري بالأسعار الحالية</div></div>
+  <div class="kpi"><div class="kh"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M9.5 9.5h5"/></svg> قيمة الطلبات</div><div class="kv">${totEst>0?money(totEst):'—'}</div><div class="ks">${totEst>0?'تقديري بالأسعار الحالية':'الأسعار لسه مش متحددة'}</div></div>
  </div>
  <button class="big go" id="o-new" style="width:100%;margin:2px 0 12px">+ سجل طلب جديد</button>
  <div class="sec"><b>الطلبات المفتوحة</b></div>
