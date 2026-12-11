@@ -3846,8 +3846,8 @@ async function reportsPage(back){
 }
 
 const PERMMAT=[
- ['بيع جديد (فاتورة)','مسموح','مسموح','—'],
- ['تحصيل من عميل','مسموح','مسموح','—'],
+ ['بيع جديد (فاتورة)','مسموح','مسموح','مسموح (من عربيته)'],
+ ['تحصيل من عميل','مسموح','مسموح','مسموح (على فواتيره)'],
  ['تحميل بضاعة على عربية','مسموح','مسموح','—'],
  ['توريد للمخزن / مرتجع','مسموح','مسموح','—'],
  ['استلام كاش من العربيات','مسموح','مسموح','—'],
@@ -3876,6 +3876,38 @@ async function permMatrix(back){
   <p class="small">• أمين المخزن بيشوف حركاته هو بس في السجل، ومن غير أي سعر تكلفة أو ربح أو مبلغ.<br>• أسعار التكلفة والربح مخزّنة في جدول المالك بس، ومفيش أي مسار بيرجّعها لأمين المخزن أو المندوب.<br>• تكلفة بند الفاتورة بتتحسب على السيرفر، مش بتيجي من الشاشة.<br>• كل حركة بتتسجل باسم صاحبها ووقتها.</p>
  </div>`);
  document.getElementById('bk').onclick=back;
+}
+
+async function companySettings(back){
+ const keys=['company_name','company_phone','company_address','company_footer','default_margin_pct'];
+ const {data:rows}=await sb.from('settings').select('*').in('key',keys);
+ const m={};(rows||[]).forEach(r=>{m[r.key]=r.value;});
+ const g=k=>m[k]==null?'':String(m[k]);
+ shell('إعدادات الشركة',`<button class="back" id="bk">→ رجوع</button>
+ <div class="card">
+  <div class="fld"><label for="cs-name">اسم الشركة</label><input id="cs-name" value="${esc(g('company_name')||'شركة لايق للمبيدات الحشرية')}"></div>
+  <div class="fld"><label for="cs-phone">تليفون الشركة</label><input id="cs-phone" inputmode="tel" value="${esc(g('company_phone'))}" placeholder="01xxxxxxxxx"></div>
+  <div class="fld"><label for="cs-addr">العنوان</label><input id="cs-addr" value="${esc(g('company_address'))}" placeholder="المعادي، القاهرة"></div>
+  <div class="fld"><label for="cs-foot">كلام تحت الفاتورة</label><input id="cs-foot" value="${esc(g('company_footer'))}" placeholder="شكرًا لتعاملكم معنا"></div>
+  <div class="fld" style="max-width:240px"><label for="cs-mar">نسبة الربح الافتراضية %</label><input id="cs-mar" type="number" min="0" step="1" inputmode="numeric" value="${esc(g('default_margin_pct')||'20')}"></div>
+ </div>
+ <div class="card"><p class="small">الاسم والتليفون والعنوان والكلام اللي تحت بيطلعوا على الفاتورة المطبوعة. نسبة الربح دي بتتحسب بيها أسعار البيع في شاشة «تحديث الأسعار».</p></div>
+ <div class="pubar"><button class="big go" id="cs-save">حفظ</button></div>`);
+ document.getElementById('bk').onclick=back;
+ document.getElementById('cs-save').onclick=async()=>{
+  const b=document.getElementById('cs-save'); b.disabled=true; b.textContent='بيحفظ…';
+  const val={company_name:document.getElementById('cs-name').value.trim(),
+   company_phone:document.getElementById('cs-phone').value.trim(),
+   company_address:document.getElementById('cs-addr').value.trim(),
+   company_footer:document.getElementById('cs-foot').value.trim(),
+   default_margin_pct:document.getElementById('cs-mar').value.trim()};
+  const notes={company_name:'اسم الشركة على الفاتورة',company_phone:'تليفون الشركة',company_address:'عنوان الشركة',company_footer:'كلام تحت الفاتورة',default_margin_pct:'نسبة الربح الافتراضية %'};
+  for(const k of Object.keys(val)){
+   const {error}=await sb.from('settings').upsert({key:k,value:val[k],note:notes[k]},{onConflict:'key'});
+   if(error){b.disabled=false;b.textContent='حفظ';alert('ما اتحفظش: '+error.message);return;}
+  }
+  b.textContent='اتحفظ ✓'; setTimeout(back,700);
+ };
 }
 
 async function cashBox(back){
@@ -4084,6 +4116,7 @@ async function ownerHome(){
   {ic:'📨',label:'الملاحظات',fn:()=>notesPage(ownerHome),badge:nNotes}]);
  hm.appendChild(homeBtn('📜','السجل','كل الحركات: مين عمل إيه وامتى',()=>ownerAudit(ownerHome),true));
  gbtn('⚙️','الإعدادات','المظهر والنسخة الاحتياطية',[
+  {ic:'🏢',label:'إعدادات الشركة',fn:()=>companySettings(ownerHome)},
   {ic:'🔐',label:'مصفوفة الصلاحيات',fn:()=>permMatrix(ownerHome)},
   {ic:'🎨',label:'المظهر',fn:()=>themeScreen(ownerHome)},
   {ic:'🖨️',label:'معاينة الفاتورة',fn:()=>receiptPreview(ownerHome)},
