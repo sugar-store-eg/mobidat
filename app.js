@@ -3845,6 +3845,39 @@ async function reportsPage(back){
  loadTop();
 }
 
+const PERMMAT=[
+ ['بيع جديد (فاتورة)','✔','✔','—'],
+ ['تحصيل من عميل','✔','✔','—'],
+ ['تحميل بضاعة على عربية','✔','✔','—'],
+ ['توريد للمخزن / مرتجع','✔','✔','—'],
+ ['استلام كاش من العربيات','✔','✔','—'],
+ ['تسجيل مصروف','✔','✔','—'],
+ ['خزينة اليوم','✔','—','—'],
+ ['السجل (كل الحركات)','✔','—','—'],
+ ['السجل (حركاته هو بس، من غير تكلفة)','✔','✔ محدود','—'],
+ ['الأسعار وتحديثها','✔','—','—'],
+ ['التقارير','✔','—','—'],
+ ['إلغاء / تعديل فاتورة','✔','—','حسب الصلاحية'],
+ ['إشعار دائن','✔','—','—'],
+ ['إعدادات الشركة','✔','—','—'],
+ ['قراءة أسعار التكلفة والربح','✔','—','—']
+];
+async function permMatrix(back){
+ const rl=['المالك','أمين المخزن','المندوب'];
+ shell('مصفوفة الصلاحيات',`<button class="back" id="bk">→ رجوع</button>
+ <div class="card"><h2>مين يقدر يعمل إيه</h2>
+  <p class="small" style="margin-bottom:10px">الجدول ده مش إعدادات — ده اللي النظام بيمنع أو يسمح بيه فعلًا على السيرفر (RLS) وعلى الشاشة. أي تعديل في الصلاحيات بيتعمل في الكود وبيتأكد في قاعدة البيانات.</p>
+  <div class="ptable">
+   <div class="prow-h"><span>الصلاحية</span>${rl.map(r=>`<span>${r}</span>`).join('')}</div>
+   ${PERMMAT.map(r=>`<div class="prow2"><span class="pl">${r[0]}</span>${r.slice(1).map(v=>`<span class="pv ${v==='—'?'no':(v.includes('محدود')||v.includes('حسب')?'lim':'yes')}">${v}</span>`).join('')}</div>`).join('')}
+  </div>
+ </div>
+ <div class="card"><h2>قواعد ثابتة</h2>
+  <p class="small">• أمين المخزن بيشوف حركاته هو بس في السجل، ومن غير أي سعر تكلفة أو ربح أو مبلغ.<br>• أسعار التكلفة والربح مخزّنة في جدول المالك بس، ومفيش أي مسار بيرجّعها لأمين المخزن أو المندوب.<br>• تكلفة بند الفاتورة بتتحسب على السيرفر، مش بتيجي من الشاشة.<br>• كل حركة بتتسجل باسم صاحبها ووقتها.</p>
+ </div>`);
+ document.getElementById('bk').onclick=back;
+}
+
 async function cashBox(back){
  const today=cairoDay(new Date());
  const start=new Date(today+'T00:00:00+02:00').toISOString();
@@ -4051,6 +4084,7 @@ async function ownerHome(){
   {ic:'📨',label:'الملاحظات',fn:()=>notesPage(ownerHome),badge:nNotes}]);
  hm.appendChild(homeBtn('📜','السجل','كل الحركات: مين عمل إيه وامتى',()=>ownerAudit(ownerHome),true));
  gbtn('⚙️','الإعدادات','المظهر والنسخة الاحتياطية',[
+  {ic:'🔐',label:'مصفوفة الصلاحيات',fn:()=>permMatrix(ownerHome)},
   {ic:'🎨',label:'المظهر',fn:()=>themeScreen(ownerHome)},
   {ic:'🖨️',label:'معاينة الفاتورة',fn:()=>receiptPreview(ownerHome)},
   {ic:'💾',label:'نسخة احتياطية',fn:()=>backupAll(ownerHome)},
