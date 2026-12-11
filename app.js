@@ -1759,12 +1759,10 @@ async function storeHome(){
   {ic:'📨',label:'الملاحظات',fn:()=>notesPage(storeHome),badge:nNotes},
   {ic:'✍️',label:'ملاحظة للمالك',fn:()=>storeNoteNew(storeHome)},
   {ic:'📤',label:'مهمة للمندوبين',fn:()=>tasksPage(storeHome)}],storeHome)),
- homeBtn('📜','السجل','حركات المخزن والأصناف والعربيات',()=>ownerAudit(storeHome,'store'),true),
  homeBtn('⚙️','الإعدادات','الشكل والألوان',()=>themeScreen(storeHome))
 ],[
  {ic:'🏠',label:'الرئيسية',on:1,fn:storeHome},
  ...(trucks.length?trucks.map(t=>({ic:'🚚',label:'تحميل '+String(t.name).replace('عربية','').trim(),fn:()=>moveStock('load',storeHome,t.id)})):[{ic:'🚚',label:'تحميل',fn:()=>moveStock('load',storeHome)}]),
- {ic:'📜',label:'السجل',fn:()=>ownerAudit(storeHome,'store')},
  {ic:'↩️',label:'المرتجع',fn:()=>expectedReturns(storeHome)},
  {ic:'🚪',label:'خروج',fn:signOutNow},
  ]);
