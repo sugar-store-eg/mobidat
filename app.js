@@ -3778,6 +3778,67 @@ async function priceUpdate(back){
  draw('');
 }
 
+async function reportsPage(back){
+ const {data:H}=await sb.rpc('pest_home');
+ const days=[];for(let i=0;i<7;i++){const d=new Date();d.setDate(d.getDate()-i);days.push(cairoDay(d));}
+ const agg={};days.forEach(d=>agg[d]={total:0,invs:0});
+ ((H&&H.sales)||[]).forEach(r=>{const a=agg[r.day];if(!a)return;a.total+=+r.total||0;a.invs+=+r.invoices||0;});
+ const week=days.reduce((t,d)=>t+agg[d].total,0);
+ const weekInvs=days.reduce((t,d)=>t+agg[d].invs,0);
+ const avg=weekInvs?week/weekInvs:0;
+ const mx=Math.max(...days.map(d=>agg[d].total),1);
+ const best=days.reduce((b,d)=>agg[d].total>agg[b].total?d:b,days[0]);
+ const anySale=days.some(d=>agg[d].total>0);
+ const bars=[...days].reverse().map(d=>{const v=agg[d].total;const h=Math.max(5,Math.round(v/mx*96));return `<div class="bcol"><div class="bv">${v?fmt(Math.round(v)):''}</div><i style="height:${h}px"${d===days[0]?' class="on"':''}></i><span>${d.slice(8,10)}</span></div>`;}).join('');
+ shell('التقارير',`<button class="back" id="bk">→ رجوع</button>
+ <div class="kpis2">
+  <div class="kpi hero"><div class="kh"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg> مبيعات 7 أيام</div><div class="kv">${money(week)}</div><div class="ks">${weekInvs} فاتورة</div></div>
+  <div class="kpi"><div class="kh"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M9.5 9.5h5"/></svg> متوسط الفاتورة</div><div class="kv">${money(avg)}</div><div class="ks">${anySale?('أعلى يوم: '+fmtDate(new Date(best))):'مفيش مبيعات'}</div></div>
+ </div>
+ <div class="card"><div class="ctop"><h2>مبيعات آخر 7 أيام</h2><span class="ctot">${money(week)}</span></div><div class="chart${anySale?'':' is-empty'}">${anySale?bars:'<div class="chart-empty">مفيش مبيعات في آخر 7 أيام</div>'}</div></div>
+ <div class="card"><div class="ctop"><h2>أعلى الأصناف</h2><span class="ctot" id="top-sum">—</span></div>
+  <div class="rchips" id="top-chips"><button class="on" data-d="30">30 يوم</button><button data-d="7">7 أيام</button><button data-d="90">90 يوم</button></div>
+  <div id="top-list"><p class="small">بيتحمّل…</p></div>
+ </div>`);
+ document.getElementById('bk').onclick=back;
+ let per=30;
+ async function loadTop(){
+  const host=document.getElementById('top-list');
+  host.innerHTML='<p class="small">بيتحمّل…</p>';
+  const since=new Date();since.setDate(since.getDate()-per);
+  const {data,error}=await sb.from('pest_invoice_items')
+   .select('qty,unit_price,product_id,pest_products(name,unit),pest_invoices!inner(delivered,canceled,created_at)')
+   .eq('pest_invoices.delivered',true).eq('pest_invoices.canceled',false)
+   .gte('pest_invoices.created_at',since.toISOString()).limit(4000);
+  if(error){host.innerHTML='<div class="msg err">ما اتحمّلش: '+esc(error.message)+'</div>';return;}
+  const m={};
+  (data||[]).forEach(r=>{
+   const pid=r.product_id;const nm=(r.pest_products&&r.pest_products.name)||'صنف';
+   const v=(+r.qty||0)*(+r.unit_price||0);
+   if(!m[pid])m[pid]={name:nm,unit:(r.pest_products&&r.pest_products.unit)||'',qty:0,val:0};
+   m[pid].qty+=+r.qty||0;m[pid].val+=v;
+  });
+  const arr=Object.values(m).sort((a,b)=>b.val-a.val);
+  const totVal=arr.reduce((s,x)=>s+x.val,0);
+  document.getElementById('top-sum').textContent=totVal>0?money(totVal):'';
+  if(!arr.length){host.innerHTML='<p class="small">مفيش مبيعات في الفترة دي.</p>';return;}
+  const top=arr.slice(0,10);
+  const maxv=Math.max(...top.map(x=>x.val),1);
+  host.innerHTML=top.map((x,i)=>`<div class="ritem">
+   <div class="rn">${i+1}. ${esc(x.name)}</div>
+   <div class="rv">${x.val>0?money(x.val):'<span class="cph">من غير سعر</span>'}</div>
+   <div class="rbarw"><i style="width:${Math.max(3,Math.round(x.val/maxv*100))}%"></i></div>
+   <div class="rs">${fmt(x.qty)} ${esc(x.unit||'عبوة')}${totVal>0?(' · '+Math.round(x.val/totVal*100)+'% من المبيعات'):''}</div>
+  </div>`).join('');
+ }
+ document.querySelectorAll('#top-chips button').forEach(b=>b.onclick=()=>{
+  per=+b.dataset.d;
+  document.querySelectorAll('#top-chips button').forEach(x=>x.classList.toggle('on',x===b));
+  loadTop();
+ });
+ loadTop();
+}
+
 async function ownerHome(){
  const today=cairoDay(new Date());
  const days=[];for(let i=0;i<7;i++){const d=new Date();d.setDate(d.getDate()-i);days.push(cairoDay(d));}
@@ -3877,6 +3938,7 @@ async function ownerHome(){
  hm.appendChild(homeBtn('🏭','الموردين','فواتير المشتريات والدفعات وكشف الحساب',()=>suppliersPage(ownerHome),true));
  sect('إدارة');
  gbtn('📊','التقارير','ملخص اليوم والتقارير والفواتير',[
+  {ic:'📈',label:'التقارير بالرسم',fn:()=>reportsPage(ownerHome)},
   {ic:'📊',label:'ملخص اليوم',fn:()=>eodSummary(ownerHome)},
   {ic:'🗓️',label:'تقرير يوم تاني',fn:()=>ownerReport(ownerHome)},
   {ic:'💹',label:'أرباح الأصناف',fn:()=>profitReport(ownerHome)},
