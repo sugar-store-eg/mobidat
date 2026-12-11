@@ -3700,13 +3700,15 @@ function groupPage(title,sub,items,back){
 }
 
 async function priceUpdate(back){
- const [{data:prods},{data:st}]=await Promise.all([
-  sb.from('pest_products').select('id,name,unit,price,buy_price,margin_pct,price_manual,price_changed_at,avg_cost').eq('active',true).order('name'),
-  sb.from('settings').select('*').eq('key','default_margin_pct').maybeSingle()]);
+ const [{data:prods},{data:st},{data:costs}]=await Promise.all([
+  sb.from('pest_products').select('id,name,unit,price,price_manual,price_changed_at,avg_cost').eq('active',true).order('name'),
+  sb.from('settings').select('*').eq('key','default_margin_pct').maybeSingle(),
+  sb.from('pest_product_costs').select('*')]);
+ const cm={};(costs||[]).forEach(c=>{cm[c.product_id]=c;});
  const defM=(st&&+st.value)||20;
  const list=(prods||[]).map(p=>({id:p.id,name:p.name,unit:p.unit||'',
-  buy:p.buy_price!=null?+p.buy_price:(p.avg_cost!=null?+p.avg_cost:null),
-  margin:p.margin_pct!=null?+p.margin_pct:null,
+  buy:(cm[p.id]&&cm[p.id].buy_price!=null)?+cm[p.id].buy_price:null,
+  margin:(cm[p.id]&&cm[p.id].margin_pct!=null)?+cm[p.id].margin_pct:null,
   price:+p.price||0, manual:!!p.price_manual, changed:p.price_changed_at, touched:false}));
  const calc=(b,m)=>b>0?Math.round(b*(1+(m==null?defM:m)/100)*2)/2:null;
  shell('تحديث الأسعار',`<button class="back" id="bk">→ رجوع</button>
@@ -3764,7 +3766,9 @@ async function priceUpdate(back){
   const btn=document.getElementById('pu-save'); btn.disabled=true; btn.textContent='بيحفظ…';
   let ok=0,fail='';
   for(const r of ch){
-   const upd={buy_price:r.buy,margin_pct:r.margin,price:r.price,price_manual:r.manual,price_changed_at:new Date().toISOString()};
+   const {error:ce}=await sb.from('pest_product_costs').upsert({product_id:r.id,buy_price:r.buy,margin_pct:r.margin,updated_at:new Date().toISOString()},{onConflict:'product_id'});
+   if(ce){fail=ce.message;continue;}
+   const upd={price:r.price,price_manual:r.manual,price_changed_at:new Date().toISOString()};
    const {error}=await sb.from('pest_products').update(upd).eq('id',r.id);
    if(error){fail=error.message;continue;}
    ok++;
