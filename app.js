@@ -469,7 +469,7 @@ async function eodSummary(back,day){
  (ds7||[]).forEach(r=>{const a=slot(r.day);a.sales+=+r.total||0;a.invs+=+r.invoices||0;a.cash+=+(r.paid_cash||0);a.wallet+=+(r.paid_wallet||0);a.insta+=+(r.paid_instapay||0);});
  (pays||[]).forEach(p=>{if(p.invoice_id)return;const d=cairoDay(new Date(p.created_at));if(days.indexOf(d)<0)return;const a=slot(d);if(p.method==='wallet')a.walletC+=+p.amount||0;else if(p.method==='instapay')a.instaC+=+p.amount||0;else a.cashC+=+p.amount||0;});
  const cur=slot(day);
- const debt=(H&&+H.debt)||0;
+ const debt=(cb||[]).reduce((t,c)=>t+ +c.balance,0);
  const stockVal=(ts||[]).reduce((t,r)=>t+(+r.qty||0)*(price[r.product_id]||0),0)+(ws||[]).reduce((t,r)=>t+(+r.qty||0)*(price[r.product_id]||0),0);
  const trucksN=(tr||[]).length;
  const closedN=(cl||[]).filter(c=>c.day===day).length;
@@ -3689,7 +3689,7 @@ async function ownerHome(){
  (ds||[]).forEach(r=>{const a=agg[r.day];if(!a)return;a.total+=+r.total||0;a.invs+=+r.invoices||0;a.credit+=+r.credit_total||0;a.pc+=+(r.paid_cash||0);a.pw+=+(r.paid_wallet||0);a.pi+=+(r.paid_instapay||0);});
  const T=agg[today]||{total:0,invs:0,credit:0,pc:0,pw:0,pi:0}, Y=agg[days[1]]||{total:0};
  const coll=(T.pc||0)+(T.pw||0)+(T.pi||0);
- const debt=(cb||[]).reduce((t,c)=>t+ +c.balance,0);
+ const debt=(H&&+H.debt)||0;
  const mx=Math.max(...days.map(d=>agg[d].total),1);
  const bars=[...days].reverse().map(d=>{const v=agg[d].total;const h=Math.max(5,Math.round(v/mx*96));return `<div class="bcol"><div class="bv">${v?fmt(Math.round(v)):''}</div><i style="height:${h}px"${d===today?' class="on"':''}></i><span>${d.slice(8,10)}</span></div>`;}).join('');
  const anySale=days.some(d=>agg[d].total>0);
