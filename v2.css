@@ -542,3 +542,6 @@ label{font-size:11.5px;font-weight:700;color:var(--gray);margin:12px 0 5px}
 .audent{margin-top:5px;font-size:14px;font-weight:700}
 .auddiff{margin-top:4px;font-size:13px;color:var(--gray);line-height:1.5}
 .audwho{margin-top:6px;font-size:12px;color:var(--gray)}
+
+/* ---- v107: شريط تحميل فوري ---- */
+#lbar{position:fixed;top:0;left:0;height:3px;width:10%;background:linear-gradient(90deg,#16736B,#2AA396);z-index:9999;transition:width .25s ease;border-radius:0 3px 3px 0;box-shadow:0 0 8px rgba(22,115,107,.5)}
