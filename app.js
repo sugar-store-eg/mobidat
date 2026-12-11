@@ -3904,6 +3904,123 @@ async function permMatrix(back){
  document.getElementById('bk').onclick=back;
 }
 
+function biNorm(s){return String(s||'').replace(/[\u064B-\u0652\u0640]/g,'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/\s+/g,' ').trim().toLowerCase();}
+function biParse(txt){
+ const out=[];const lines=String(txt||'').split(/\r?\n/);
+ for(const ln of lines){
+  if(!ln.trim())continue;
+  const parts=ln.split(/\t|,|;/).map(x=>x.trim());
+  if(parts.length<1)continue;
+  const nm=parts[0];
+  if(!nm)continue;
+  if(/اسم الصنف|الصنف|name/i.test(nm)&&parts.length>1)continue;
+  out.push({name:nm,buy:parts[1]?parseFloat(parts[1]):null,qty:parts[2]?parseFloat(parts[2]):null,min:parts[3]?parseFloat(parts[3]):null});
+ }
+ return out;
+}
+function biDownloadTemplate(prods){
+ const head='اسم الصنف,سعر الشراء,الكمية الافتتاحية,الحد الأدنى';
+ const rows=(prods||[]).map(p=>'"'+String(p.name).replace(/"/g,'""')+'",,,' );
+ const csv='\ufeff'+[head].concat(rows).join('\r\n');
+ const blob=new Blob([csv],{type:'text/csv;charset=utf-8'});
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='قالب-أسعار-وبضاعة.csv';
+ document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},800);
+}
+async function bulkImport(back){
+ if(profile.role!=='owner'){alert('الشاشة دي للمالك بس.');return;}
+ const [{data:prods},{data:costs},{data:st}]=await Promise.all([
+  sb.from('pest_products').select('id,name,unit,price,price_manual,low_stock_at,active').order('name'),
+  sb.from('pest_product_costs').select('product_id,buy_price,margin_pct'),
+  sb.from('settings').select('*').eq('key','default_margin_pct').maybeSingle()]);
+ const cm={};(costs||[]).forEach(c=>{cm[c.product_id]=c;});
+ const defM=(st&&+st.value)||20;
+ const byN={};(prods||[]).forEach(p=>{byN[biNorm(p.name)]=p;});
+ let plan=[];
+ shell('استيراد أسعار وبضاعة',`<button class="back" id="bk">→ رجوع</button>
+ <div class="card"><h2>📥 استيراد أسعار الشراء والبضاعة الافتتاحية</h2>
+  <p class="small">الأعمدة بالترتيب: اسم الصنف، سعر الشراء، الكمية الافتتاحية، الحد الأدنى (اختياري). تقدر تلصق من إكسل مباشرة أو ترفع ملف CSV. مفيش أي حاجة بتتحفظ قبل ما تأكد.</p>
+  <button class="big" id="bi-tpl" style="width:100%;justify-content:center;margin-bottom:10px">⬇️ نزّل قالب فيه الـ${(prods||[]).length} صنف</button>
+  <label>الصق الجدول هنا</label>
+  <textarea id="bi-txt" rows="6" placeholder="اسم الصنف	سعر الشراء	الكمية	الحد الأدنى" style="width:100%;font-size:14px"></textarea>
+  <label style="margin-top:8px">أو ارفع ملف CSV</label>
+  <input id="bi-file" type="file" accept=".csv,.txt,text/csv">
+  <button class="big go" id="bi-rev" style="width:100%;justify-content:center;margin-top:10px">راجع الملف</button>
+ </div>
+ <div id="bi-prev"></div>
+ <div id="bi-res"></div>`);
+ document.getElementById('bk').onclick=back;
+ document.getElementById('bi-tpl').onclick=()=>biDownloadTemplate(prods);
+ document.getElementById('bi-file').onchange=e=>{
+  const f=e.target.files&&e.target.files[0];if(!f)return;
+  const r=new FileReader();r.onload=()=>{document.getElementById('bi-txt').value=String(r.result||'');document.getElementById('bi-rev').click();};r.readAsText(f,'utf-8');
+ };
+ document.getElementById('bi-rev').onclick=()=>{
+  const rows=biParse(document.getElementById('bi-txt').value);
+  const host=document.getElementById('bi-prev');
+  document.getElementById('bi-res').innerHTML='';
+  if(!rows.length){host.innerHTML='<div class="card"><p class="small">مفيش صفوف في الملف.</p></div>';return;}
+  const seen={};
+  plan=rows.map(r=>{
+   const p=byN[biNorm(r.name)];
+   const old= p&&cm[p.id] ? cm[p.id] : null;
+   const oldBuy= old&&old.buy_price!=null? +old.buy_price : null;
+   const newPrice= (p&&r.buy!=null) ? (Math.round(r.buy*(1+((old&&old.margin_pct!=null?+old.margin_pct:defM))/100)*2)/2) : null;
+   const priceChange = p && r.buy!=null && !p.price_manual && newPrice!=null && Math.abs((+p.price||0)-newPrice)>0.001;
+   if(p)seen[p.id]=1;
+   return {...r,pid:p?p.id:null,pname:p?p.name:null,unit:p?p.unit:'',oldBuy,newPrice,priceChange,manual:p?!!p.price_manual:false};
+  });
+  const ok=plan.filter(x=>x.pid);
+  const bad=plan.filter(x=>!x.pid);
+  const dup=Object.keys(seen).length!==ok.length;
+  const withBuy=ok.filter(x=>x.buy!=null&&x.buy>0).length;
+  const withQty=ok.filter(x=>x.qty!=null&&x.qty>0).length;
+  const withMin=ok.filter(x=>x.min!=null&&x.min>=0).length;
+  const chg=ok.filter(x=>x.priceChange).length;
+  const manual=ok.filter(x=>x.manual&&x.buy!=null).length;
+  host.innerHTML=`<div class="card"><h2>المراجعة قبل الحفظ</h2>
+   <div class="stats" style="margin-bottom:8px">
+    <div class="stat"><div class="v">${ok.length}</div><div class="l">صنف اتطابق</div></div>
+    <div class="stat"><div class="v" style="color:${bad.length?'var(--red)':'var(--gd)'}">${bad.length}</div><div class="l">اسم مش مطابق</div></div>
+   </div>
+   <p class="small">${withBuy} صنف هيتكتب له سعر شراء · ${withQty} صنف هتتسجل له بضاعة افتتاحية · ${withMin} صنف هيتحدث له الحد الأدنى · ${chg} صنف سعر بيعه هيتغير تلقائيًا${manual?' · '+manual+' صنف سعره يدوي فهيفضل زي ما هو':''}${dup?' · <b style="color:var(--redInk)">في اسم متكرر في الملف</b>':''}</p>
+   ${bad.length?'<div class="msg err" style="text-align:right"><b>أسماء مش موجودة في الأصناف (هتتجاهل):</b><br>'+bad.map(b=>esc(b.name)).join('<br>')+'</div>':''}
+   ${ok.length?`<details style="margin-top:8px"><summary class="small">شوف التفاصيل (${ok.length})</summary><div class="small" style="margin-top:6px">`+ok.map(x=>`• ${esc(x.pname)}${x.buy!=null?' — شراء '+fmt(x.buy):''}${x.priceChange?' → بيع '+fmt(x.newPrice):''}${x.qty?' · كمية '+fmt(x.qty):''}${x.min!=null?' · حد أدنى '+fmt(x.min):''}`).join('<br>')+`</div></details>`:''}
+   <button class="big go" id="bi-go" style="width:100%;justify-content:center;margin-top:12px" ${ok.length?'':'disabled'}>تأكيد الحفظ (${ok.length} صنف)</button>
+  </div>`;
+  const go=document.getElementById('bi-go');
+  if(go)go.onclick=async()=>{
+   go.disabled=true;go.textContent='بيحفظ…';
+   let saved=0,fails=[];
+   for(const x of plan.filter(y=>y.pid)){
+    try{
+     if(x.buy!=null&&x.buy>0){
+      const {error:ce}=await sb.from('pest_product_costs').upsert({product_id:x.pid,buy_price:x.buy,updated_at:new Date().toISOString()},{onConflict:'product_id'});
+      if(ce)throw ce;
+      if(!x.manual&&x.newPrice!=null){
+       const {error:pe}=await sb.from('pest_products').update({price:x.newPrice,price_changed_at:new Date().toISOString()}).eq('id',x.pid);
+       if(pe)throw pe;
+      }
+     }
+     if(x.min!=null&&x.min>=0){
+      const {error:me}=await sb.from('pest_products').update({low_stock_at:x.min}).eq('id',x.pid);
+      if(me)throw me;
+     }
+     if(x.qty!=null&&x.qty>0){
+      const {error:be}=await sb.rpc('pest_batch_receive',{p_product:x.pid,p_supplier:null,p_qty:x.qty,p_cost:(x.buy!=null&&x.buy>0)?x.buy:0,p_expiry:null,p_source:'opening',p_source_id:null,p_by:profile.id});
+      if(be)throw be;
+     }
+     saved++;
+    }catch(e){fails.push(x.pname+': '+(e.message||e));}
+   }
+   document.getElementById('bi-res').innerHTML=`<div class="card"><h2>النتيجة</h2>
+    <div class="stats"><div class="stat"><div class="v" style="color:var(--gd)">${saved}</div><div class="l">صنف اتحفظ</div></div><div class="stat"><div class="v" style="color:${fails.length?'var(--red)':'var(--gd)'}">${fails.length}</div><div class="l">فشل</div></div></div>
+    ${fails.length?'<div class="msg err" style="text-align:right">'+fails.slice(0,10).map(f=>esc(f)).join('<br>')+'</div>':''}
+    <p class="small">كل حركة اتسجلت في السجل باسمك ووقتها.</p></div>`;
+   go.textContent='اتحفظ ✓';
+  };
+ };
+}
+
 async function companySettings(back){
  const keys=['company_name','company_phone','company_address','company_footer','default_margin_pct'];
  const {data:rows}=await sb.from('settings').select('*').in('key',keys);
@@ -4146,6 +4263,7 @@ async function ownerHome(){
   {ic:'📨',label:'الملاحظات',fn:()=>notesPage(ownerHome),badge:nNotes}]);
  hm.appendChild(homeBtn('📜','السجل','كل الحركات: مين عمل إيه وامتى',()=>ownerAudit(ownerHome),true));
  gbtn('⚙️','الإعدادات','المظهر والنسخة الاحتياطية',[
+  {ic:'📥',label:'استيراد أسعار وبضاعة',fn:()=>bulkImport(ownerHome)},
   {ic:'🏢',label:'إعدادات الشركة',fn:()=>companySettings(ownerHome)},
   {ic:'🔐',label:'مصفوفة الصلاحيات',fn:()=>permMatrix(ownerHome)},
   {ic:'🎨',label:'المظهر',fn:()=>themeScreen(ownerHome)},
