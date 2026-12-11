@@ -3719,23 +3719,23 @@ async function priceUpdate(back){
   <div class="puhint cph" id="pu-cnt"></div>
  </div>
  <div class="pulist" id="pulist"></div>
- <div class="pubar"><span id="pu-cnt2" class="cph"></span><button class="big go" id="pu-save">حفظ التغييرات</button></div>`);
+ <div class="pubar"><button class="big go" id="pu-save">حفظ التغييرات</button></div>`);
  document.getElementById('bk').onclick=back;
  const host=document.getElementById('pulist');
  const fmtD=v=>v?fmtDate(new Date(v)):'—';
  function draw(filter){
   const t=String(filter||'').trim();
   const rows=list.filter(r=>!t||r.name.includes(t));
-  host.innerHTML=rows.map(r=>`<div class="prow" data-id="${r.id}">
-   <div class="pn">${esc(r.name)}${r.unit?' <span class="cph">'+esc(r.unit)+'</span>':''}${r.manual?' <span class="pman">يدوي</span>':''}</div>
-   <div class="pf">
+  host.innerHTML=rows.map(r=>`<div class="purow" data-id="${r.id}">
+   <div class="pun">${esc(r.name)}${r.unit?' <span class="cph">'+esc(r.unit)+'</span>':''}${r.manual?' <span class="puman">يدوي</span>':''}</div>
+   <div class="puf">
     <label>شراء<input class="pu-buy" type="number" min="0" step="0.25" inputmode="decimal" value="${r.buy!=null?r.buy:''}" placeholder="—"></label>
     <label>ربح %<input class="pu-mar" type="number" min="0" step="1" inputmode="numeric" value="${r.margin!=null?r.margin:''}" placeholder="${defM}"></label>
     <label>البيع<input class="pu-price" type="number" min="0" step="0.5" inputmode="decimal" value="${r.price>0?r.price:''}" placeholder="—"></label>
    </div>
-   <div class="cph pch">${r.changed?'آخر تغيير '+fmtD(r.changed):'لسه ما اتسعّرش'}</div>
+   <div class="cph puch">${r.changed?'آخر تغيير '+fmtD(r.changed):'لسه ما اتسعّرش'}</div>
   </div>`).join('')||'<div class="card"><p class="small">مفيش أصناف بالاسم ده.</p></div>';
-  host.querySelectorAll('.prow').forEach(el=>{
+  host.querySelectorAll('.purow').forEach(el=>{
    const r=list.find(x=>x.id===el.dataset.id);
    const b=el.querySelector('.pu-buy'), m=el.querySelector('.pu-mar'), pr=el.querySelector('.pu-price');
    const recalc=()=>{const bb=+b.value||0;const mm=m.value===''?null:+m.value;const v=calc(bb,mm);pr.value=v!=null?v:'';r.buy=bb>0?bb:null;r.margin=mm;r.price=v!=null?v:0;r.manual=false;r.touched=true;cnt();};
@@ -3748,7 +3748,7 @@ async function priceUpdate(back){
   const n=list.filter(r=>r.touched).length;
   const txt=n?n+' صنف متغير':'مفيش تغيير لسه';
   document.getElementById('pu-cnt').textContent=txt;
-  const c2=document.getElementById('pu-cnt2'); if(c2)c2.textContent=txt;
+  const sb=document.getElementById('pu-save'); if(sb)sb.textContent=n?('حفظ التغييرات ('+n+')'):'حفظ التغييرات';
  }
  document.getElementById('pu-q').oninput=e=>draw(e.target.value);
  document.getElementById('pu-def').onchange=async e=>{
