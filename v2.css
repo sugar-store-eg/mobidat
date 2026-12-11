@@ -671,3 +671,9 @@ html[dir="rtl"] .drwpanel{transform:translateX(100%)}
   .kpi.hero .kv{font-size:38px}
   .chart{height:270px}
 }
+
+/* ---- v124: كارتي المبيعات والمحصل جنب بعض بعرض متساوي ---- */
+.kpis2{grid-template-columns:1fr 1fr!important;gap:12px!important}
+.kpis2>.kpi.hero{grid-column:auto!important}
+.kpis2>.kpi.hero .kv{font-size:22px}
+@media (max-width:359px){.kpis2{grid-template-columns:1fr!important}}
