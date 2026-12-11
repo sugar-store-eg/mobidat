@@ -1245,26 +1245,34 @@ async function ordersPage(back){
  const doneList=(dords||[]).filter(o=>cairoDay(new Date(o.created_at))===today);
  const canEdit=profile.role==='sales'||profile.role==='owner';
  const isSales=profile.role==='sales';
+ const pm={};products.forEach(p=>{pm[p.id]=p;});
+ const est=o=>(o.pest_order_items||[]).reduce((s,it)=>s+(+((pm[it.product_id]||{}).price)||0)*(+it.qty||0),0);
+ const totEst=list.reduce((s,o)=>s+est(o),0);
+ const cards=list.length?list.map((o,ix)=>`
+ <div class="card ocard">
+  <div class="otop"><b>${esc(o.pest_customers.name)}</b><span class="cph">${esc((o.pest_trucks&&o.pest_trucks.name)||'-')} · ${fmtDT(o.created_at)}</span></div>
+  <div class="oits">${(o.pest_order_items||[]).map(it=>`<div class="oit"><span>${esc(it.pest_products.name)}</span><b>${fmt(it.qty)} ${esc(it.pest_products.unit||'')}</b></div>`).join('')}</div>
+  ${o.note?`<div class="cph" style="margin-top:6px">ملاحظة: ${esc(o.note)}</div>`:''}
+  <div class="ofoot"><span class="cph">تقديري بالأسعار الحالية</span><b>${money(est(o))}</b></div>
+  <div class="oacts">${isSales?`<button class="big go o-inv" data-i="${ix}">🧾 اعمله فاتورة</button>`:''}${canEdit?`<button class="big o-del" data-i="${ix}">🗑 لغي</button>`:''}</div>
+ </div>`).join(''):'<div class="card emptyc"><b>مفيش طلبات مفتوحة</b><p class="small">أي طلب تسجله من الزرار اللي فوق هيبان هنا لحد ما يتعمله فاتورة.</p></div>';
+ const doneCards=doneList.length?doneList.map((o,ix)=>{const iv=o.pest_invoices||{};const pd=iv.payment_type==='cash'?+iv.total:+(iv.paid_amount||0);const rm=+iv.total-pd;
+ return `<div class="card ocard">
+  <div class="otop"><b>${esc(o.pest_customers.name)}</b><span class="cph">${esc((o.pest_trucks&&o.pest_trucks.name)||'-')} · ${fmtDT(o.created_at)}</span></div>
+  <div class="ofoot"><span>فاتورة #${esc(iv.invoice_no||'-')}</span><b>${money(iv.total||0)}</b></div>
+  <div class="cph" style="margin-top:2px">${rm>0.001?`<span style="color:var(--red);font-weight:800">باقي ${fmt(rm)}</span>`:'<span style="color:var(--gd);font-weight:800">مدفوعة ✔</span>'}${iv.delivered?'':' · <span style="color:var(--accInk);font-weight:800">⏳ مستنية تسليم</span>'}</div>
+  <div class="oacts">${iv.delivered?'':`<button class="big go o-dlv" data-i="${ix}">✅ تسليم</button>`}<button class="big d-inv" data-i="${ix}">📲 واتساب</button></div>
+ </div>`}).join(''):'';
  shell('طلبات العملاء',`<button class="back" id="bk">→ رجوع</button>
- <div class="card"><h2>طلبات العملاء (${list.length})</h2>
- <p class="small" style="margin-bottom:10px">أول ما تسجل طلب، الفاتورة بتطلع على طول بأسعار النهاردة والطلب بيتقفل.</p>
- <button class="big go" id="o-new" style="margin-bottom:14px">+ سجل طلب جديد</button>
- ${list.length?list.map((o,ix)=>`<div class="item">
- <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap"><b>${esc(o.pest_customers.name)}</b><span class="cph">${esc((o.pest_trucks&&o.pest_trucks.name)||'-')} · ${fmtDT(o.created_at)}</span></div>
- ${o.pest_order_items.map(it=>`<div style="font-size:14.5px;margin-top:4px">• ${esc(it.pest_products.name)} — ${fmt(it.qty)} ${esc(it.pest_products.unit)}</div>`).join('')}
- ${o.note?`<div class="cph" style="margin-top:5px">ملاحظة: ${esc(o.note)}</div>`:''}
- ${canEdit?`<div style="display:flex;gap:8px;margin-top:10px">${isSales?`<button class="back o-inv" data-i="${ix}" style="margin:0;flex:1.6;background:var(--gl);border-color:var(--g);color:var(--gd)">🧾 اعمله فاتورة</button>`:''}<button class="back o-del" data-i="${ix}" style="margin:0;flex:1;color:var(--red)">🗑 لغي</button></div>`:''}
- </div>`).join(''):'<p class="small">مفيش طلبات مفتوحة.</p>'}
+ <div class="kpis2">
+  <div class="kpi hero"><div class="kh"><svg viewBox="0 0 24 24"><path d="M8 4h8l2 3v13H6V7z"/><path d="M9 11h6M9 15h6"/></svg> طلبات مفتوحة</div><div class="kv">${list.length}</div><div class="ks">${list.length?'مستنية فاتورة':'مفيش ولا طلب'}</div></div>
+  <div class="kpi"><div class="kh"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M9.5 9.5h5"/></svg> قيمة الطلبات</div><div class="kv">${money(totEst)}</div><div class="ks">تقديري بالأسعار الحالية</div></div>
  </div>
- ${doneList.length?`<div class="card"><h2>فواتير طلبات النهاردة (${doneList.length})</h2>
- <p class="small" style="margin-bottom:8px">كل طلب اتعملت فاتورته على طول.</p>
- ${doneList.map((o,ix)=>{const iv=o.pest_invoices||{};const pd=iv.payment_type==='cash'?+iv.total:+(iv.paid_amount||0);const rm=+iv.total-pd;return `<div class="item">
- <div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b>${esc(o.pest_customers.name)}</b><span class="cph">${esc((o.pest_trucks&&o.pest_trucks.name)||'-')} · ${fmtDT(o.created_at)}</span></div>
- <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;gap:8px"><span style="font-size:14.5px">فاتورة #${iv.invoice_no||'-'} · <b>${money(iv.total||0)}</b></span>${rm>0.001?`<span class="cph" style="color:var(--red);font-weight:800">باقي ${fmt(rm)}</span>`:'<span class="cph" style="color:var(--gd);font-weight:800">مدفوعة ✔</span>'}</div>
- ${iv.delivered?'':'<div class="cph" style="color:var(--accInk);font-weight:800;margin-top:4px">⏳ مستنية تسليم</div>'}
- <div style="display:flex;gap:8px;margin-top:8px">${iv.delivered?'':`<button class="back o-dlv" data-i="${ix}" style="margin:0;flex:1;background:var(--gl);border-color:var(--g);color:var(--gd)">✅ تسليم</button>`}<button class="back d-inv" data-i="${ix}" style="margin:0;flex:1">📲 الفاتورة واتساب</button></div>
- </div>`}).join('')}
- </div>`:''}`);
+ <button class="big go" id="o-new" style="width:100%;margin:2px 0 12px">+ سجل طلب جديد</button>
+ <div class="sec"><b>الطلبات المفتوحة</b></div>
+ ${cards}
+ ${doneList.length?`<div class="sec"><b>فواتير طلبات النهاردة</b><span class="cph">${doneList.length}</span></div>${doneCards}`:''}
+ `);
  document.getElementById('bk').onclick=back;
  document.getElementById('o-new').onclick=()=>orderNew(back);
  document.querySelectorAll('.o-inv').forEach(b=>b.onclick=()=>{
