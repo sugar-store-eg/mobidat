@@ -3715,12 +3715,18 @@ async function ownerHome(){
  const weekTotal=days.reduce((t,d)=>t+(agg[d]?agg[d].total:0),0);
  shell('المالك',`
  <div class="hdate"><span class="dot"></span>${__WD[__wdn]||''} ${fmtDate(new Date())}</div>
- <div class="kpis">
- <div class="kpi hero"><div class="kh"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg> مبيعات النهاردة</div><div class="kv">${money(T.total)}</div><div class="ks">${T.invs} فاتورة · ${dtxt}</div></div>
- <div class="kpi"><div class="kh"><svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9v6M18 9v6"/></svg> المحصل النهاردة</div><div class="kv">${money(coll)}</div><div class="ks">كاش ${fmt(T.pc)} · محفظة ${fmt(T.pw)} · انستاباي ${fmt(T.pi)}</div></div>
- <div class="kpi"><div class="kh"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="6.5" rx="7" ry="3"/><path d="M5 6.5v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5"/></svg> مديونية العملاء</div><div class="kv">${money(debt)}</div><div class="ks">إجمالي اللي على العملاء</div></div>
- <div class="kpi"><div class="kh"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg> آجل النهاردة</div><div class="kv">${money(T.credit)}</div><div class="ks">باقي من فواتير النهاردة</div></div>
+ <div class="kpis2">
+ <div class="kpi hero"><div class="kh"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg> مبيعات النهاردة <span class="up">${dlt===null?'جديد':(dlt>=0?'▲ '+dlt+'%':'▼ '+Math.abs(dlt)+'%')}</span></div><div class="kv">${money(T.total)}</div><div class="ks">${T.invs} فاتورة</div></div>
+ <div class="kpi"><div class="kh"><svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9v6M18 9v6"/></svg> المحصل النهاردة</div><div class="kv">${money(coll)}</div><div class="ks">كاش ${fmt(T.pc)} · محفظة ${fmt(T.pw)}</div></div>
  </div>
+ <div class="kstrip"><span>مديونية العملاء <b>${money(debt)}</b></span><span>آجل النهاردة <b>${money(T.credit)}</b></span></div>
+ <div class="quick3">
+  <button data-q="sale"><i>🧾</i>بيع جديد</button>
+  <button data-q="cash"><i>💰</i>تحصيل</button>
+  <button data-q="ord"><i>📋</i>الأوردرات</button>
+ </div>
+ <div class="sec"><b>آخر الحركات</b><a id="alllog">كل السجل ←</a></div>
+ <div id="recent"></div>
  <div class="home-cols${(gAlert||sAlert)?'':' solo'}" id="hcols">
  <div class="card"><div class="ctop"><h2>مبيعات آخر 7 أيام</h2><span class="ctot">${money(weekTotal)}</span></div><div class="chart${anySale?'':' is-empty'}">${anySale?bars:'<div class="chart-empty">مفيش مبيعات في آخر 7 أيام</div>'}</div></div>
  <div class="home-alerts" id="halerts">${gAlert}${sAlert}</div>
@@ -3729,6 +3735,14 @@ async function ownerHome(){
  <div class="grid" id="hm"></div>`);
  {const g=document.getElementById('gal');if(g)g.onclick=()=>ownerClosings(ownerHome);}
  {const s=document.getElementById('sal');if(s)s.onclick=()=>expectedReturns(ownerHome);}
+ {const rc=document.getElementById('recent');
+  if(rc){const list=(H&&H.recent)||[];
+   rc.innerHTML=list.length?list.map(r=>{const d=r.details||{};const meta=AUD_TBL[d.tbl]||['•','حركة'];const op=AUD_OP[(d.op||'').toLowerCase()]||['',''];
+    const ent=audEnt(d.tbl,d.op==='delete'?d.before:d.after);
+    return `<div class="rrow"><span class="ric">${meta[0]}</span><div class="rc2"><b>${esc(op[1]+' · '+meta[1])}</b>${ent?`<div class="rs">${esc(ent)}</div>`:''}<div class="rw">${esc(r.actor_name||'')} · ${fmtDT(r.created_at)}</div></div></div>`;}).join(''):'<div class="card"><p class="small">مفيش حركات لسه — أي عملية في النظام هتظهر هنا.</p></div>';
+  }
+  const al=document.getElementById('alllog'); if(al)al.onclick=()=>ownerAudit(ownerHome);
+  document.querySelectorAll('.quick3 button').forEach(b=>b.onclick=()=>{const k=b.dataset.q;if(k==='sale')saleNew();else if(k==='cash')collectToday(ownerHome);else ordersPage(ownerHome);});}
  document.getElementById('out').onclick=async e=>{e.preventDefault();await sb.auth.signOut();location.reload();};
  const hm=document.getElementById('hm');
  hm.appendChild(homeBtn('📜','السجل','كل الحركات: مين عمل إيه وامتى',()=>ownerAudit(ownerHome),true));
