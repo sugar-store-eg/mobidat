@@ -755,3 +755,15 @@ html[dir="rtl"] .drwpanel{transform:translateX(100%)}
 .cxrow .cxv.out{color:var(--red)}
 .cxrow.total{border-top:2px solid var(--line);border-bottom:0;margin-top:4px;padding-top:13px}
 .cxrow.total .cxv{font-size:20px}
+
+/* ---- v137: مصفوفة الصلاحيات ---- */
+.ptable{overflow-x:auto}
+.prow-h,.prow2{display:grid;grid-template-columns:1.6fr .7fr .7fr .7fr;gap:6px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);min-width:340px}
+.prow-h{border-bottom:2px solid var(--line);font-size:12px;font-weight:800;color:var(--gray)}
+.prow-h span,.prow2 span{text-align:center}
+.prow-h span:first-child,.prow2 .pl{text-align:right}
+.prow2 .pl{font-size:13.5px;font-weight:700;color:var(--ink);line-height:1.4}
+.prow2 .pv{font-size:13px;font-weight:800}
+.prow2 .pv.yes{color:var(--gd)}
+.prow2 .pv.no{color:var(--gray)}
+.prow2 .pv.lim{color:#8a4b00;font-size:11.5px}
