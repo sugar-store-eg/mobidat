@@ -620,3 +620,9 @@ html[dir="rtl"] .drwpanel{transform:translateX(-105%)}
 .drwlist .tile .tt b{font-size:13.5px;font-weight:800;display:block}
 .drwlist .tile .tt small{font-size:10.5px;color:var(--gray);font-weight:700;display:block}
 .drwlist .tile .bdg{margin-inline-start:auto}
+
+/* ---- v120: تصحيح اتجاه الدرج (RTL) ---- */
+.drwpanel{left:auto!important;right:0!important;transform:translateX(100%)}
+html[dir="rtl"] .drwpanel{transform:translateX(100%)}
+.drwpanel.open{transform:translateX(0)!important}
+.drwmask{left:0;right:0;top:0;bottom:0}
