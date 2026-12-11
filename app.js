@@ -183,8 +183,10 @@ function dateField(id,val,cls,optional){
   +`<select class="df-y" onchange="dfSync(this)">${em}${yrs}</select></div>`;
 }
 
+function loadBar(){let b=document.getElementById('lbar');if(!b){b=document.createElement('div');b.id='lbar';document.body.appendChild(b);}b.style.display='block';b.style.width='10%';setTimeout(()=>{const x=document.getElementById('lbar');if(x)x.style.width='75%';},220);}
+function loadBarDone(){const b=document.getElementById('lbar');if(!b)return;b.style.width='100%';setTimeout(()=>{const x=document.getElementById('lbar');if(x)x.remove();},180);}
 function shell(title,bodyHTML){
- killBoot();
+ killBoot(); loadBarDone();
  const __tb=document.querySelector('.tabbar'); if(__tb)__tb.remove();
  const ROLEL={owner:'المالك',storekeeper:'المخزن',sales:'مندوب'};
  root.innerHTML=`<div class="top inline"><div class="brand">${LOGO}<div class="bt"><h1>${COMPANY_SHORT}<span class="hsub">${COMPANY_SUB}</span></h1><div class="who">${esc(profile.display_name)} ${(ROLEL[profile.role]&&ROLEL[profile.role]!==profile.display_name)?'<span class="rolechip">'+ROLEL[profile.role]+'</span>':''} · <a href="#" id="out">خروج</a></div></div></div><div class="ptitle">${esc(title||'')}</div><button id="vm" class="vmtgl" title="عرض شبكة أو قائمة">${IC('▦')}</button><button id="bell" class="bellbtn" title="الإشعارات"><svg class="bellic" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/></svg><span id="bellb" class="bbdg" style="display:none"></span></button></div>
@@ -203,7 +205,7 @@ function homeBtn(ic,title,sub,fn,big,badge){
  const _sb=sub?esc(String(sub).replace(/<[^>]*>/g,'')):'';
  b.innerHTML=`<span class="ic2">${g?('<svg viewBox="0 0 24 24">'+g+'</svg>'):''}</span><span class="tt"><b>${title}</b>${_sb?'<small>'+_sb+'</small>':''}</span>${(badge>0)?`<span class="bdg">${badge}</span>`:''}`;
  if(sub)b.title=_sb;
- b.onclick=fn; return b;
+ b.onclick=()=>{loadBar();fn();}; return b;
 }
 function signOutNow(){sb.auth.signOut().then(()=>location.reload());}
 
@@ -269,7 +271,7 @@ function addTabs(items,hl){
  const bar=document.createElement('div'); bar.className='tabbar';
  document.documentElement.classList.add('has-rail');
  bar.innerHTML=`<div class="railhead">${LOGO}<div class="rht"><b>${COMPANY}</b><small>${esc((profile&&profile.display_name)||'')}</small></div></div>`+items.map((t,i)=>{const g=ico(t.ic);return `<button data-i="${i}" class="${(hl!==false&&t.on)?'on':''}">${g?('<svg viewBox="0 0 24 24">'+g+'</svg>'):''}<span>${t.label}</span>${(t.badge>0)?`<span class="tbdg">${t.badge}</span>`:''}</button>`;}).join('');
- items.forEach((t,i)=>{const el=bar.querySelector('button[data-i="'+i+'"]'); el.onclick=()=>{bar.remove();t.fn();};});
+ items.forEach((t,i)=>{const el=bar.querySelector('button[data-i="'+i+'"]'); el.onclick=()=>{bar.remove();loadBar();t.fn();};});
  document.body.appendChild(bar);
 }
 function mountHome(title,btns,tabs){
@@ -467,7 +469,7 @@ async function eodSummary(back,day){
  (ds7||[]).forEach(r=>{const a=slot(r.day);a.sales+=+r.total||0;a.invs+=+r.invoices||0;a.cash+=+(r.paid_cash||0);a.wallet+=+(r.paid_wallet||0);a.insta+=+(r.paid_instapay||0);});
  (pays||[]).forEach(p=>{if(p.invoice_id)return;const d=cairoDay(new Date(p.created_at));if(days.indexOf(d)<0)return;const a=slot(d);if(p.method==='wallet')a.walletC+=+p.amount||0;else if(p.method==='instapay')a.instaC+=+p.amount||0;else a.cashC+=+p.amount||0;});
  const cur=slot(day);
- const debt=(cb||[]).reduce((t,c)=>t+ +c.balance,0);
+ const debt=(H&&+H.debt)||0;
  const stockVal=(ts||[]).reduce((t,r)=>t+(+r.qty||0)*(price[r.product_id]||0),0)+(ws||[]).reduce((t,r)=>t+(+r.qty||0)*(price[r.product_id]||0),0);
  const trucksN=(tr||[]).length;
  const closedN=(cl||[]).filter(c=>c.day===day).length;
@@ -3661,15 +3663,10 @@ async function ownerHome(){
  const today=cairoDay(new Date());
  const days=[];for(let i=0;i<7;i++){const d=new Date();d.setDate(d.getDate()-i);days.push(cairoDay(d));}
  let gAlert='',sAlert='';
- const [nNotes,tr,cl,ck,sk,dsR,cbR,srR]=await Promise.all([
- openNoteCount(),
- sb.from('pest_trucks').select('id,name').order('name'),
- sb.from('pest_closings').select('truck_id,day').order('day',{ascending:false}).limit(60),
- sb.from('pest_return_checks').select('truck_id,created_at').order('created_at',{ascending:false}).limit(60),
- sb.from('pest_v_truck_stock').select('truck_id,qty'),
- sb.from('pest_v_daily_sales').select('*').in('day',days),
- sb.from('pest_v_customer_balance').select('*').gt('balance',0),
- sb.from('pest_returns').select('truck_id,product_id,qty,surplus,created_at').gt('surplus',0).order('created_at',{ascending:false}).limit(40)]);
+ const {data:H}=await sb.rpc('pest_home');
+ const nNotes=(H&&+H.notes)||0;
+ const tr={data:(H&&H.trucks)||[]},cl={data:(H&&H.closings)||[]},ck={data:(H&&H.checks)||[]},
+       sk={data:(H&&H.stock)||[]},dsR={data:(H&&H.sales)||[]},srR={data:(H&&H.surplus)||[]};
  try{
  const late=[];(tr.data||[]).forEach(t=>{
  const lc=(cl.data||[]).filter(c=>c.truck_id===t.id).map(c=>c.day).sort().pop();
@@ -3683,7 +3680,7 @@ async function ownerHome(){
  const tot=sur.reduce((s,r)=>s+ +r.surplus,0);
  sAlert=`<div id="sal" style="background:var(--accBg);border:1px solid var(--acc);border-radius:14px;padding:13px 14px;margin-bottom:10px;text-align:right;cursor:pointer"><b style="color:#8a4b00;font-size:17px">⬆️ زيادة في استلام مرتجع</b>${sur.slice(0,6).map(r=>`<div style="color:#8a4b00;margin-top:4px">${esc(nm[r.product_id]||'')} · ${esc(tn[r.truck_id]||'')}: زيادة ${fmt(r.surplus)} (اتسلم ${fmt(r.qty)})</div>`).join('')}<div style="color:#8a4b00;margin-top:4px;font-size:13px">إجمالي الزيادة ${fmt(tot)} في آخر 7 أيام — راجع مصدرها. اضغط للتفاصيل.</div></div>`;}
  }catch(e){}
- const ds=dsR.data, cb=cbR.data;
+ const ds=dsR.data;
  const agg={};days.forEach(d=>agg[d]={total:0,invs:0,credit:0,pc:0,pw:0,pi:0});
  (ds||[]).forEach(r=>{const a=agg[r.day];if(!a)return;a.total+=+r.total||0;a.invs+=+r.invoices||0;a.credit+=+r.credit_total||0;a.pc+=+(r.paid_cash||0);a.pw+=+(r.paid_wallet||0);a.pi+=+(r.paid_instapay||0);});
  const T=agg[today]||{total:0,invs:0,credit:0,pc:0,pw:0,pi:0}, Y=agg[days[1]]||{total:0};
