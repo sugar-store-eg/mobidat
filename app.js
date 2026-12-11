@@ -2953,9 +2953,7 @@ async function ownerAudit(back,mode){
  async function load(more){
   if(busy)return; busy=true;
   const from=more?rows.length:0;
-  let data,error;
-  if(STORE){const r=await sb.rpc('pest_audit_store_page',{p_limit:PAGE,p_offset:from});data=r.data;error=r.error;}
-  else{const r=await sb.from(SRC).select('*').order('created_at',{ascending:false}).range(from,from+PAGE-1);data=r.data;error=r.error;}
+  const {data,error}=await sb.from(SRC).select('*').order('created_at',{ascending:false}).range(from,from+PAGE-1);
   busy=false;
   if(error){listEl.innerHTML='<div class="card"><div class="msg err">ما اتحمّلش: '+esc(error.message)+'</div></div>';return;}
   rows=more?rows.concat(data||[]):(data||[]);
