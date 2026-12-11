@@ -1789,6 +1789,7 @@ async function storeHome(){
  homeBtn('💵','الكاش','استلام كاش العربيات والمرتب',()=>groupPage('الكاش','فلوس العربيات ومرتبك',[
   {ic:'💵',label:'استلام كاش العربيات',fn:()=>cashReceiveHome(storeHome)},
   {ic:'💵',label:'مرتبي',fn:()=>myPayroll(storeHome)}],storeHome),true),
+ homeBtn('🧾','المصروفات','سجّل مصروف: بنزين، صيانة، نقل',()=>expensesPage(storeHome),true),
  homeBtn('📋','المهام والملاحظات','مهام المالك والملاحظات',()=>groupPage('المهام والملاحظات','',[
   {ic:'📋',label:'مهام المالك',fn:()=>staffTasks(storeHome),badge:nTasks},
   {ic:'📨',label:'الملاحظات',fn:()=>notesPage(storeHome),badge:nNotes},
@@ -3844,6 +3845,60 @@ async function reportsPage(back){
  loadTop();
 }
 
+const EXPCAT=[['fuel','⛽ بنزين'],['maint','🔧 صيانة'],['transport','🚚 نقل وشحن'],['office','🏢 مكتب'],['salary','💵 مرتبات'],['other','📦 أخرى']];
+function expCatName(k){const f=EXPCAT.find(x=>x[0]===k);return f?f[1]:'📦 أخرى';}
+async function expensesPage(back){
+ const {data:rows,error}=await sb.from('pest_expenses').select('*, pest_trucks(name)').order('day',{ascending:false}).order('created_at',{ascending:false}).limit(200);
+ const list=rows||[];
+ const today=cairoDay(new Date());
+ const mon=today.slice(0,7);
+ const tTot=list.filter(r=>String(r.day)===today).reduce((s,r)=>s+(+r.amount||0),0);
+ const mTot=list.filter(r=>String(r.day||'').startsWith(mon)).reduce((s,r)=>s+(+r.amount||0),0);
+ const catTot={};list.filter(r=>String(r.day||'').startsWith(mon)).forEach(r=>{catTot[r.category]=(catTot[r.category]||0)+(+r.amount||0);});
+ const cats=Object.keys(catTot).sort((a,b)=>catTot[b]-catTot[a]);
+ shell('المصروفات',`<button class="back" id="bk">→ رجوع</button>
+ <div class="kpis2">
+  <div class="kpi hero"><div class="kh"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg> مصروفات النهاردة</div><div class="kv">${money(tTot)}</div><div class="ks">${list.filter(r=>String(r.day)===today).length} حركة</div></div>
+  <div class="kpi"><div class="kh"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></svg> مصروفات الشهر</div><div class="kv">${money(mTot)}</div><div class="ks">${cats.length?cats.slice(0,2).map(k=>expCatName(k)+' '+fmt(catTot[k])).join(' · '):'مفيش مصروفات'}</div></div>
+ </div>
+ <div class="card"><h2>سجّل مصروف</h2>
+  <div class="fld"><label for="ex-a">المبلغ</label><input id="ex-a" type="number" min="0" step="0.5" inputmode="decimal" placeholder="المبلغ"></div>
+  <label>النوع</label>
+  <div class="rchips" id="ex-c">${EXPCAT.map((c,i)=>`<button class="${i===0?'on':''}" data-k="${c[0]}">${c[1]}</button>`).join('')}</div>
+  <div class="fld"><label for="ex-n">ملاحظة (اختياري)</label><input id="ex-n" placeholder="مثال: بنزين العربية 1"></div>
+  <div class="fld"><label for="ex-t">عربية (اختياري)</label><select id="ex-t"><option value="">— مفيش —</option>${trucks.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select></div>
+  <div id="ex-m"></div>
+  <button class="big go" id="ex-s" style="width:100%">سجّل المصروف</button>
+ </div>
+ <div class="sec"><b>آخر المصروفات</b><span class="cph">${list.length}</span></div>
+ <div id="ex-list">${list.length?list.slice(0,60).map(r=>`<div class="card exprow">
+   <div class="etop"><b>${expCatName(r.category)}</b><span class="ev">${money(r.amount)}</span></div>
+   ${r.note?`<div class="cph">${esc(r.note)}</div>`:''}
+   <div class="cph">${fmtDate(new Date(r.day+'T12:00:00'))}${r.pest_trucks&&r.pest_trucks.name?(' · '+esc(r.pest_trucks.name)):''}${profile.role==='owner'?` · <a href="#" class="exdel" data-id="${r.id}">مسح</a>`:''}</div>
+  </div>`).join(''):'<div class="card"><p class="small">مفيش مصروفات مسجلة لسه.</p></div>'}</div>`);
+ document.getElementById('bk').onclick=back;
+ document.querySelectorAll('#ex-c button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#ex-c button').forEach(x=>x.classList.toggle('on',x===b));});
+ document.getElementById('ex-s').onclick=async()=>{
+  const m=document.getElementById('ex-m');
+  const amt=+document.getElementById('ex-a').value||0;
+  if(amt<=0){m.innerHTML='<div class="msg err">اكتب المبلغ.</div>';return;}
+  const cat=document.querySelector('#ex-c .on').dataset.k;
+  const note=document.getElementById('ex-n').value.trim()||null;
+  const tid=document.getElementById('ex-t').value||null;
+  const btn=document.getElementById('ex-s');btn.disabled=true;btn.textContent='بيسجل…';
+  const {error:e}=await sb.from('pest_expenses').insert({amount:amt,category:cat,note,truck_id:tid,created_by:me.id});
+  btn.disabled=false;btn.textContent='سجّل المصروف';
+  if(e){m.innerHTML='<div class="msg err">ما اتسجلش: '+esc(e.message)+'</div>';return;}
+  expensesPage(back);
+ };
+ document.querySelectorAll('.exdel').forEach(a=>a.onclick=async ev=>{
+  ev.preventDefault();
+  if(!confirm('تمسح المصروف ده؟'))return;
+  await sb.from('pest_expenses').delete().eq('id',a.dataset.id);
+  expensesPage(back);
+ });
+}
+
 async function ownerHome(){
  const today=cairoDay(new Date());
  const days=[];for(let i=0;i<7;i++){const d=new Date();d.setDate(d.getDate()-i);days.push(cairoDay(d));}
@@ -3935,7 +3990,8 @@ async function ownerHome(){
   {ic:'💰',label:'تحصيل النهاردة',fn:()=>collectToday(ownerHome)},
   {ic:'💰',label:'المديونية',fn:()=>ownerCredit(ownerHome)},
   {ic:'📒',label:'كشف حساب عميل',fn:()=>customerPick(ownerHome)},
-  {ic:'⏰',label:'عملاء متأخرين',fn:()=>overdueCustomers(ownerHome)}],true);
+  {ic:'⏰',label:'عملاء متأخرين',fn:()=>overdueCustomers(ownerHome)},
+  {ic:'🧾',label:'المصروفات',fn:()=>expensesPage(ownerHome)}],true);
  gbtn('🏷️','الأسعار','أسعار الأصناف وأسعار العملاء',[
   {ic:'💰',label:'أسعار الأصناف',fn:()=>addProd(ownerHome)},
   {ic:'💲',label:'أسعار العملاء',fn:()=>custPrices(ownerHome)},
