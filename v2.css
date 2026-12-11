@@ -744,3 +744,14 @@ html[dir="rtl"] .drwpanel{transform:translateX(100%)}
 .exprow .ev{font-size:16px;font-weight:800;color:var(--red)}
 .exprow .cph{margin-top:3px}
 .exdel{color:var(--red);font-weight:800}
+
+/* ---- v136: خزينة اليوم ---- */
+.cxrow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid var(--line)}
+.cxrow:last-child{border-bottom:0}
+.cxrow .cxl{display:flex;flex-direction:column;gap:2px;min-width:0}
+.cxrow .cxl b{font-size:15px;color:var(--ink)}
+.cxrow .cxv{font-size:16px;font-weight:800;white-space:nowrap;color:var(--ink)}
+.cxrow .cxv.in{color:var(--gd)}
+.cxrow .cxv.out{color:var(--red)}
+.cxrow.total{border-top:2px solid var(--line);border-bottom:0;margin-top:4px;padding-top:13px}
+.cxrow.total .cxv{font-size:20px}
