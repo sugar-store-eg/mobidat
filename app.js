@@ -982,7 +982,7 @@ async function saleNew(preset){
  const {data:inv,error:e1}=await sb.from('pest_invoices').insert({truck_id:profile.truck_id,customer_id:cid,payment_type:ptype,pay_method:pmethod,paid_amount:paid,total,created_by:me.id,delivered:false,prev_balance:prevBal}).select().single();
  if(e1){document.getElementById('fm').innerHTML='<div class="msg err">الفاتورة ما اتسجلتش: '+esc(e1.message)+'</div>';document.getElementById('save').disabled=false;return;}
  const {data:__its2,error:e2}=await sb.from('pest_invoice_items').insert(rows.map(r=>({...r,invoice_id:inv.id}))).select('id,product_id,qty');
- if(!e2&&__its2){try{for(const __i of __its2){const {data:__c}=await sb.rpc('pest_batch_sell',{p_truck:inv.truck_id,p_product:__i.product_id,p_qty:__i.qty,p_ref:__i.id,p_by:me.id});if(__c&&+__c>0)await sb.from('pest_invoice_items').update({cost_price:+__c}).eq('id',__i.id);}}catch(e){}}
+ if(!e2&&__its2){try{for(const __i of __its2){const {data:__c}=await sb.rpc('pest_batch_sell',{p_truck:inv.truck_id,p_product:__i.product_id,p_qty:__i.qty,p_ref:__i.id,p_by:me.id});}}catch(e){}}
  if(e2){document.getElementById('save').disabled=false;document.getElementById('fm').innerHTML='<div class="msg err">الأصناف ما اتسجلتش. الفاتورة لسه معلقة، راجع الإدارة.</div>';return;}
  const {error:edlv}=await sb.from('pest_invoices').update({delivered:true}).eq('id',inv.id);
  if(edlv){document.getElementById('save').disabled=false;document.getElementById('fm').innerHTML='<div class="msg err">الفاتورة اتسجلت معلقة، التسليم ما اتسجلش: '+esc(edlv.message)+'</div>';return;}
@@ -1132,13 +1132,15 @@ function renderPrint(inv,its){
 async function saleDone(invId,back){
  const {data:inv}=await sb.from('pest_invoices').select('*, pest_customers(name,phone,area), pest_trucks(name)').eq('id',invId).single();
  const {data:its}=await sb.from('pest_invoice_items').select('*, pest_products(name,unit,pack_qty)').eq('invoice_id',invId);
+ let __cm={};
+ if(profile.role==='owner'&&its&&its.length){const {data:__cs}=await sb.from('pest_invoice_item_costs').select('item_id,cost_price').in('item_id',its.map(i=>i.id));(__cs||[]).forEach(c=>{__cm[c.item_id]=+c.cost_price||0;});}
  renderPrint(inv,its);
  shell('المندوب',`<div class="card done">
  <div class="tick">${inv.delivered?'✅':'🧾'}</div>
  <div class="no">اتسجلت فاتورة رقم ${inv.invoice_no}</div>
  <p class="small">${esc(inv.pest_customers.name)} · ${money(inv.total)} · ${inv.payment_type==='cash'?(PAY[inv.pay_method]||'كاش'):'اتدفع '+money(inv.paid_amount)+' والباقي آجل'}</p>
  ${inv.delivered?'':'<div class="msg" style="margin-top:14px;background:var(--accBg);color:var(--accInk)">⏳ الفاتورة دي لسه ما اتسلمتش. البضاعة ما بتنزلش من العربية غير لما تدوس «تسليم».</div>'}
- ${profile.role==='owner'?(()=>{const its2=its||[];const sale=its2.reduce((a,x)=>a+(+x.qty||0)*(+x.unit_price||0),0);const cost=its2.reduce((a,x)=>a+(+x.qty||0)*(+x.cost_price||0),0);const pr=sale-cost;const known=its2.some(x=>+x.cost_price>0);return `<div class="msg" style="margin-top:12px;text-align:right;background:var(--gl);color:var(--ink)"><b>ربح الفاتورة: ${money(pr)}</b><div class="cph">بيع ${money(sale)} · تكلفة ${money(cost)}${known?'':' · التكلفة غير معروفة لبعض الأصناف'}</div></div>`;})():''}
+ ${profile.role==='owner'?(()=>{const its2=its||[];const sale=its2.reduce((a,x)=>a+(+x.qty||0)*(+x.unit_price||0),0);const cost=its2.reduce((a,x)=>a+(+x.qty||0)*(+__cm[x.id]||0),0);const pr=sale-cost;const known=its2.some(x=>+__cm[x.id]>0);return `<div class="msg" style="margin-top:12px;text-align:right;background:var(--gl);color:var(--ink)"><b>ربح الفاتورة: ${money(pr)}</b><div class="cph">بيع ${money(sale)} · تكلفة ${money(cost)}${known?'':' · التكلفة غير معروفة لبعض الأصناف'}</div></div>`;})():''}
  <div id="dn" style="margin-top:16px"></div>
  <div id="th-host" style="margin-top:14px"></div>
  </div>`);
@@ -1625,9 +1627,11 @@ async function purchaseNew(back,presetSup){
 }
 
 async function profitReport(back){
- const {data:rows}=await sb.from('pest_invoice_items').select('qty,unit_price,cost_price,product_id,pest_products(name,unit,pack_qty),pest_invoices!inner(delivered,canceled)').eq('pest_invoices.delivered',true).eq('pest_invoices.canceled',false).limit(3000);
+ const {data:rows}=await sb.from('pest_invoice_items').select('id,qty,unit_price,product_id,pest_products(name,unit,pack_qty),pest_invoices!inner(delivered,canceled)').eq('pest_invoices.delivered',true).eq('pest_invoices.canceled',false).limit(3000);
+ const {data:__pc}=await sb.from('pest_invoice_item_costs').select('item_id,cost_price').limit(10000);
+ const __pcm={};(__pc||[]).forEach(c=>{__pcm[c.item_id]=+c.cost_price||0;});
  const agg={};
- (rows||[]).forEach(r=>{const k=r.product_id;const nm=(r.pest_products&&r.pest_products.name)||'—';const a=agg[k]=agg[k]||{name:nm,qty:0,sale:0,cost:0,known:true};a.qty+=+r.qty||0;a.sale+=(+r.qty||0)*(+r.unit_price||0);a.cost+=(+r.qty||0)*(+r.cost_price||0);if(!((+r.cost_price)>0))a.known=false;});
+ (rows||[]).forEach(r=>{const k=r.product_id;const nm=(r.pest_products&&r.pest_products.name)||'—';const a=agg[k]=agg[k]||{name:nm,qty:0,sale:0,cost:0,known:true};a.qty+=+r.qty||0;a.sale+=(+r.qty||0)*(+r.unit_price||0);a.cost+=(+r.qty||0)*(__pcm[r.id]||0);if(!((__pcm[r.id]||0)>0))a.known=false;});
  const list=Object.values(agg).map(a=>({...a,profit:a.sale-a.cost})).sort((x,y)=>y.profit-x.profit);
  const tot=list.reduce((s,a)=>s+a.profit,0);
  shell('أرباح الأصناف',`<button class="back" id="bk">→ رجوع</button>
@@ -1757,7 +1761,7 @@ function orderNew(back){
  const {data:inv,error:e3}=await sb.from('pest_invoices').insert({truck_id:tid,customer_id:cid,payment_type:ptype,pay_method:pmethod,paid_amount:paid,total,created_by:me.id,delivered:false,prev_balance:prevBal}).select().single();
  if(e3){om.innerHTML='<div class="msg err">الطلب اتسجل بس الفاتورة ما اتعملتش ('+esc(e3.message)+'). اعملها من قايمة الطلبات بزرار 🧾.</div>';document.getElementById('o-save').disabled=false;return;}
  const {data:__its4,error:e4}=await sb.from('pest_invoice_items').insert(rows.map(r=>({...r,invoice_id:inv.id}))).select('id,product_id,qty');
- if(!e4&&__its4){try{for(const __i of __its4){const {data:__c}=await sb.rpc('pest_batch_sell',{p_truck:inv.truck_id,p_product:__i.product_id,p_qty:__i.qty,p_ref:__i.id,p_by:me.id});if(__c&&+__c>0)await sb.from('pest_invoice_items').update({cost_price:+__c}).eq('id',__i.id);}}catch(e){}}
+ if(!e4&&__its4){try{for(const __i of __its4){const {data:__c}=await sb.rpc('pest_batch_sell',{p_truck:inv.truck_id,p_product:__i.product_id,p_qty:__i.qty,p_ref:__i.id,p_by:me.id});}}catch(e){}}
  if(ptype==='credit'&&paid>0)await sb.from('pest_payments').insert({customer_id:cid,amount:paid,method:pmethod,created_by:me.id,invoice_id:inv.id});
  await sb.from('pest_orders').update({status:'done',invoice_id:inv.id}).eq('id',ord.id);
  try{const __u=(await roleUids('owner')).concat(await roleUids('storekeeper'));await notify(__u,'order_new','طلب عميل جديد 📝',(profile.display_name||'')+' · الإجمالي '+money(total),inv.id,null);}catch(e){}
