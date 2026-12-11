@@ -688,7 +688,7 @@ html[dir="rtl"] .drwpanel{transform:translateX(100%)}
 .ofoot{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-top:10px;border-top:1px solid var(--line);padding-top:9px;font-size:15px}
 .ofoot b{font-size:19px;font-weight:800;color:var(--ink)}
 .oacts{display:flex;gap:10px;margin-top:11px}
-.oacts .big{flex:1;margin:0;min-height:46px;font-size:15px;line-height:1.1}
+.oacts .big{flex:1;margin:0;min-height:46px;font-size:15px;line-height:1;display:flex;align-items:center;justify-content:center}
 .oacts .o-del{flex:0 0 auto;min-width:104px;color:var(--red);border-color:var(--line)}
 .oacts .big.go{background:var(--g);color:#fff;border-color:var(--g)}
 .emptyc{text-align:center;padding:22px 16px}
@@ -697,3 +697,9 @@ html[dir="rtl"] .drwpanel{transform:translateX(100%)}
  .ocard{padding:18px 20px}
  .otop b{font-size:18px}
 }
+
+/* ---- v129: خط تقدم المبلغ في كارت العميل ---- */
+.payprog{margin:2px 0 12px}
+.pbar{height:10px;border-radius:99px;background:var(--gl);overflow:hidden}
+.pbar i{display:block;height:100%;background:var(--g);border-radius:99px;transition:width .3s}
+.paybox{margin-top:12px;padding:13px 14px;border:1px solid var(--line);border-radius:14px;background:var(--card2)}
