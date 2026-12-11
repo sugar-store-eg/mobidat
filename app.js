@@ -3745,7 +3745,7 @@ async function ownerHome(){
  <button class="drwtab" id="drwtab"><span>☰</span>الأقسام</button>
  <div class="drwmask" id="drwmask"></div>
  <aside class="drwpanel" id="drwpanel">
-  <div class="drwh"><b>الأقسام</b><button class="drwx" id="drwx">✕</button></div>
+  <div class="drwh"><b>الأقسام</b><button class="drwx" id="drwx">×</button></div>
   <div class="drwlist" id="hm"></div>
  </aside>`);
  {const g=document.getElementById('gal');if(g)g.onclick=()=>ownerClosings(ownerHome);}
