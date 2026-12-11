@@ -545,3 +545,26 @@ label{font-size:11.5px;font-weight:700;color:var(--gray);margin:12px 0 5px}
 
 /* ---- v107: شريط تحميل فوري ---- */
 #lbar{position:fixed;top:0;left:0;height:3px;width:10%;background:linear-gradient(90deg,#16736B,#2AA396);z-index:9999;transition:width .25s ease;border-radius:0 3px 3px 0;box-shadow:0 0 8px rgba(22,115,107,.5)}
+
+/* ---- v114: شاشة الدخول الجديدة ---- */
+.lghero{background:linear-gradient(160deg,#16736B 0%,#0F5B54 100%);padding:34px 22px 54px;color:#fff;text-align:center}
+.lgmark{width:62px;height:62px;border-radius:19px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.25);display:flex;align-items:center;justify-content:center;margin:0 auto 14px}
+.lgmark svg{width:34px;height:34px;fill:#fff}
+.lghero h1{font-size:26px;font-weight:800;line-height:1.25}
+.lghero h1 span{display:block;color:#F2C879;font-size:18px;margin-top:2px}
+.lghero p{font-size:12.5px;color:rgba(255,255,255,.85);font-weight:700;margin-top:9px}
+.lgpill{display:inline-block;margin-top:12px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.22);border-radius:999px;padding:7px 13px;font-size:11.5px;font-weight:800}
+.lgsheet{background:#fff;border-radius:26px 26px 0 0;margin-top:-30px;padding:20px 18px 26px;box-shadow:0 -10px 30px rgba(15,27,43,.1);min-height:60vh}
+.lghi{font-size:13px;font-weight:800;color:var(--accInk)}
+.lgsheet h2{font-size:21px;font-weight:800;margin:4px 0 16px}
+.lgl{display:block;font-size:12.5px;font-weight:800;color:var(--gray);margin:0 2px 7px}
+.lgin{width:100%;background:#F7F9FB;border:1px solid var(--line);border-radius:14px;padding:13px;font-size:15px;font-weight:700;font-family:inherit;color:var(--ink);margin-bottom:13px}
+.lgin:focus{outline:none;border-color:var(--g);background:#fff}
+.lggo{width:100%;font-family:inherit;font-size:16px;font-weight:800;border:0;border-radius:16px;padding:15px;background:linear-gradient(135deg,#16736B,#0F5B54);color:#fff;box-shadow:0 10px 22px rgba(22,115,107,.3);margin-top:2px}
+.lggo:disabled{opacity:.7}
+.lgdemo{margin-top:16px;background:#FBFCFE;border:1px dashed #C9D6E4;border-radius:16px;padding:12px}
+.lgdemo .dt{font-size:11.5px;font-weight:800;color:var(--gray);margin-bottom:9px;line-height:1.5}
+.lgdemo .dc{display:flex;gap:6px;flex-wrap:wrap}
+.lgchip{font-family:inherit;background:#fff;border:1px solid var(--line);border-radius:999px;padding:7px 12px;font-size:12px;font-weight:800;color:#0F5B54}
+.lgchip:active{background:#E6F1EF}
+.lgfoot{text-align:center;font-size:11.5px;color:var(--gray);font-weight:700;margin-top:14px;line-height:1.6}
