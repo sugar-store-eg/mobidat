@@ -3892,7 +3892,7 @@ async function companySettings(back){
   <div class="fld" style="max-width:240px"><label for="cs-mar">نسبة الربح الافتراضية %</label><input id="cs-mar" type="number" min="0" step="1" inputmode="numeric" value="${esc(g('default_margin_pct')||'20')}"></div>
  </div>
  <div class="card"><p class="small">الاسم والتليفون والعنوان والكلام اللي تحت بيطلعوا على الفاتورة المطبوعة. نسبة الربح دي بتتحسب بيها أسعار البيع في شاشة «تحديث الأسعار».</p></div>
- <div class="pubar"><button class="big go" id="cs-save">حفظ</button></div>`);
+ <div class="card"><button class="big go" id="cs-save" style="width:100%">حفظ</button></div>`);
  document.getElementById('bk').onclick=back;
  document.getElementById('cs-save').onclick=async()=>{
   const b=document.getElementById('cs-save'); b.disabled=true; b.textContent='بيحفظ…';
