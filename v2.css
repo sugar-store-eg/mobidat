@@ -585,3 +585,17 @@ label{font-size:11.5px;font-weight:700;color:var(--gray);margin:12px 0 5px}
 .rc2 .rs{font-size:12px;color:var(--ink);opacity:.72;margin-top:2px;font-weight:600}
 .rc2 .rw{font-size:11px;color:var(--gray);margin-top:4px;font-weight:700}
 .sec a{color:var(--g);font-weight:800;font-size:12px;cursor:pointer}
+
+/* ---- v117: درج الأقسام ---- */
+.drwtab{position:fixed;inset-inline-end:0;top:42%;z-index:900;background:linear-gradient(135deg,#16736B,#0F5B54);color:#fff;border:0;border-start-start-radius:14px;border-end-start-radius:14px;padding:12px 8px;font-family:inherit;font-size:11.5px;font-weight:800;display:flex;flex-direction:column;align-items:center;gap:4px;box-shadow:-4px 4px 14px rgba(15,27,43,.18)}
+.drwtab span{font-size:15px}
+.drwmask{position:fixed;inset:0;background:rgba(15,27,43,.42);opacity:0;pointer-events:none;transition:opacity .2s;z-index:950}
+.drwmask.open{opacity:1;pointer-events:auto}
+.drwpanel{position:fixed;top:0;bottom:0;inset-inline-end:0;width:86%;max-width:340px;background:var(--bg);z-index:960;transform:translateX(105%);transition:transform .24s cubic-bezier(.4,0,.2,1);box-shadow:-10px 0 30px rgba(15,27,43,.2);display:flex;flex-direction:column}
+html[dir="rtl"] .drwpanel{transform:translateX(-105%)}
+.drwpanel.open{transform:translateX(0)!important}
+.drwh{display:flex;align-items:center;padding:16px 16px 10px;border-bottom:1px solid var(--line);background:var(--card)}
+.drwh b{font-size:17px;font-weight:800}
+.drwx{margin-inline-start:auto;background:#F2F5F5;border:1px solid var(--line);border-radius:12px;width:34px;height:34px;font-size:15px;font-weight:800;color:var(--ink)}
+.drwlist{overflow-y:auto;padding:12px 14px 90px;display:grid;grid-template-columns:1fr;gap:8px}
+.drwlist .tile{width:100%}
