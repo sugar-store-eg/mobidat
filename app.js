@@ -3742,8 +3742,12 @@ async function ownerHome(){
  <div class="card"><div class="ctop"><h2>مبيعات آخر 7 أيام</h2><span class="ctot">${money(weekTotal)}</span></div><div class="chart${anySale?'':' is-empty'}">${anySale?bars:'<div class="chart-empty">مفيش مبيعات في آخر 7 أيام</div>'}</div></div>
  <div class="home-alerts" id="halerts">${gAlert}${sAlert}</div>
  </div>
- <div class="sec"><b>الإدارة والعمليات</b></div>
- <div class="grid" id="hm"></div>`);
+ <button class="drwtab" id="drwtab"><span>☰</span>الأقسام</button>
+ <div class="drwmask" id="drwmask"></div>
+ <aside class="drwpanel" id="drwpanel">
+  <div class="drwh"><b>الأقسام</b><button class="drwx" id="drwx">✕</button></div>
+  <div class="drwlist" id="hm"></div>
+ </aside>`);
  {const g=document.getElementById('gal');if(g)g.onclick=()=>ownerClosings(ownerHome);}
  {const s=document.getElementById('sal');if(s)s.onclick=()=>expectedReturns(ownerHome);}
  {const rc=document.getElementById('recent');
@@ -3756,13 +3760,10 @@ async function ownerHome(){
   document.querySelectorAll('.quick3 button').forEach(b=>b.onclick=()=>{const k=b.dataset.q;if(k==='sale')saleNew();else if(k==='cash')collectToday(ownerHome);else ordersPage(ownerHome);});}
  document.getElementById('out').onclick=async e=>{e.preventDefault();await sb.auth.signOut();location.reload();};
  const hm=document.getElementById('hm');
- hm.appendChild(homeBtn('📜','السجل','كل الحركات: مين عمل إيه وامتى',()=>ownerAudit(ownerHome),true));
-  const gbtn=(ic,label,sub,items,big)=>hm.appendChild(homeBtn(ic,label,sub,()=>groupPage(label,sub,items,ownerHome),big));
- gbtn('💰','الفلوس والتحصيل','التحصيل والمديونية وكشف الحساب',[
-  {ic:'💰',label:'تحصيل النهاردة',fn:()=>collectToday(ownerHome)},
-  {ic:'💰',label:'المديونية',fn:()=>ownerCredit(ownerHome)},
-  {ic:'📒',label:'كشف حساب عميل',fn:()=>customerPick(ownerHome)},
-  {ic:'⏰',label:'عملاء متأخرين',fn:()=>overdueCustomers(ownerHome)}],true);
+ const sect=t=>{const d=document.createElement('div');d.className='grp';d.textContent=t;hm.appendChild(d);};
+ const gbtn=(ic,label,sub,items,big)=>hm.appendChild(homeBtn(ic,label,sub,()=>groupPage(label,sub,items,ownerHome),big));
+ sect('تشغيل');
+ hm.appendChild(homeBtn('📋','الأوردرات','طلبات العملاء وتحويلها لفواتير',()=>ordersPage(ownerHome),true));
  gbtn('🚚','العربيات','الحركة والتقفيل والمرتجعات والطلبات',[
   {ic:'🚚',label:'حركة العربيات',fn:()=>trucksDash(ownerHome)},
   {ic:'🧾',label:'تقفيل العربيات',fn:()=>ownerClosings(ownerHome)},
@@ -3770,14 +3771,21 @@ async function ownerHome(){
   {ic:'📝',label:'طلبات العملاء',fn:()=>ordersPage(ownerHome)},
   {ic:'🧭',label:'عملاء المناديب',fn:()=>ownerRoster(ownerHome)},
   {ic:'📈',label:'أداء المناديب',fn:()=>repPerf(ownerHome)}],true);
- hm.appendChild(homeBtn('🏭','الموردين','فواتير المشتريات والدفعات وكشف الحساب',()=>suppliersPage(ownerHome),true));
  gbtn('📦','المخزن','الأرصدة والنواقص والصلاحية',[
   {ic:'📊',label:'الأرصدة',fn:()=>storeStocks(ownerHome)},
   {ic:'📉',label:'نواقص المخزن',fn:()=>lowStock(ownerHome)},
   {ic:'⏳',label:'صلاحية قريبة',fn:()=>expirySoon(ownerHome)}]);
+ sect('فلوس');
+ gbtn('💰','الفلوس والتحصيل','التحصيل والمديونية وكشف الحساب',[
+  {ic:'💰',label:'تحصيل النهاردة',fn:()=>collectToday(ownerHome)},
+  {ic:'💰',label:'المديونية',fn:()=>ownerCredit(ownerHome)},
+  {ic:'📒',label:'كشف حساب عميل',fn:()=>customerPick(ownerHome)},
+  {ic:'⏰',label:'عملاء متأخرين',fn:()=>overdueCustomers(ownerHome)}],true);
  gbtn('🏷️','الأسعار','أسعار الأصناف وأسعار العملاء',[
   {ic:'💰',label:'أسعار الأصناف',fn:()=>addProd(ownerHome)},
   {ic:'💲',label:'أسعار العملاء',fn:()=>custPrices(ownerHome)}]);
+ hm.appendChild(homeBtn('🏭','الموردين','فواتير المشتريات والدفعات وكشف الحساب',()=>suppliersPage(ownerHome),true));
+ sect('إدارة');
  gbtn('📊','التقارير','ملخص اليوم والتقارير والفواتير',[
   {ic:'📊',label:'ملخص اليوم',fn:()=>eodSummary(ownerHome)},
   {ic:'🗓️',label:'تقرير يوم تاني',fn:()=>ownerReport(ownerHome)},
@@ -3787,11 +3795,22 @@ async function ownerHome(){
   {ic:'📋',label:'مهام للفريق',fn:()=>tasksPage(ownerHome)},
   {ic:'👥',label:'الموظفين والمرتبات',fn:()=>payrollHome(ownerHome)},
   {ic:'📨',label:'الملاحظات',fn:()=>notesPage(ownerHome),badge:nNotes}]);
- gbtn('⚙️','الإعدادات','المظهر والنسخة الاحتياطية وسجل التغييرات',[
+ hm.appendChild(homeBtn('📜','السجل','كل الحركات: مين عمل إيه وامتى',()=>ownerAudit(ownerHome),true));
+ gbtn('⚙️','الإعدادات','المظهر والنسخة الاحتياطية',[
   {ic:'🎨',label:'المظهر',fn:()=>themeScreen(ownerHome)},
   {ic:'🖨️',label:'معاينة الفاتورة',fn:()=>receiptPreview(ownerHome)},
   {ic:'💾',label:'نسخة احتياطية',fn:()=>backupAll(ownerHome)},
   {ic:'📋',label:'سجل التغييرات',fn:()=>ownerAudit(ownerHome)}]);
+ {const p=document.getElementById('drwpanel'),mk=document.getElementById('drwmask');
+  const op=()=>{p.classList.add('open');mk.classList.add('open');};
+  const cl=()=>{p.classList.remove('open');mk.classList.remove('open');};
+  document.getElementById('drwtab').onclick=op;
+  document.getElementById('drwx').onclick=cl;
+  mk.onclick=cl;
+  let sy=0;
+  p.addEventListener('touchstart',e=>{sy=e.touches[0].clientX;},{passive:true});
+  p.addEventListener('touchend',e=>{const dx=e.changedTouches[0].clientX-sy;if(dx>60)cl();},{passive:true});
+ }
 const nb=+((document.getElementById('bellb')||{}).textContent||0);
  addTabs([
  {ic:'🏠',label:'الرئيسية',on:1,fn:ownerHome},
