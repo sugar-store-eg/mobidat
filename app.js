@@ -1785,6 +1785,7 @@ async function storeHome(){
   {ic:'📨',label:'الملاحظات',fn:()=>notesPage(storeHome),badge:nNotes},
   {ic:'✍️',label:'ملاحظة للمالك',fn:()=>storeNoteNew(storeHome)},
   {ic:'📤',label:'مهمة للمندوبين',fn:()=>tasksPage(storeHome)}],storeHome)),
+ homeBtn('🗂️','السجل','حركاتك انت بس: المخزن والعربيات',()=>ownerAudit(storeHome,'store'),true),
  homeBtn('⚙️','الإعدادات','الشكل والألوان',()=>themeScreen(storeHome))
 ],[
  {ic:'🏠',label:'الرئيسية',on:1,fn:storeHome},
@@ -2929,6 +2930,7 @@ async function ownerAudit(back,mode){
  const PAGE=200;
  let rows=[], flt='all', done=false, busy=false;
  shell('السجل',`<button class="back" id="bk">→ رجوع</button>
+ ${profile.role!=='owner'?'<p class="small" style="margin:6px 2px 10px">بيبان لك حركاتك انت بس في المخزن والعربيات — من غير أسعار تكلفة ولا أرباح.</p>':''}
  <div class="audf" id="audf">${AUD_GROUPS.filter(g=>!STORE||['all','stock','items','sales'].indexOf(g.k)>=0).map(g=>`<button class="audc${g.k==='all'?' on':''}" data-k="${g.k}">${g.label}</button>`).join('')}</div>
  <div id="audlist"><div class="card"><p class="small">بيتحمّل…</p></div></div>
  <div id="audmore"></div>`);
