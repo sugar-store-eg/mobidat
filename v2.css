@@ -736,3 +736,11 @@ html[dir="rtl"] .drwpanel{transform:translateX(100%)}
 .rchips button{flex:0 0 auto;border:1px solid var(--line);background:var(--card);border-radius:99px;padding:7px 14px;font-family:inherit;font-size:13px;font-weight:700;color:var(--gray);cursor:pointer}
 .rchips button.on{background:var(--g);color:#fff;border-color:var(--g)}
 @media (min-width:1024px){ .ritem{padding:13px 0} }
+
+/* ---- v135: شاشة المصروفات ---- */
+.exprow{margin-bottom:10px;padding:13px 14px}
+.exprow .etop{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.exprow .etop b{font-size:15.5px;color:var(--ink)}
+.exprow .ev{font-size:16px;font-weight:800;color:var(--red)}
+.exprow .cph{margin-top:3px}
+.exdel{color:var(--red);font-weight:800}
