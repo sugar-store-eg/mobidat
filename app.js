@@ -1759,10 +1759,12 @@ async function storeHome(){
   {ic:'📨',label:'الملاحظات',fn:()=>notesPage(storeHome),badge:nNotes},
   {ic:'✍️',label:'ملاحظة للمالك',fn:()=>storeNoteNew(storeHome)},
   {ic:'📤',label:'مهمة للمندوبين',fn:()=>tasksPage(storeHome)}],storeHome)),
+ homeBtn('📜','السجل','حركات المخزن والأصناف والعربيات',()=>ownerAudit(storeHome,'store'),true),
  homeBtn('⚙️','الإعدادات','الشكل والألوان',()=>themeScreen(storeHome))
 ],[
  {ic:'🏠',label:'الرئيسية',on:1,fn:storeHome},
  ...(trucks.length?trucks.map(t=>({ic:'🚚',label:'تحميل '+String(t.name).replace('عربية','').trim(),fn:()=>moveStock('load',storeHome,t.id)})):[{ic:'🚚',label:'تحميل',fn:()=>moveStock('load',storeHome)}]),
+ {ic:'📜',label:'السجل',fn:()=>ownerAudit(storeHome,'store')},
  {ic:'↩️',label:'المرتجع',fn:()=>expectedReturns(storeHome)},
  {ic:'🚪',label:'خروج',fn:signOutNow},
  ]);
@@ -2897,11 +2899,13 @@ const AUD_GROUPS=[
  {k:'items',label:'أصناف',tbl:['pest_products']},
  {k:'team',label:'الفريق',tbl:['pest_employees','pest_payroll_pays','pest_payroll_advances','pest_profiles','pest_rep_perms','pest_trucks']}
 ];
-async function ownerAudit(back){
+async function ownerAudit(back,mode){
+ const STORE=mode==='store';
+ const SRC=STORE?'pest_audit_store':'pest_audit_log';
  const PAGE=200;
  let rows=[], flt='all', done=false, busy=false;
  shell('السجل',`<button class="back" id="bk">→ رجوع</button>
- <div class="audf" id="audf">${AUD_GROUPS.map(g=>`<button class="audc${g.k==='all'?' on':''}" data-k="${g.k}">${g.label}</button>`).join('')}</div>
+ <div class="audf" id="audf">${AUD_GROUPS.filter(g=>!STORE||['all','stock','items','sales'].indexOf(g.k)>=0).map(g=>`<button class="audc${g.k==='all'?' on':''}" data-k="${g.k}">${g.label}</button>`).join('')}</div>
  <div id="audlist"><div class="card"><p class="small">بيتحمّل…</p></div></div>
  <div id="audmore"></div>`);
  document.getElementById('bk').onclick=()=>back?back():ownerHome();
@@ -2949,7 +2953,7 @@ async function ownerAudit(back){
  async function load(more){
   if(busy)return; busy=true;
   const from=more?rows.length:0;
-  const {data,error}=await sb.from('pest_audit_log').select('*').order('created_at',{ascending:false}).range(from,from+PAGE-1);
+  const {data,error}=await sb.from(SRC).select('*').order('created_at',{ascending:false}).range(from,from+PAGE-1);
   busy=false;
   if(error){listEl.innerHTML='<div class="card"><div class="msg err">ما اتحمّلش: '+esc(error.message)+'</div></div>';return;}
   rows=more?rows.concat(data||[]):(data||[]);
