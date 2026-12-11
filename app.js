@@ -1254,7 +1254,7 @@ async function ordersPage(back){
   <div class="oits">${(o.pest_order_items||[]).map(it=>`<div class="oit"><span>${esc(it.pest_products.name)}</span><b>${fmt(it.qty)} ${esc(it.pest_products.unit||'')}</b></div>`).join('')}</div>
   ${o.note?`<div class="cph" style="margin-top:6px">ملاحظة: ${esc(o.note)}</div>`:''}
   <div class="ofoot"><span class="cph">تقديري بالأسعار الحالية</span><b>${est(o)>0?money(est(o)):'<span class="cph" style="font-size:14px">من غير سعر</span>'}</b></div>
-  <div class="oacts">${isSales?`<button class="big go o-inv" data-i="${ix}">🧾 اعمله فاتورة</button>`:''}${canEdit?`<button class="big o-del" data-i="${ix}">🗑 لغي</button>`:''}</div>
+  <div class="oacts">${isSales?`<button class="big go o-inv" data-i="${ix}">اعمله فاتورة</button>`:''}${canEdit?`<button class="big o-del" data-i="${ix}">إلغاء الطلب</button>`:''}</div>
  </div>`).join(''):'<div class="card emptyc"><b>مفيش طلبات مفتوحة</b><p class="small">أي طلب تسجله من الزرار اللي فوق هيبان هنا لحد ما يتعمله فاتورة.</p></div>';
  const doneCards=doneList.length?doneList.map((o,ix)=>{const iv=o.pest_invoices||{};const pd=iv.payment_type==='cash'?+iv.total:+(iv.paid_amount||0);const rm=+iv.total-pd;
  return `<div class="card ocard">
