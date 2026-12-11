@@ -395,16 +395,19 @@ function cashExpected(c){return c?((+c.expected_cash||0)+(+c.wallet||0)+(+c.inst
 function cashSum(rows){return (rows||[]).reduce((s,r)=>s+(+r.amount||0),0);}
 async function cashReceiveHome(back){
  const day=cairoDay(new Date());
- const [{data:trs},{data:cls},{data:recs}]=await Promise.all([
+ const start=new Date(day+'T00:00:00+02:00').toISOString();
+ const [{data:trs},{data:cls},{data:recs},{data:pays}]=await Promise.all([
  sb.from('pest_trucks').select('id,name').eq('active',true).order('name'),
  sb.from('pest_closings').select('*').eq('day',day),
- sb.from('pest_cash_receipts').select('*').eq('day',day)]);
+ sb.from('pest_cash_receipts').select('*').eq('day',day),
+ sb.from('pest_payments').select('amount,method,invoice_id,pest_invoices!inner(truck_id)').gte('created_at',start)]);
  const cm={};(cls||[]).forEach(c=>cm[c.truck_id]=c);
+ const pm={};(pays||[]).forEach(p=>{const tk=p.pest_invoices&&p.pest_invoices.truck_id;if(tk)pm[tk]=(pm[tk]||0)+ +p.amount;});
  const rows=(trs||[]).map(t=>{
- const c=cm[t.id],e=cashExpected(c),g=cashSum((recs||[]).filter(r=>r.truck_id===t.id));
- let st='<span class="small">المندوب لسه ما قفلش العربية</span>';
+ const c=cm[t.id],e=c?cashExpected(c):(pm[t.id]||0),g=cashSum((recs||[]).filter(r=>r.truck_id===t.id));
+ let st=c?'':(e>0?`<b style="color:var(--redInk)">المندوب حصّل ${money(e)} ولسه ما قفلش العربية</b>`:'<span class="small">المندوب لسه ما قفلش العربية</span>');
  if(c){const d=g-e;st=!g?`<b style="color:var(--redInk)">لسه ما اتسلمش</b>`:(Math.abs(d)<0.01?`<b style="color:var(--gd)">اتسلم مطابق ✔ ${money(g)}</b>`:`<b style="color:var(--red)">اتسلم ${money(g)} — ${d<0?'ناقص '+money(-d):'زيادة '+money(d)}</b>`);}
- return `<div class="item" style="text-align:right"><b>${esc(t.name)}</b> · المفروض ${c?money(e):'-'}<div class="small">${st}</div>
+ return `<div class="item" style="text-align:right"><b>${esc(t.name)}</b> · المفروض ${(c||e>0)?money(e):'-'}<div class="small">${st}</div>
  <button class="big go" data-cash="${t.id}" style="margin-top:8px">استلام كاش ${esc(t.name)}</button></div>`;
  }).join('');
  shell('استلام كاش العربيات',`<button class="back" id="bk">→ رجوع</button>
@@ -417,20 +420,23 @@ async function cashReceiveHome(back){
 }
 async function cashReceive(truckId,back){
  const day=cairoDay(new Date());
- const [{data:trs},{data:cls},{data:recs}]=await Promise.all([
+ const start=new Date(day+'T00:00:00+02:00').toISOString();
+ const [{data:trs},{data:cls},{data:recs},{data:pays}]=await Promise.all([
  sb.from('pest_trucks').select('id,name'),
  sb.from('pest_closings').select('*').eq('day',day).eq('truck_id',truckId).maybeSingle(),
- sb.from('pest_cash_receipts').select('*').eq('day',day).eq('truck_id',truckId).order('created_at')]);
+ sb.from('pest_cash_receipts').select('*').eq('day',day).eq('truck_id',truckId).order('created_at'),
+ sb.from('pest_payments').select('amount,method,invoice_id,pest_invoices!inner(truck_id)').gte('created_at',start).eq('pest_invoices.truck_id',truckId)]);
  const t=(trs||[]).find(x=>x.id===truckId)||{name:'العربية'};
- const exp=cashExpected(cls);
+ const collected=(pays||[]).reduce((s,p)=>s+ +p.amount,0);
+ const exp=cls?cashExpected(cls):(collected||null);
  const old=recs||[];
  const got=cashSum(old);
  const roleName=profile.role==='owner'?'المالك':(profile.role==='storekeeper'?'أمين المخزن':'المندوب');
  shell('استلام كاش',`<button class="back" id="bk">→ رجوع</button>
  <div class="card"><h2>💵 استلام كاش ${esc(t.name)}</h2>
- ${exp===null?`<div class="msg" style="background:var(--warnBg,#fff6e5);color:var(--ink,#222)">المندوب لسه ما قفلش العربية النهاردة، فمفيش مبلغ متوقع.</div>`
+ ${exp===null?`<div class="msg" style="background:var(--warnBg,#fff6e5);color:var(--ink,#222)">المندوب لسه ما قفلش العربية النهاردة، ومفيش تحصيلات مسجلة عليه.</div>`
  :`<div class="stats" style="margin-bottom:6px"><div class="stat"><div class="v">${money(exp)}</div><div class="l">إجمالي حصّله المندوب</div></div><div class="stat"><div class="v">${money(got)}</div><div class="l">${old.length?'وصل قبل كده':'لسه'}</div></div></div>
- <p class="small" style="margin:0 0 10px">منه كاش ${money(cls.expected_cash)} · محفظة ${money(cls.wallet)} · انستاباي ${money(cls.instapay)}</p>`}
+ ${cls?`<p class="small" style="margin:0 0 10px">منه كاش ${money(cls.expected_cash)} · محفظة ${money(cls.wallet)} · انستاباي ${money(cls.instapay)}</p>`:`<p class="small" style="margin:0 0 10px">المندوب لسه ما قفلش العربية — المتوقع فوق محسوب من التحصيلات اللي سجلها النهاردة.</p>`}`}
  ${old.length?`<p class="small" style="margin:0 0 8px">آخر استلام: ${old.map(r=>esc(CASH_CHN[r.channel]||r.channel)+' '+money(r.amount)+(r.channel_ref?' · '+esc(r.channel_ref):'')).join(' · ')} · ${fmtDT(old[0].created_at)}</p>`:''}
  <div id="clns">${cashLineHtml()}</div>
  <button class="big" id="addl" style="margin-top:8px">+ طريقة تانية</button>
@@ -651,6 +657,22 @@ async function salesHome(){
  {ic:'📋',label:'المهام',badge:nTasks,fn:()=>staffTasks(salesHome)},
  {ic:'🚪',label:'خروج',fn:signOutNow},
  ]);
+ try{
+  const __day=cairoDay(new Date()),__start=new Date(__day+'T00:00:00+02:00').toISOString();
+  const [{data:__pays},{data:__recs}]=await Promise.all([
+   sb.from('pest_payments').select('amount,method,invoice_id,pest_invoices!inner(truck_id)').gte('created_at',__start),
+   sb.from('pest_cash_receipts').select('amount,channel,truck_id').eq('day',__day)]);
+  const __tk=profile.truck_id;
+  const __coll=(__pays||[]).filter(p=>p.method==='cash'&&p.pest_invoices&&p.pest_invoices.truck_id===__tk).reduce((a,p)=>a+ +p.amount,0);
+  const __got=(__recs||[]).filter(r=>r.channel==='cash'&&r.truck_id===__tk).reduce((a,r)=>a+ +r.amount,0);
+  const __pend=Math.max(0,__coll-__got);
+  if(__pend>0){
+   const __hm=document.getElementById('hm');
+   if(__hm){const d=document.createElement('div');d.className='card';d.style.background='var(--warnBg,#fff6e5)';
+    d.innerHTML='<b style="color:var(--redInk)">عليك كاش لسه ما سلّمته: '+money(__pend)+'</b><div class="small">سلّمه لأمين المخزن، وبعدها اعمل «تقفيل اليوم».</div>';
+    __hm.parentElement.insertBefore(d,__hm);}
+  }
+ }catch(e){}
 }
 
 /* ---------------- طلب من واتساب ---------------- */
@@ -3922,24 +3944,28 @@ async function cashBox(back){
   sb.from('pest_payments').select('amount,method,created_at').gte('created_at',start),
   sb.from('pest_cash_receipts').select('amount,channel,day,created_at,truck_id').eq('day',today),
   sb.from('pest_expenses').select('amount,category,note,day').eq('day',today)]);
- const cashSales=(invs||[]).filter(i=>i.payment_type==='cash'||i.pay_method==='cash').reduce((s,i)=>s+(+i.total||0),0);
+ const cashOf=i=>{const t=+i.total||0,p=+i.paid_amount||0;return i.payment_type==='cash'?(p>0?p:t):p;};
+ const cashInvs=(invs||[]).filter(i=>i.pay_method==='cash');
+ const cashSales=cashInvs.reduce((s,i)=>s+cashOf(i),0);
+ const cashSalesN=cashInvs.filter(i=>cashOf(i)>0).length;
  const collCash=(pays||[]).filter(p=>p.method==='cash').reduce((s,p)=>s+ +p.amount,0);
  const collOther=(pays||[]).filter(p=>p.method!=='cash').reduce((s,p)=>s+ +p.amount,0);
  const recvCash=(recs||[]).filter(r=>r.channel==='cash').reduce((s,r)=>s+ +r.amount,0);
  const recvOther=(recs||[]).filter(r=>r.channel!=='cash').reduce((s,r)=>s+ +r.amount,0);
  const exp=(exps||[]).reduce((s,e)=>s+ +e.amount,0);
- const inn=cashSales+collCash+recvCash;
+ const pendingRep=Math.max(0,collCash-recvCash);
+ const inn=cashSales+recvCash;
  const net=inn-exp;
  const rows=[
-  ['🧾 بيع كاش','فاتورة مدفوعة كاش النهاردة',cashSales,'in'],
-  ['💰 تحصيل من عملاء','دفعات كاش اتحصّلت النهاردة',collCash,'in'],
+  ['🧾 بيع كاش','المدفوع فعلًا في فواتير الكاش والآجلة',cashSales,'in'],
   ['🚚 استلام كاش من العربيات','اللي أمين المخزن استلمه كاش',recvCash,'in'],
+  ['💰 تحصيلات المناديب (لسه في إيديهم)','مش داخل الدرج لحد ما تتسلّم',pendingRep,'mut'],
   ['🧾 مصروفات','مصروفات النهاردة',exp,'out']
  ];
  shell('خزينة اليوم',`<button class="back" id="bk">→ رجوع</button>
  <div class="kpis2">
   <div class="kpi hero"><div class="kh"><svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/></svg> صافي الخزنة</div><div class="kv">${money(net)}</div><div class="ks">داخل ${fmt(inn)} − خارج ${fmt(exp)}</div></div>
-  <div class="kpi"><div class="kh"><svg viewBox="0 0 24 24"><path d="M12 3v18M6 8h9a3 3 0 010 6H6"/></svg> كاش داخل</div><div class="kv">${money(inn)}</div><div class="ks">${(invs||[]).length} فاتورة · ${(pays||[]).length} دفعة</div></div>
+  <div class="kpi"><div class="kh"><svg viewBox="0 0 24 24"><path d="M12 3v18M6 8h9a3 3 0 010 6H6"/></svg> كاش داخل</div><div class="kv">${money(inn)}</div><div class="ks">${cashSalesN} فاتورة · ${(recs||[]).length} استلام</div></div>
  </div>
  <div class="card"><h2>التفصيل</h2>
  ${rows.map(r=>`<div class="cxrow"><div class="cxl"><b>${r[0]}</b><span class="cph">${r[1]}</span></div><div class="cxv ${r[3]}">${r[3]==='out'?'− ':''}${money(r[2])}</div></div>`).join('')}
