@@ -106,10 +106,10 @@ function picker(hidden, opts, onPick, placeholder){
 }
 
 const ACCOUNTS=[
- {k:'owner', email:'owner@mobidat.app', ic:'👑', name:'المالك'},
- {k:'store', email:'store@mobidat.app', ic:'🏪', name:'مشرف المخزن'},
- {k:'sales1',email:'sales1@mobidat.app',ic:'🚚', name:'مندوب عربية 1'},
- {k:'sales2',email:'sales2@mobidat.app',ic:'🚚', name:'مندوب عربية 2'},
+ {k:'owner', email:'owner@mobidat.app', user:'admin', ic:'👑', name:'المالك'},
+ {k:'store', email:'store@mobidat.app', user:'makhzan1', ic:'🏪', name:'مشرف المخزن'},
+ {k:'sales1',email:'sales1@mobidat.app',user:'mandoub1',ic:'🚚', name:'مندوب عربية 1'},
+ {k:'sales2',email:'sales2@mobidat.app',user:'mandoub2',ic:'🚚', name:'مندوب عربية 2'},
 ];
 let me=null, profile=null, products=[], trucks=[], customers=[];
 
@@ -123,35 +123,50 @@ async function reloadRefs(){
 }
 
 /* ---------------- LOGIN ---------------- */
-function loginPick(){
+function loginPick(preEmail){
  killBoot();
- root.innerHTML=`<div class="loginhero"><div class="mark">${LOGO}</div><h1>${COMPANY_SHORT}<span class="sub">${COMPANY_SUB}</span></h1><p>المخزن · المبيعات · التحصيل</p><div class="brandline"></div></div>
- <div class="wrap loginwrap"><div class="sec"><b>مين إنت؟</b></div>
- ${ACCOUNTS.map(a=>{const g=ico(a.ic);return `<button class="rolecard" data-e="${a.email}"><span class="ri">${g?('<svg viewBox="0 0 24 24">'+g+'</svg>'):''}</span><span class="rt"><b>${a.name}</b><small>ادخل بحساب ${a.name}</small></span><span class="chev2">‹</span></button>`;}).join('')}
- <p class="small" style="text-align:center;margin-top:10px">بتسجل دخول مرة واحدة بس على الموبايل ده.</p></div>`;
- root.querySelectorAll('.rolecard').forEach(b=>b.onclick=()=>loginPass(b.dataset.e));
-}
-function loginPass(email){
- killBoot();
- const a=ACCOUNTS.find(x=>x.email===email);
- root.innerHTML=`<div class="loginhero"><div class="mark">${LOGO}</div><h1>${COMPANY_SHORT}<span class="sub">${COMPANY_SUB}</span></h1><p>${a.name}</p><div class="brandline"></div></div>
- <div class="wrap loginwrap"><button class="back" id="bk">→ رجوع</button>
- <div class="card"><h2>كلمة السر</h2>
- <input type="password" id="pw" dir="ltr" inputmode="text" autocomplete="current-password" placeholder="اكتب كلمة السر">
- <div id="lm"></div>
- <button class="big go" id="go">دخول</button></div></div>`;
- document.getElementById('bk').onclick=loginPick;
- const pw=document.getElementById('pw'); pw.focus();
+ const last=(()=>{try{return localStorage.getItem('layeq_user')||''}catch(e){return ''}})();
+ const cur=preEmail?(ACCOUNTS.find(a=>a.email===preEmail)||{}).user:(last||'admin');
+ root.innerHTML=`<div class="lghero">
+  <div class="lgmark">${LOGO}</div>
+  <h1>${COMPANY_SHORT}<span>${COMPANY_SUB}</span></h1>
+  <p>نظام إدارة التوزيع والمخزون والتحصيل</p>
+  <div class="lgpill">صلاحية لكل دور · كل حركة بتتسجل باسم صاحبها</div>
+ </div>
+ <div class="lgsheet">
+  <div class="lghi">👋 أهلاً بيك</div>
+  <h2>ادخل على حسابك</h2>
+  <label class="lgl" for="un">اسم المستخدم</label>
+  <input class="lgin" id="un" dir="ltr" autocapitalize="off" autocorrect="off" autocomplete="username" value="${esc(cur)}" placeholder="admin">
+  <label class="lgl" for="pw">كلمة السر</label>
+  <input class="lgin" id="pw" type="password" dir="ltr" autocomplete="current-password" placeholder="••••••">
+  <div id="lm"></div>
+  <button class="lggo" id="go">دخول ←</button>
+  <div class="lgdemo"><div class="dt">حسابات تجريبية للعرض — دوس على الدور يكتب اسم المستخدم لوحده</div>
+   <div class="dc">${ACCOUNTS.map(a=>`<button class="lgchip" data-u="${a.user}">${a.name}</button>`).join('')}</div></div>
+  <div class="lgfoot">نسيت كلمة السر؟ كلم المالك وهو يظبطها لك.</div>
+ </div>`;
+ const un=document.getElementById('un'), pw=document.getElementById('pw');
+ root.querySelectorAll('.lgchip').forEach(b=>{b.onclick=()=>{un.value=b.dataset.u;pw.focus();};});
  const go=async()=>{
- document.getElementById('go').disabled=true;
- const {error}=await sb.auth.signInWithPassword({email,password:pw.value});
- document.getElementById('go').disabled=false;
- if(error){document.getElementById('lm').innerHTML='<div class="msg err">كلمة السر غلط، جرب تاني.</div>';return;}
- boot();
+  const u=(un.value||'').trim().toLowerCase();
+  const acc=ACCOUNTS.find(a=>a.user===u||a.email===u);
+  const email=acc?acc.email:(u.indexOf('@')>0?u:'');
+  if(!email){document.getElementById('lm').innerHTML='<div class="msg err">اسم المستخدم مش معروف. جرب admin أو اختار من الحسابات التجريبية.</div>';return;}
+  if(!pw.value){document.getElementById('lm').innerHTML='<div class="msg err">اكتب كلمة السر الأول.</div>';pw.focus();return;}
+  const btn=document.getElementById('go'); btn.disabled=true; btn.textContent='بيدخل…';
+  const {error}=await sb.auth.signInWithPassword({email,password:pw.value});
+  btn.disabled=false; btn.textContent='دخول ←';
+  if(error){document.getElementById('lm').innerHTML='<div class="msg err">اسم المستخدم أو كلمة السر غلط.</div>';return;}
+  try{localStorage.setItem('layeq_user',u);}catch(e){}
+  boot();
  };
  document.getElementById('go').onclick=go;
  pw.onkeydown=e=>{if(e.key==='Enter')go();};
+ un.onkeydown=e=>{if(e.key==='Enter')pw.focus();};
+ if(!cur||cur==='admin')un.focus(); else pw.focus();
 }
+function loginPass(email){loginPick(email);}
 
 /* ---------------- SHELL ---------------- */
 function killBoot(){const b=document.getElementById('boot');if(b)b.remove();}
