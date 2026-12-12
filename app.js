@@ -3631,12 +3631,20 @@ async function bkAll(t){
 const BK_JSON_TABLES=['pest_products','pest_product_costs','pest_customers','pest_customer_prices','pest_invoices','pest_invoice_items','pest_invoice_item_costs','pest_payments','pest_orders','pest_order_items','pest_trucks','pest_truck_lots','pest_batches','pest_batch_moves','pest_loads','pest_warehouse_in','pest_returns','pest_return_checks','pest_return_check_items','pest_writeoffs','pest_suppliers','pest_supplier_prices','pest_supplier_payments','pest_purchase_invoices','pest_purchase_items','pest_expenses','pest_cash_receipts','pest_closings','pest_employees','pest_payroll_pays','pest_payroll_advances','pest_tasks','pest_notifications','pest_rep_perms','pest_profiles','pest_audit_log','settings'];
 async function bkJsonBuild(onStep){
  const data={}, errs=[];
- for(const t of BK_JSON_TABLES){
-  if(onStep)onStep(t);
-  const r=await bkAll(t);
-  data[t]=(r.rows||[]);
-  if(r.err)errs.push(t+' → '+r.err);
- }
+ const list=BK_JSON_TABLES.slice();
+ let next=0, done=0;
+ const worker=async()=>{
+  for(;;){
+   const i=next++; if(i>=list.length)return;
+   const t=list[i];
+   const r=await bkAll(t);
+   data[t]=(r.rows||[]);
+   done++;
+   if(onStep)onStep(t,done,list.length);
+   if(r.err)errs.push(t+' → '+r.err);
+  }
+ };
+ await Promise.all([worker(),worker(),worker(),worker(),worker(),worker()]);
  return {obj:{at:new Date().toISOString(),project:'yomiwucdhbnkktafijpo',data:data},errs:errs};
 }
 async function backupJson(back){
@@ -3651,19 +3659,25 @@ async function backupJson(back){
   const st=document.getElementById('bkjst'), btn=document.getElementById('bkjgo');
   btn.disabled=true; btn.style.opacity=.6;
   st.textContent='بيقرا البيانات…';
-  const res=await bkJsonBuild(t=>{st.textContent='بيقرا: '+t.replace('pest_','').replace(/_/g,' ');});
+  const t0=Date.now();
+  const res=await bkJsonBuild((t,d,n)=>{st.textContent='بيقرا '+d+' من '+n+' ('+t.replace('pest_','').replace(/_/g,' ')+')…';});
+  const secs=Math.max(1,Math.round((Date.now()-t0)/1000));
   const txt=JSON.stringify(res.obj);
   const bytes=new Blob([txt]).size;
+  const keys=Object.keys(res.obj.data).length;
   const rows=Object.keys(res.obj.data).reduce((a,k)=>a+res.obj.data[k].length,0);
-  const name='laiq-backup-'+cairoDay(new Date())+'.json';
+  const bad=res.errs.length;
+  const name='laiq-backup-'+cairoDay(new Date())+(bad?'-ناقص':'')+'.json';
   const blob=new Blob([txt],{type:'application/json'});
   const a=document.createElement('a');
   a.href=URL.createObjectURL(blob); a.download=name;
   document.body.appendChild(a); a.click();
   setTimeout(()=>{try{URL.revokeObjectURL(a.href);}catch(e){} a.remove();},3000);
   btn.disabled=false; btn.style.opacity=1;
-  st.innerHTML='<div class="msg ok">نزل الملف: <b>'+esc(name)+'</b><br>'+Object.keys(res.obj.data).length+' جدول · '+rows+' صف · '+(Math.round(bytes/1024))+' كيلوبايت</div>'
-   +(res.errs.length?'<div class="msg err">جداول ما اتقريتش: '+esc(res.errs.join(' | '))+'</div>':'');
+  st.innerHTML=(bad
+    ? '<div class="msg err"><b>النسخة ناقصة — '+bad+' جدول ما اتقريش ومش موجودين في الملف:</b><br>'+esc(res.errs.join('<br>'))+'<br><b>متعتمدش على الملف ده كنسخة كاملة.</b></div>'
+    : '')
+   +'<div class="msg '+(bad?'err':'ok')+'">نزل الملف: <b>'+esc(name)+'</b><br>'+keys+' جدول · '+rows+' صف · '+(Math.round(bytes/1024))+' كيلوبايت · '+secs+' ثانية'+(bad?' · <b>ناقص '+bad+'</b>':' · كامل ✓')+'</div>';
  };
 }
 async function backupAll(back){
