@@ -3627,6 +3627,45 @@ async function bkAll(t){
  for(;;){ const {data,error}=await sb.from(t).select('*').range(from,from+999); if(error)return {rows,err:error.message}; rows.push(...(data||[])); if(!data||data.length<1000)break; from+=1000; }
  return {rows,err:''};
 }
+/* ---------- نسخة JSON كاملة: قراءة وتنزيل بس، مفيش أي كتابة على البيانات ---------- */
+const BK_JSON_TABLES=['pest_products','pest_product_costs','pest_customers','pest_customer_prices','pest_invoices','pest_invoice_items','pest_invoice_item_costs','pest_payments','pest_orders','pest_order_items','pest_trucks','pest_truck_lots','pest_batches','pest_batch_moves','pest_loads','pest_warehouse_in','pest_returns','pest_return_checks','pest_return_check_items','pest_writeoffs','pest_suppliers','pest_supplier_prices','pest_supplier_payments','pest_purchase_invoices','pest_purchase_items','pest_expenses','pest_cash_receipts','pest_closings','pest_employees','pest_payroll_pays','pest_payroll_advances','pest_tasks','pest_notifications','pest_rep_perms','pest_profiles','pest_audit_log','settings'];
+async function bkJsonBuild(onStep){
+ const data={}, errs=[];
+ for(const t of BK_JSON_TABLES){
+  if(onStep)onStep(t);
+  const r=await bkAll(t);
+  data[t]=(r.rows||[]);
+  if(r.err)errs.push(t+' → '+r.err);
+ }
+ return {obj:{at:new Date().toISOString(),project:'yomiwucdhbnkktafijpo',data:data},errs:errs};
+}
+async function backupJson(back){
+ shell('نسخة JSON',`<button class="back" id="bk">→ رجوع</button>
+ <div class="card"><h2>نسخة JSON كاملة</h2>
+ <p class="small">بينزّل ملف واحد فيه كل جداول الشركة (37 جدول) بنفس شكل نسخة 11 ديسمبر: التاريخ والمشروع والبيانات. بيقرأ وينزّل بس — مفيش أي تعديل على أي بيانات.</p>
+ <button class="big go" id="bkjgo" style="width:100%">نزّل نسخة JSON دلوقتي</button>
+ <div id="bkjst" class="small" style="margin-top:10px"></div>
+ </div>`);
+ document.getElementById('bk').onclick=back;
+ document.getElementById('bkjgo').onclick=async()=>{
+  const st=document.getElementById('bkjst'), btn=document.getElementById('bkjgo');
+  btn.disabled=true; btn.style.opacity=.6;
+  st.textContent='بيقرا البيانات…';
+  const res=await bkJsonBuild(t=>{st.textContent='بيقرا: '+t.replace('pest_','').replace(/_/g,' ');});
+  const txt=JSON.stringify(res.obj);
+  const bytes=new Blob([txt]).size;
+  const rows=Object.keys(res.obj.data).reduce((a,k)=>a+res.obj.data[k].length,0);
+  const name='laiq-backup-'+cairoDay(new Date())+'.json';
+  const blob=new Blob([txt],{type:'application/json'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob); a.download=name;
+  document.body.appendChild(a); a.click();
+  setTimeout(()=>{try{URL.revokeObjectURL(a.href);}catch(e){} a.remove();},3000);
+  btn.disabled=false; btn.style.opacity=1;
+  st.innerHTML='<div class="msg ok">نزل الملف: <b>'+esc(name)+'</b><br>'+Object.keys(res.obj.data).length+' جدول · '+rows+' صف · '+(Math.round(bytes/1024))+' كيلوبايت</div>'
+   +(res.errs.length?'<div class="msg err">جداول ما اتقريتش: '+esc(res.errs.join(' | '))+'</div>':'');
+ };
+}
 async function backupAll(back){
  shell('المالك',`<button class="back" id="bk">→ رجوع</button>
  <div class="card"><h2>💾 نسخة احتياطية</h2>
@@ -4349,6 +4388,7 @@ async function ownerHome(){
   {ic:'🎨',label:'المظهر',fn:()=>themeScreen(ownerHome)},
   {ic:'🖨️',label:'معاينة الفاتورة',fn:()=>receiptPreview(ownerHome)},
   {ic:'💾',label:'نسخة احتياطية',fn:()=>backupAll(ownerHome)},
+  {ic:'🗄️',label:'نسخة JSON كاملة',fn:()=>backupJson(ownerHome)},
   {ic:'📋',label:'سجل التغييرات',fn:()=>ownerAudit(ownerHome)}]);
  {const p=document.getElementById('drwpanel'),mk=document.getElementById('drwmask');
   const op=()=>{p.classList.add('open');mk.classList.add('open');};
