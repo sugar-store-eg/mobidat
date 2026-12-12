@@ -122,6 +122,83 @@ async function reloadRefs(){
  if(profile&&profile.role==='sales')customers=customers.filter(c=>c.rep_truck_id&&c.rep_truck_id===profile.truck_id);
 }
 
+/* ---------- فحص قوة كلمة السر: محلي بالكامل، مفيش أي اتصال بالنت ---------- */
+const PW_LIST=('123456 password 12345678 qwerty 123456789 12345 1234567 1234567890 123123 111111 000000 666666 777777 555555 123321 654321 112233 121212 131313 987654321 159753 147258 741852 159357 12341234 1234554321 1q2w3e4r 1q2w3e 1qaz2wsx qazwsx qwe123 qaz123 zxcvbn zxcvbnm qwertyuiop qwerty123 asdfgh asdfghjkl asdf1234 qwer1234 zxcv1234 q1w2e3r4 1q2w3e4r5t 1qaz2wsx3edc abcdef abcdefg abc123 abc12345 abcd1234 a123456 123456a 123456abc pass passw0rd password1 password123 password12 letmein letmein1 welcome welcome1 welcome123 admin admin123 administrator root toor test testing guest changeme secret secret123 master monkey dragon shadow michael jennifer jordan hunter buster soccer harley batman superman starwars sunshine princess sunshine1 iloveyou iloveyou1 iloveyou123 love love123 lovely lovely1 baby babygirl honey sweety flower computer internet samsung iphone google facebook whatsapp yahoo hotmail gmail mobile mail access matrix killer trustno1 freedom ginger cheese pepper cookie chocolate mustang charlie thomas daniel andrew joshua matthew robert michael1 jessica ashley amanda nicole michelle maggie chelsea summer winter spring autumn football baseball hockey ranger dallas austin thunder taylor yankees jordan23 liverpool arsenal barcelona realmadrid manchester chelsea1 mohamed ahmed mohammed mahmoud mostafa mustafa ibrahim hassan hussein ali omar khaled ayman amr adel tarek sherif wael hany samir nabil maged gamal salah ramy karim nour sara mona hoda doaa asmaa fatma aya mai mariam maryam yasmin esraa heba rania shaimaa egypt egypt123 egypt2020 egypt2021 egypt2022 egypt2023 egypt2024 egypt2025 egypt2026 masr misr cairo giza alexandria nile nile123 allah allah123 allahuakbar islam muslim jesus quran quran123 iloveegypt egypt1 welcome2024 welcome2025 welcome2026 qwerty1 123qwe asd123 zxc123 password! Password1 Password123 123456789a aa123456 aaaaaaaa aaaaaa aaaaaaaaaaaa 12345678910 0123456789 9876543210 12121212 11111111 00000000 123456789123456789').split(' ');
+const PW_ARKB={q:'ض',w:'ص',e:'ث',r:'ق',t:'ف',y:'غ',u:'ع',i:'ه',o:'خ',p:'ح',a:'ش',s:'س',d:'ي',f:'ب',g:'ل',h:'ا',j:'ت',k:'ن',l:'م',z:'ئ',x:'ء',c:'ؤ',v:'ر',n:'ى',m:'ة'};
+const PW_ARDT={'0':'٠','1':'١','2':'٢','3':'٣','4':'٤','5':'٥','6':'٦','7':'٧','8':'٨','9':'٩'};
+const PW_SET=(function(){
+ const s=new Set();
+ PW_LIST.forEach(function(w){
+  s.add(w);
+  let a=''; for(const ch of w){ a+= (PW_ARKB[ch]||PW_ARDT[ch]||ch); }
+  if(a!==w)s.add(a);
+  let d=''; for(const ch of w){ d+= (PW_ARDT[ch]||ch); }
+  if(d!==w)s.add(d);
+ });
+ return s;
+})();
+const PW_ROWS=['0123456789','abcdefghijklmnopqrstuvwxyz','qwertyuiop','asdfghjkl','zxcvbnm','ضصثقفغعهخحج','شسيبلاتنمكط','ئءؤرلاىةوزظ','٠١٢٣٤٥٦٧٨٩'];
+function pwSeqRun(s){
+ for(const row of PW_ROWS){
+  for(let i=0;i+5<row.length;i++){
+   const f=row.substr(i,6), r=f.split('').reverse().join('');
+   if(s.indexOf(f)>-1||s.indexOf(r)>-1)return true;
+  }
+ }
+ return false;
+}
+function pwHasName(low,hints){
+ for(const h of hints){ const x=String(h||'').toLowerCase(); if(x.length>=3&&low.indexOf(x)>-1)return x; }
+ return '';
+}
+function pwCheck(pw,hints){
+ const raw=String(pw||''), low=raw.toLowerCase();
+ if(raw.length<12)return {ok:false,msg:'كلمة السر قصيرة: لازم 12 حرف على الأقل. جملة طويلة سهلة عليك أحسن من كلمة قصيرة صعبة.'};
+ const norm=low.replace(/[\s\-_.]+/g,'');
+ const base=norm.replace(/[0-9٠-٩!@#$%^&*]+$/,'');
+ if(/^(.)\1+$/.test(norm))return {ok:false,msg:'كلمة السر كلها نفس الحرف مكرر. خلّط حروف كبيرة وصغيرة وأرقام ورموز.'};
+ if(PW_SET.has(norm)||PW_SET.has(base)||PW_SET.has(low.trim()))return {ok:false,msg:'كلمة السر دي من أشهر كلمات السر في الدنيا، وأي حد يخمّنها في ثواني. اختار حاجة خاصة بيك مش موجودة في أي قايمة.'};
+ if(pwSeqRun(low)||pwSeqRun(norm))return {ok:false,msg:'كلمة السر فيها سلسلة متتابعة زي 123456 أو abcdef. ابعد عن التتابع.'};
+ const h=pwHasName(low,hints);
+ if(h)return {ok:false,msg:'كلمة السر فيها اسم المستخدم أو اسم الشركة. أي حد يعرفك هيجرّبها الأول، شيل الاسم منها.'};
+ return {ok:true,msg:''};
+}
+function pwHints(){
+ const acc=ACCOUNTS.find(a=>a.email===(me&&me.email))||{};
+ const mail=(me&&me.email)||'';
+ return [acc.user||'',mail.split('@')[0],'لايق','layeq','laiq','mobidat','مبيدات','pesticide'];
+}
+async function passwordScreen(back){
+ const hints=pwHints();
+ shell('كلمة السر',`<button class="back" id="bk">→ رجوع</button>
+ <div class="card">
+  <div class="fld"><label for="pwc-cur">كلمة السر الحالية</label><input id="pwc-cur" type="password" dir="ltr" autocomplete="current-password" placeholder="••••••••••••"></div>
+  <div class="fld"><label for="pwc-new">كلمة السر الجديدة</label><input id="pwc-new" type="password" dir="ltr" autocomplete="new-password" placeholder="12 حرف على الأقل"></div>
+  <div class="fld"><label for="pwc-new2">اكتبها تاني</label><input id="pwc-new2" type="password" dir="ltr" autocomplete="new-password" placeholder="نفس الكلمة بالظبط"></div>
+  <div id="pwm"></div>
+  <button class="big go" id="pwc-save" style="width:100%">حفظ</button>
+ </div>
+ <div class="card"><p class="small">الشروط: 12 حرف على الأقل، مش من كلمات السر الشائعة، مش حرف واحد مكرر، مش سلسلة متتابعة، ومفيهاش اسم المستخدم ولا اسم الشركة. الفحص بيحصل على الموبايل نفسه قبل أي إرسال.</p></div>`);
+ document.getElementById('bk').onclick=back;
+ const msg=h=>{document.getElementById('pwm').innerHTML=h;};
+ document.getElementById('pwc-save').onclick=async()=>{
+  const cur=document.getElementById('pwc-cur').value, n1=document.getElementById('pwc-new').value, n2=document.getElementById('pwc-new2').value;
+  if(!cur){msg('<div class="msg err">اكتب كلمة السر الحالية الأول.</div>');return;}
+  if(!n1){msg('<div class="msg err">اكتب كلمة السر الجديدة.</div>');return;}
+  if(n1!==n2){msg('<div class="msg err">الكلمتين الجداد مش زي بعض.</div>');return;}
+  const chk=pwCheck(n1,hints);
+  if(!chk.ok){msg('<div class="msg err">'+esc(chk.msg)+'</div>');return;}
+  const b=document.getElementById('pwc-save'); b.disabled=true; b.textContent='بيتحقق…';
+  const {error:cerr}=await sb.auth.signInWithPassword({email:me.email,password:cur});
+  if(cerr){b.disabled=false;b.textContent='حفظ';msg('<div class="msg err">كلمة السر الحالية غلط.</div>');return;}
+  const {error:uerr}=await sb.auth.updateUser({password:n1});
+  b.disabled=false;b.textContent='حفظ';
+  if(uerr){msg('<div class="msg err">ما اتحفظتش: '+esc(uerr.message)+'</div>');return;}
+  msg('<div class="msg ok">اتغيرت ✓ المرة الجاية ادخل بيها.</div>');
+  ['pwc-cur','pwc-new','pwc-new2'].forEach(id=>{const e=document.getElementById(id);if(e)e.value='';});
+ };
+}
+
 /* ---------------- LOGIN ---------------- */
 function loginPick(preEmail){
  killBoot();
@@ -649,6 +726,7 @@ async function salesHome(){
  homeBtn('↩️','المرتجع المتوقع','اللي المفروض يرجع المخزن',()=>expectedReturns(salesHome)),
  homeBtn('📁','الفواتير','كل يوم في فولدر، وافتح ملف',()=>invoicesByDay(salesHome)),
  homeBtn('💵','مرتبي','مرتبك وسلفك والباقي',()=>myPayroll(salesHome)),
+ homeBtn('🔑','كلمة السر','غيّر كلمة السر بتاعتك',()=>passwordScreen(salesHome)),
  homeBtn('🎨','المظهر','الشكل والألوان',()=>themeScreen(salesHome)),
  ],[
  {ic:'🏠',label:'الرئيسية',on:1,fn:salesHome},
@@ -1822,6 +1900,7 @@ async function storeHome(){
   {ic:'✍️',label:'ملاحظة للمالك',fn:()=>storeNoteNew(storeHome)},
   {ic:'📤',label:'مهمة للمندوبين',fn:()=>tasksPage(storeHome)}],storeHome)),
  homeBtn('🗂️','السجل','حركاتك انت بس: المخزن والعربيات',()=>ownerAudit(storeHome,'store'),true),
+ homeBtn('🔑','كلمة السر','غيّر كلمة السر بتاعتك',()=>passwordScreen(storeHome)),
  homeBtn('⚙️','الإعدادات','الشكل والألوان',()=>themeScreen(storeHome))
 ],[
  {ic:'🏠',label:'الرئيسية',on:1,fn:storeHome},
@@ -4266,6 +4345,7 @@ async function ownerHome(){
   {ic:'📥',label:'استيراد أسعار وبضاعة',fn:()=>bulkImport(ownerHome)},
   {ic:'🏢',label:'إعدادات الشركة',fn:()=>companySettings(ownerHome)},
   {ic:'🔐',label:'مصفوفة الصلاحيات',fn:()=>permMatrix(ownerHome)},
+  {ic:'🔑',label:'كلمة السر',fn:()=>passwordScreen(ownerHome)},
   {ic:'🎨',label:'المظهر',fn:()=>themeScreen(ownerHome)},
   {ic:'🖨️',label:'معاينة الفاتورة',fn:()=>receiptPreview(ownerHome)},
   {ic:'💾',label:'نسخة احتياطية',fn:()=>backupAll(ownerHome)},
