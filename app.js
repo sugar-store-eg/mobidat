@@ -4009,7 +4009,11 @@ async function myPayroll(back){ if(!can('payroll.view')){permDeny();return;}
 /* ---------------- NOTIFICATIONS ---------------- */
 const NICONS={order_new:'📝',invoice_new:'🧾',delivered:'✅',invoice_edit:'✏️',invoice_cancel:'🚫',credit_note:'↩️',truck_load:'🚚',payment:'💰',stock_low:'⚠️',task:'📋',note:'💬',eod:'📊',return_done:'↩️'};
 function homeForRole(){return profile.role==='sales'?salesHome:(profile.role==='storekeeper'?storeHome:ownerHome);}
-async function updateBell(){try{const b=document.getElementById('bellb');if(!b)return;const {count}=await sb.from('pest_notifications').select('id',{count:'exact',head:true}).eq('user_id',me.id).is('read_at',null);const n=count||0;b.style.display=n?'flex':'none';b.textContent=n>99?'99+':n;}catch(e){}}
+async function updateBell(){
+ const b=document.getElementById('bellb');if(!b)return;
+ const now=Date.now();
+ if(window.__bellAt&&now-window.__bellAt<45000&&window.__bellN!=null){const n=window.__bellN;b.style.display=n?'flex':'none';b.textContent=n>99?'99+':n;return;}
+ try{const {count}=await sb.from('pest_notifications').select('id',{count:'exact',head:true}).eq('user_id',me.id).is('read_at',null);const n=count||0;window.__bellN=n;window.__bellAt=Date.now();b.style.display=n?'flex':'none';b.textContent=n>99?'99+':n;}catch(e){}}
 async function notifsPage(back){
  navEnter('notifsPage',()=>notifsPage(back));
  const {data:rows}=await sb.from('pest_notifications').select('*').eq('user_id',me.id).order('created_at',{ascending:false}).limit(80);
