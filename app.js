@@ -2414,7 +2414,7 @@ async function storeStocks(back){ if(!can('stock.view')){permDeny();return;}
  const [{data:WS_A},{data:TS_A},{data:PS_A},{data:LD_A},{data:SL_A},{data:RT_A},{data:BY_A},{data:sps},{data:BC_A}]=await Promise.all([
  sb.from('pest_v_warehouse_stock').select('*').order('name'),
  sb.from('pest_v_truck_stock').select('*').order('name'),
- sb.from('pest_products').select('id,name,unit,price,supplier_id'),
+ sb.from('pest_products').select('id,name,unit,price,supplier_id,card'),
  sb.from('pest_loads').select('truck_id,product_id,qty,created_at'),
  sb.from('pest_invoice_items').select('product_id,qty,unit_price,pest_invoices!inner(truck_id,created_at)').eq('pest_invoices.delivered',true),
  sb.from('pest_returns').select('truck_id,product_id,qty,created_at'),
