@@ -1730,11 +1730,8 @@ async function myToday(back){
 async function ordersPage(back){ if(!can('orders.view')){permDeny();return;}
  navEnter('ordersPage',()=>ordersPage(back));
 
- let qry=sb.from('pest_orders').select('*, pest_customers(name,phone), pest_trucks(name), pest_order_items(id,product_id,qty,unit_price,pest_products(name,unit,pack_qty)), pest_invoices(invoice_no,total,paid_amount,payment_type,pay_method)').eq('status','open').order('created_at',{ascending:false});
- if(profile.role==='sales'&&profile.truck_id)qry=qry.eq('truck_id',profile.truck_id);
- let dq=sb.from('pest_orders').select('*, pest_customers(name,phone), pest_trucks(name), pest_invoices(id,invoice_no,total,paid_amount,payment_type,pay_method,delivered)').eq('status','done').not('invoice_id','is',null).order('created_at',{ascending:false}).limit(80);
- if(profile.role==='sales'&&profile.truck_id)dq=dq.eq('truck_id',profile.truck_id);
- const [{data:ords},{data:dords}]=await Promise.all([qry,dq]);
+ const {data:OS}=await sb.rpc('pest_orders_screen',{p_truck:(profile.role==='sales'&&profile.truck_id)?profile.truck_id:null});
+ const ords=OS&&OS.ords, dords=OS&&OS.dords;
  const list=ords||[];
  const today=cairoDay(new Date());
  const doneList=(dords||[]).filter(o=>cairoDay(new Date(o.created_at))===today);
@@ -2643,16 +2640,8 @@ function cardName(c){const f=CARD_TABS.find(x=>x[0]===c);return f?f[1]:'مبيد
 async function storeStocks(back){ if(!can('stock.view')){permDeny();return;}
  navEnter('storeStocks',()=>storeStocks(back));
 
- const [{data:WS_A},{data:TS_A},{data:PS_A},{data:LD_A},{data:SL_A},{data:RT_A},{data:BY_A},{data:sps},{data:BC_A}]=await Promise.all([
- sb.from('pest_v_warehouse_stock').select('*').order('name'),
- sb.from('pest_v_truck_stock').select('*').order('name'),
- sb.from('pest_products').select('id,name,unit,price,supplier_id,card'),
- sb.from('pest_loads').select('truck_id,product_id,qty,created_at'),
- sb.from('pest_invoice_items').select('product_id,qty,unit_price,pest_invoices!inner(truck_id,created_at)').eq('pest_invoices.delivered',true),
- sb.from('pest_returns').select('truck_id,product_id,qty,created_at'),
- sb.from('pest_v_wh_by_supplier').select('*'),
- sb.from('pest_suppliers').select('id,name,is_main'),
- sb.from('pest_product_costs').select('product_id,buy_price')]);
+ const {data:SS}=await sb.rpc('pest_stock_screen');
+ const WS_A=SS&&SS.ws,TS_A=SS&&SS.ts,PS_A=SS&&SS.ps,LD_A=SS&&SS.lds,SL_A=SS&&SS.sls,RT_A=SS&&SS.rts,BY_A=SS&&SS.bys,sps=SS&&SS.sps,BC_A=SS&&SS.bcs;
  const mainSup=(sps||[]).find(x=>x.is_main);
  let ws=WS_A||[],ts=TS_A||[],ps=PS_A||[],lds=LD_A||[],sls=SL_A||[],rts=RT_A||[],bys=BY_A||[];
  const cardOf={};(PS_A||[]).forEach(p=>{cardOf[p.id]=p.card||'pesticide';});
@@ -5019,9 +5008,8 @@ async function ownerRoster(back){
 }
 async function customersPage(back){ if(!(can('customers.view')||can('sale.create'))){permDeny();return;}
  navEnter('customersPage',()=>customersPage(back));
- const [{data:cs},{data:bals}]=await Promise.all([
-  sb.from('pest_customers').select('id,name,phone,area,discount_pct,credit_limit,created_at').order('name'),
-  sb.from('pest_v_customer_balance').select('*')]);
+ const {data:CS}=await sb.rpc('pest_customers_screen');
+ const cs=CS&&CS.cs, bals=CS&&CS.bals;
  const BAL={};(bals||[]).forEach(b=>{BAL[b.customer_id]=+b.balance||0;});
  let list=(cs||[]).slice();
  shell('العملاء',`<button class="back" id="bk">→ رجوع</button>
