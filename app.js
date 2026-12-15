@@ -5224,3 +5224,273 @@ if('serviceWorker' in navigator){const had=!!navigator.serviceWorker.controller;
  function start(){ if(!document.body){setTimeout(start,40);return;} sweep(document.body); mo.observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:ATTRS}); }
  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',start); else start();
 })();
+
+/* ============ import products from a file (xlsx / csv) ============ */
+function bi2InflateRaw(u8){
+ const ds=new DecompressionStream('deflate-raw');
+ const stream=new Blob([u8]).stream().pipeThrough(ds);
+ return new Response(stream).arrayBuffer().then(b=>new Uint8Array(b));
+}
+async function bi2Unzip(buf){
+ const dv=new DataView(buf.buffer,buf.byteOffset,buf.byteLength);
+ let eocd=-1;
+ const stop=Math.max(0,buf.length-66000);
+ for(let i=buf.length-22;i>=stop;i--){ if(dv.getUint32(i,true)===0x06054b50){eocd=i;break;} }
+ if(eocd<0)throw new Error('الملف مش إكسيل صالح.');
+ const count=dv.getUint16(eocd+10,true);
+ let off=dv.getUint32(eocd+16,true);
+ const out={};
+ for(let i=0;i<count;i++){
+  if(dv.getUint32(off,true)!==0x02014b50)break;
+  const method=dv.getUint16(off+10,true);
+  const compSize=dv.getUint32(off+20,true);
+  const nameLen=dv.getUint16(off+28,true);
+  const extraLen=dv.getUint16(off+30,true);
+  const cmtLen=dv.getUint16(off+32,true);
+  const lho=dv.getUint32(off+42,true);
+  const name=new TextDecoder().decode(buf.subarray(off+46,off+46+nameLen));
+  const lnameLen=dv.getUint16(lho+26,true), lextraLen=dv.getUint16(lho+28,true);
+  const dataStart=lho+30+lnameLen+lextraLen;
+  const raw=buf.subarray(dataStart,dataStart+compSize);
+  try{ out[name]= method===0? raw : await bi2InflateRaw(raw); }catch(e){}
+  off+=46+nameLen+extraLen+cmtLen;
+ }
+ return out;
+}
+function bi2ColIdx(ref){
+ const m=String(ref||'').match(/^([A-Z]+)/); if(!m)return 0;
+ let n=0; for(const ch of m[1]) n=n*26+(ch.charCodeAt(0)-64);
+ return n-1;
+}
+async function bi2ReadXlsx(file){
+ const buf=new Uint8Array(await file.arrayBuffer());
+ const z=await bi2Unzip(buf);
+ const dec=new TextDecoder();
+ const sharedName=Object.keys(z).find(k=>k==='xl/sharedStrings.xml');
+ let shared=[];
+ if(sharedName){
+  const doc=new DOMParser().parseFromString(dec.decode(z[sharedName]),'application/xml');
+  shared=Array.from(doc.getElementsByTagName('si')).map(si=>Array.from(si.getElementsByTagName('t')).map(t=>t.textContent).join(''));
+ }
+ const sheetName=Object.keys(z).filter(k=>/^xl\/worksheets\/sheet\d+\.xml$/.test(k)).sort()[0];
+ if(!sheetName)throw new Error('مفيش شيت في الملف.');
+ const doc=new DOMParser().parseFromString(dec.decode(z[sheetName]),'application/xml');
+ const rows=[];
+ Array.from(doc.getElementsByTagName('row')).forEach(r=>{
+  const cells=[];
+  Array.from(r.getElementsByTagName('c')).forEach(c=>{
+   const idx=bi2ColIdx(c.getAttribute('r'));
+   const t=c.getAttribute('t');
+   let v='';
+   if(t==='s'){const vv=c.getElementsByTagName('v')[0];v=vv?(shared[+vv.textContent]||''):'';}
+   else if(t==='inlineStr'){v=Array.from(c.getElementsByTagName('t')).map(x=>x.textContent).join('');}
+   else {const vv=c.getElementsByTagName('v')[0];v=vv?vv.textContent:'';}
+   cells[idx]=v;
+  });
+  rows.push(cells);
+ });
+ return rows;
+}
+function bi2ParseCsv(text){
+ const t=String(text||'').replace(/\r/g,'');
+ const lines=t.split('\n').filter(l=>l.trim()!=='');
+ if(!lines.length)return [];
+ const delim=(lines[0].match(/\t/g)||[]).length>0?'\t':((lines[0].match(/;/g)||[]).length>(lines[0].match(/,/g)||[]).length?';':',');
+ return lines.map(l=>l.split(delim).map(c=>c.trim().replace(/^"|"$/g,'')));
+}
+function bi2Norm(s){return String(s||'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[\u064B-\u0652]/g,'').replace(/\s+/g,' ').trim().toLowerCase();}
+function bi2Num(v){const s=String(v==null?'':v).replace(/[^\d.\-]/g,'');const n=parseFloat(s);return isNaN(n)?null:n;}
+
+function bi2GuessMap(rows){
+ const keys={
+  name:['اسم الصنف','اسم المنتج','الصنف','اسم','المنتج','product','name','item'],
+  unit:['الوحدة','وحدة','unit'],
+  buy:['سعر الشراء','شراء','التكلفة','buy','cost','purchase'],
+  sell:['سعر البيع','سعر البيع (ج.م)','بيع','sell','price'],
+  qty:['الكمية','الرصيد','الاجمالي بالعبوة','الكمية بالعبوة','qty','quantity','stock']
+ };
+ const map={name:-1,unit:-1,buy:-1,sell:-1,qty:-1};
+ let headerRow=-1;
+ for(let i=0;i<Math.min(rows.length,12);i++){
+  const r=rows[i]||[];
+  const cells=r.map(c=>bi2Norm(c));
+  let hits=0;
+  for(const k in keys){
+   const idx=cells.findIndex(c=>c&&keys[k].some(w=>c.includes(bi2Norm(w))));
+   if(idx>-1&&map[k]===-1){map[k]=idx;hits++;}
+  }
+  if(map.name>-1&&hits>=2){headerRow=i;break;}
+ }
+ if(headerRow<0){ // positional fallback
+  map.name=0;map.unit=1;map.buy=2;map.sell=3;map.qty=4;
+  return {map,headerRow:-1};
+ }
+ return {map,headerRow};
+}
+
+async function importProducts(back){
+ navEnter('importProducts',()=>importProducts(back));
+ if(!can('products.manage')){permDeny('الشاشة دي للمالك ومشرف المخزن.');return;}
+ shell('استيراد أصناف',`<button class="back" id="bk">→ رجوع</button>
+ <div class="card">
+  <h2>📥 استيراد أصناف من ملف</h2>
+  <p class="small">ارفع ملف إكسيل (xlsx) أو CSV فيه أصنافك. هتشوف معاينة الأول: كام صف اتقرا، كام هيتضاف، كام موجود بالفعل، وكام ناقص فيه اسم — وتقدر تستبعد أي صف قبل الحفظ. مفيش حاجة بتتحفظ غير لما تدوس تأكيد.</p>
+  <input id="im-file" type="file" accept=".xlsx,.csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv">
+  <div id="im-msg"></div>
+ </div>
+ <div id="im-map"></div>
+ <div id="im-prev"></div>`);
+ document.getElementById('bk').onclick=navBack;
+ document.getElementById('im-file').onchange=async e=>{
+  const f=e.target.files&&e.target.files[0];if(!f)return;
+  const msg=document.getElementById('im-msg');
+  msg.innerHTML='<div class="msg ok">بيقرا الملف…</div>';
+  document.getElementById('im-prev').innerHTML='';document.getElementById('im-map').innerHTML='';
+  try{
+   let rows=[];
+   const nm=f.name.toLowerCase();
+   if(nm.endsWith('.xlsx')) rows=await bi2ReadXlsx(f);
+   else if(nm.endsWith('.csv')||nm.endsWith('.txt')) rows=bi2ParseCsv(await f.text());
+   else if(nm.endsWith('.xls')){msg.innerHTML='<div class="msg err">ملفات xls القديمة مش مدعومة — افتحها في إكسيل واحفظها xlsx أو CSV.</div>';return;}
+   else if(nm.endsWith('.pdf')){msg.innerHTML='<div class="msg err">ملفات PDF محتاجة قراءة نص متقدمة. حوّل الشيت لـ xlsx أو CSV دلوقتي.</div>';return;}
+   else {msg.innerHTML='<div class="msg err">نوع الملف مش مفهوم. استخدم xlsx أو csv.</div>';return;}
+   rows=rows.filter(r=>r&&r.some(c=>String(c||'').trim()!==''));
+   if(!rows.length){msg.innerHTML='<div class="msg err">الملف فاضي أو مفيش صفوف مفهومة.</div>';return;}
+   window.__IM={file:f.name,rows};
+   msg.innerHTML=`<div class="msg ok">اتقرأ ${rows.length} صف من «${esc(f.name)}».</div>`;
+   imRenderMap();
+  }catch(err){msg.innerHTML='<div class="msg err">مش قادر أقرا الملف: '+esc(err.message||String(err))+'</div>';}
+ };
+}
+
+function imRenderMap(){
+ const st=window.__IM;if(!st)return;
+ const {rows}=st;
+ const {map,headerRow}=bi2GuessMap(rows);
+ st.map=map;st.headerRow=headerRow;
+ const opt=(sel,label)=>({v:sel,label});
+ const colOpts=(cur)=>{
+  const max=Math.max(...rows.slice(0,20).map(r=>r.length),0);
+  let h=['<option value="-1">— مش موجود —</option>'];
+  for(let i=0;i<max;i++){
+   const head=headerRow>=0?(rows[headerRow][i]||''):('عمود '+(i+1));
+   h.push(`<option value="${i}" ${cur===i?'selected':''}>${esc(String(head).slice(0,28)||('عمود '+(i+1)))}</option>`);
+  }
+  return h.join('');
+ };
+ document.getElementById('im-map').innerHTML=`<div class="card">
+  <h2>خريطة الأعمدة</h2>
+  <p class="small">${headerRow>=0?('صف العناوين اتلقى في السطر '+(headerRow+1)+'.'):'مفيش صف عناوين واضح — ظبط الأعمدة بإيدك.'}</p>
+  <div class="imcols">
+   <div><label>اسم الصنف</label><select id="im-c-name">${colOpts(map.name)}</select></div>
+   <div><label>الوحدة</label><select id="im-c-unit">${colOpts(map.unit)}</select></div>
+   <div><label>سعر الشراء</label><select id="im-c-buy">${colOpts(map.buy)}</select></div>
+   <div><label>سعر البيع</label><select id="im-c-sell">${colOpts(map.sell)}</select></div>
+   <div><label>الكمية</label><select id="im-c-qty">${colOpts(map.qty)}</select></div>
+  </div>
+  <button class="big go" id="im-go" style="width:100%;justify-content:center;margin-top:10px">اعمل المعاينة</button>
+ </div>`;
+ document.getElementById('im-go').onclick=()=>{
+  st.map={name:+document.getElementById('im-c-name').value,unit:+document.getElementById('im-c-unit').value,buy:+document.getElementById('im-c-buy').value,sell:+document.getElementById('im-c-sell').value,qty:+document.getElementById('im-c-qty').value};
+  imPreview();
+ };
+ imPreview();
+}
+
+async function imPreview(){
+ const st=window.__IM;if(!st)return;
+ const {rows,map}=st;
+ const host=document.getElementById('im-prev');
+ host.innerHTML='<div class="card"><p class="small">بيحسب…</p></div>';
+ const {data:prods}=await sb.from('pest_products').select('id,name,unit,price,card');
+ const byN={};(prods||[]).forEach(p=>{byN[bi2Norm(p.name)]=p;});
+ const seen={};
+ const start=map.name>=0?(st.headerRow>=0?st.headerRow+1:0):0;
+ const items=[];
+ for(let i=start;i<rows.length;i++){
+  const r=rows[i]||[];
+  const name=String(r[map.name]||'').trim();
+  if(!name)continue;
+  const unit=map.unit>=0?String(r[map.unit]||'').trim():'';
+  const buy=map.buy>=0?bi2Num(r[map.buy]):null;
+  const sell=map.sell>=0?bi2Num(r[map.sell]):null;
+  const qty=map.qty>=0?bi2Num(r[map.qty]):null;
+  const key=bi2Norm(name);
+  const ex=byN[key];
+  let state='new';
+  if(ex)state='dup';
+  if(seen[key]&&!ex)state='repeat';
+  seen[key]=1;
+  items.push({row:i+1,name,unit,buy,sell,qty,state,pid:ex?ex.id:null,pname:ex?ex.name:null,skip:false,upd:false});
+ }
+ st.items=items;
+ const nNew=items.filter(x=>x.state==='new').length;
+ const nDup=items.filter(x=>x.state==='dup').length;
+ const nRep=items.filter(x=>x.state==='repeat').length;
+ const stLabel=s=>s==='new'?'<span class="imb new">جديد</span>':(s==='dup'?'<span class="imb dup">موجود بالفعل</span>':'<span class="imb rep">مكرر في الملف</span>');
+ host.innerHTML=`<div class="card">
+  <h2>معاينة قبل الحفظ</h2>
+  <div class="stats stats4" style="margin-bottom:10px">
+   <div class="stat"><div class="v">${items.length}</div><div class="l">صفوف فيها اسم</div></div>
+   <div class="stat"><div class="v">${nNew}</div><div class="l">هيتضاف جديد</div></div>
+   <div class="stat"><div class="v">${nDup}</div><div class="l">موجود بالفعل</div></div>
+   <div class="stat"><div class="v">${nRep}</div><div class="l">مكرر في الملف</div></div>
+  </div>
+  <p class="small">علّم «تحديث» لو عايز يعدّل سعر/وحدة صنف موجود بالفعل. اللي مش متعلّم هيتخطى.</p>
+  <div class="imlist">${items.map((x,ix)=>`<div class="imrow ${x.skip?'off':''}" data-i="${ix}">
+   <div class="imtop"><label class="imchk"><input type="checkbox" class="imskip" data-i="${ix}" ${x.skip?'checked':''}></label><b>${esc(x.name)}</b>${stLabel(x.state)}</div>
+   <div class="cph">${x.unit?esc(x.unit)+' · ':''}شراء ${x.buy==null?'—':fmt(x.buy)} · بيع ${x.sell==null?'—':fmt(x.sell)} · كمية ${x.qty==null?'—':fmt(x.qty)} · سطر ${x.row}</div>
+   ${x.state==='dup'?`<label class="imupd"><input type="checkbox" class="imupdbox" data-i="${ix}" ${x.upd?'checked':''}> حدّث بيانات الصنف الموجود</label>`:''}
+  </div>`).join('')}</div>
+  <div id="im-res"></div>
+  <button class="big go" id="im-save" style="width:100%;justify-content:center;margin-top:10px">أكد الحفظ</button>
+ </div>`;
+ host.querySelectorAll('.imskip').forEach(c=>c.onchange=()=>{const i=+c.dataset.i;items[i].skip=c.checked;host.querySelector('.imrow[data-i="'+i+'"]').classList.toggle('off',c.checked);});
+ host.querySelectorAll('.imupdbox').forEach(c=>c.onchange=()=>{items[+c.dataset.i].upd=c.checked;});
+ document.getElementById('im-save').onclick=()=>imSave();
+}
+
+async function imSave(){
+ const st=window.__IM;if(!st)return;
+ const btn=document.getElementById('im-save'),res=document.getElementById('im-res');
+ btn.disabled=true;btn.textContent='بيحفظ…';
+ const items=st.items||[];
+ const todo=items.filter(x=>!x.skip&&(x.state==='new'||(x.state==='dup'&&x.upd)));
+ const rep={added:0,updated:0,skipped:items.filter(x=>x.skip||(x.state!=='new'&&!x.upd)).length,failed:[]};
+ const CH=25;
+ for(let i=0;i<todo.length;i+=CH){
+  const chunk=todo.slice(i,i+CH);
+  const news=chunk.filter(x=>x.state==='new');
+  if(news.length){
+   const payload=news.map(x=>({name:x.name,unit:x.unit||'عبوة',price:x.sell==null?0:+x.sell,active:true,card:'pesticide',price_manual:x.sell!=null}));
+   const {data,error}=await sb.from('pest_products').insert(payload).select('id,name');
+   if(error){news.forEach(x=>rep.failed.push({name:x.name,why:error.message}));}
+   else{
+    rep.added+=data.length;
+    const idByName={};data.forEach(d=>{idByName[bi2Norm(d.name)]=d.id;});
+    const costs=[];news.forEach(x=>{const id=idByName[bi2Norm(x.name)];if(id&&x.buy!=null)costs.push({product_id:id,buy_price:+x.buy,updated_at:new Date().toISOString()});});
+    if(costs.length){try{await sb.from('pest_product_costs').upsert(costs,{onConflict:'product_id'});}catch(e){}}
+   }
+  }
+  const ups=chunk.filter(x=>x.state==='dup'&&x.upd);
+  for(const x of ups){
+   try{
+    const patch={};
+    if(x.unit)patch.unit=x.unit;
+    if(x.sell!=null){patch.price=+x.sell;patch.price_manual=true;patch.price_changed_at=new Date().toISOString();}
+    if(Object.keys(patch).length){const {error}=await sb.from('pest_products').update(patch).eq('id',x.pid);if(error)throw new Error(error.message);}
+    if(x.buy!=null){const {error}=await sb.from('pest_product_costs').upsert({product_id:x.pid,buy_price:+x.buy,updated_at:new Date().toISOString()},{onConflict:'product_id'});if(error)throw new Error(error.message);}
+    rep.updated++;
+   }catch(e){rep.failed.push({name:x.name,why:e.message||'خطأ'});}
+  }
+  btn.textContent='بيحفظ… ('+Math.min(i+CH,todo.length)+'/'+todo.length+')';
+ }
+ try{await sb.from('pest_audit_log').insert({action:'products_import',actor:me.id,actor_name:(profile&&profile.display_name)||'',details:{file:st.file,added:rep.added,updated:rep.updated,skipped:rep.skipped,failed:rep.failed.length}});}catch(e){}
+ await reloadRefs();
+ btn.disabled=false;btn.textContent='أكد الحفظ';
+ res.innerHTML=`<div class="msg ok" style="margin-top:10px;line-height:1.9">
+  <b>خلص الحفظ.</b><br>
+  اتضاف: <b>${rep.added}</b> · اتعدل: <b>${rep.updated}</b> · اتخطى: <b>${rep.skipped}</b> · فشل: <b>${rep.failed.length}</b>
+  ${rep.failed.length?`<div style="margin-top:6px">${rep.failed.slice(0,20).map(f=>'• '+esc(f.name)+' — '+esc(f.why)).join('<br>')}</div>`:''}
+ </div>`;
+}
