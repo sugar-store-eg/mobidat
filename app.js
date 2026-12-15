@@ -2507,7 +2507,7 @@ const t=norm(q.value.trim());
  const spTxt=fmt(qty*sp),bpTxt=(bp==null||bp===0)?'—':fmt(qty*bp);
  if(!canCost)return `<div class="srow" data-id="${r.product_id}" data-qty="${qty}"><div class="snm"><b>${esc(r.name)}<span class="okb" style="display:none"></span></b><span class="cph">الرصيد: ${fmt(qty)} ${esc(r.unit||'عبوة')}</span></div><div class="svals"><span>القيمة (بيع) <b class="vS">${spTxt}</b></span></div></div>`;
  return `<div class="srow" data-id="${r.product_id}" data-qty="${qty}">
- <div class="snm"><b>${esc(r.name)}</b><span class="cph">الرصيد: ${fmt(qty)} ${esc(r.unit||'عبوة')}</span></div>
+ <div class="snm"><b>${esc(r.name)}<span class="okb" style="display:none"></span></b><span class="cph">الرصيد: ${fmt(qty)} ${esc(r.unit||'عبوة')}</span></div>
  <div class="sin">
  <label><span class="small">سعر الشراء</span><input class="bp" type="number" min="0" step="0.25" inputmode="decimal" value="${bp==null?'':bp}" placeholder="—"></label>
  <label><span class="small">سعر البيع</span><input class="pp" type="number" min="0" step="0.5" inputmode="decimal" value="${sp?sp:''}" placeholder="—"></label>
