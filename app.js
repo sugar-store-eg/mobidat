@@ -2455,11 +2455,13 @@ async function storeStocks(back){ if(!can('stock.view')){permDeny();return;}
  ${canCost?`<div class="stat"><div class="v" id="st-vb">0</div><div class="l" id="st-vb-l">القيمة (شراء)</div></div>`:''}
  </div>
  <div id="ss-m"></div>
+ ${canCost?`<p class="small" id="ss-hint" style="margin:-4px 0 10px">✍️ <b>الحفظ تلقائي:</b> أول ما تخرج من الخانة السعر بيتحفظ لوحده، وهتظهر علامة ✓ جنب اسم الصنف. مش محتاج تدوس أي زرار.</p>`:''}
  <div id="ss-t"></div>
  </div>`);
  const norm=s=>String(s||'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي');
  document.querySelectorAll('#ctabs .tab').forEach(b=>b.onclick=()=>{curCard=b.dataset.c;document.querySelectorAll('#ctabs .tab').forEach(x=>x.classList.toggle('sel',x===b));draw();});
- const say=(txt,bad)=>{const m=document.getElementById('ss-m');if(!m)return;m.innerHTML=`<div class="msg ${bad?'err':'ok'}" style="margin-bottom:8px">${esc(txt)}</div>`;clearTimeout(window.__ssT);window.__ssT=setTimeout(()=>{m.innerHTML='';},2500);};
+ const say=(txt,bad)=>{const m=document.getElementById('ss-m');if(!m)return;m.innerHTML=`<div class="msg ${bad?'err':'ok'}" style="margin-bottom:8px">${esc(txt)}</div>`;clearTimeout(window.__ssT);window.__ssT=setTimeout(()=>{m.innerHTML='';},4000);};
+ const mark=(rw,txt)=>{const b=rw.querySelector('.okb');if(!b)return;const d=new Date();const hh=String(d.getHours()).padStart(2,'0'),mm=String(d.getMinutes()).padStart(2,'0');b.textContent=txt+' '+hh+':'+mm;b.style.display='inline-block';};
  const recalc=()=>{
  let n=0,q=0,vs=0,vb=0;
  document.querySelectorAll('#ss-t .srow').forEach(rw=>{const pid=rw.dataset.id,qty=+(rw.dataset.qty||0);n++;q+=qty;const sp=price[pid]||0,bp=BUY[pid]||0;vs+=qty*sp;vb+=qty*bp;const a=rw.querySelector('.vS'),b=rw.querySelector('.vB');if(a)a.textContent=fmt(qty*sp);if(b)b.textContent=bp>0?fmt(qty*bp):'—';});
@@ -2476,7 +2478,7 @@ async function storeStocks(back){ if(!can('stock.view')){permDeny();return;}
  const {error:eb}=await sb.from('pest_product_costs').upsert({product_id:pid,buy_price:nb,updated_at:new Date().toISOString()},{onConflict:'product_id'});
  if(eb){say('سعر الشراء ما اتحفظش: '+eb.message,true);return;}
  try{await sb.from('pest_audit_log').insert({action:'buy_price_change',actor:me.id,actor_name:profile.display_name||'',details:{product_id:pid,product:pname[pid]||'',old_buy:oldB,new_buy:nb,from:'stocks'}});}catch(e){}
- say('اتحفظ سعر الشراء ✓');
+ mark(rw,'✓ اتحفظ سعر الشراء'); say('اتحفظ سعر الشراء ✓');
  }
  }else{
  const inp=rw.querySelector('input.pp');const np=+inp.value||0;const oldP=price[pid]||0;
@@ -2485,7 +2487,7 @@ async function storeStocks(back){ if(!can('stock.view')){permDeny();return;}
  const {error:ep}=await sb.from('pest_products').update({price:np,price_manual:true,price_changed_at:new Date().toISOString()}).eq('id',pid);
  if(ep){say('سعر البيع ما اتحفظش: '+ep.message,true);return;}
  try{await sb.from('pest_audit_log').insert({action:'price_change',actor:me.id,actor_name:profile.display_name||'',details:{product_id:pid,product:pname[pid]||'',old_price:oldP,new_price:np,from:'stocks'}});}catch(e){}
- say('اتحفظ سعر البيع ✓');
+ mark(rw,'✓ اتحفظ سعر البيع'); say('اتحفظ سعر البيع ✓');
  }
  }
  }catch(e){say('مش اتحفظ — جرب تاني',true);}
@@ -2503,7 +2505,7 @@ const t=norm(q.value.trim());
  const qty=+r.qty||0;
  const sp=price[r.product_id]||0,bp=BUY[r.product_id];
  const spTxt=fmt(qty*sp),bpTxt=(bp==null||bp===0)?'—':fmt(qty*bp);
- if(!canCost)return `<div class="srow" data-id="${r.product_id}" data-qty="${qty}"><div class="snm"><b>${esc(r.name)}</b><span class="cph">الرصيد: ${fmt(qty)} ${esc(r.unit||'عبوة')}</span></div><div class="svals"><span>القيمة (بيع) <b class="vS">${spTxt}</b></span></div></div>`;
+ if(!canCost)return `<div class="srow" data-id="${r.product_id}" data-qty="${qty}"><div class="snm"><b>${esc(r.name)}<span class="okb" style="display:none"></span></b><span class="cph">الرصيد: ${fmt(qty)} ${esc(r.unit||'عبوة')}</span></div><div class="svals"><span>القيمة (بيع) <b class="vS">${spTxt}</b></span></div></div>`;
  return `<div class="srow" data-id="${r.product_id}" data-qty="${qty}">
  <div class="snm"><b>${esc(r.name)}</b><span class="cph">الرصيد: ${fmt(qty)} ${esc(r.unit||'عبوة')}</span></div>
  <div class="sin">
