@@ -302,34 +302,98 @@ function shell(title,bodyHTML){
   __vm.onclick=()=>{const l=document.documentElement.classList.toggle('vm-list');try{localStorage.setItem('pest_vm',l?'list':'grid');}catch(e){};__vm.innerHTML=l?IC('☰'):IC('▦');};}
  if(window.__TABS)addTabs(window.__TABS,false); else if(profile)addTabs(defaultTabs(),false);
 }
-/* ---------- الصلاحيات: قايمة واحدة بتحكم الشاشات والأزرار ---------- */
-const PERMS=[
- ['sale.create','إنشاء فاتورة بيع'],
- ['price.edit','تعديل سعر الصنف في الفاتورة'],
- ['collect.payment','تسجيل تحصيل من عميل'],
- ['cash.close','تقفيل اليوم وتسليم كاش العربية'],
- ['orders.view','طلبات العملاء'],
- ['invoices.view','الفواتير'],
- ['stock.view','أرصدة المخزن والعربيات'],
- ['stock.in','توريد للمخزن'],
- ['stock.load','تحميل عربية من المخزن'],
- ['stock.ret','مرتجع من عربية'],
- ['customers.view','العملاء وكشف الحساب والمديونية'],
- ['suppliers.view','الموردين والمشتريات'],
- ['expenses.add','تسجيل مصروف'],
- ['reports.view','التقارير والأرباح'],
- ['payroll.view','المرتبات'],
- ['tasks.view','المهام والملاحظات'],
- ['audit.view','سجل التغييرات']
+/* ---------- الصلاحيات: ٧٤ بند في ١١ مجموعة، مصفوفة واحدة ---------- */
+const PERM_GROUPS=[
+ ['شاشة المندوب',[
+  [1,'بيع جديد / إنشاء فاتورة','sale.create',0],
+  [2,'تعديل سعر الصنف في الفاتورة','price.edit',0],
+  [3,'عمل خصم أو سعر أقل من المتفق','price.edit',0],
+  [4,'تسليم الفاتورة للعميل وخصم البضاعة من العربية','invoice.deliver',1],
+  [5,'إلغاء فاتورة','invoice.cancel',1],
+  [6,'تحصيل فلوس من عميل','collect.payment',0],
+  [7,'تقفيل اليوم وتسليم كاش العربية','cash.close',1],
+  [8,'طلبات العملاء','orders.view',0],
+  [9,'طلب من واتساب','orders.view',0],
+  [10,'بضاعة عربيتي','stock.view',0],
+  [11,'المرتجع المتوقع','stock.ret',0],
+  [12,'الفواتير','invoices.view',0],
+  [13,'مرتبي','payroll.view',0],
+  [14,'المهام','tasks.view',0]]],
+ ['شاشة المخزن',[
+  [15,'تحميل عربية','stock.load',0],
+  [16,'توريد للمخزن','stock.in',0],
+  [17,'مرتجع من عربية / استلام المرتجع','stock.ret',0],
+  [18,'المرتجع المتوقع','stock.ret',0],
+  [19,'إضافة منتج جديد','products.manage',1],
+  [20,'الأرصدة','stock.view',0],
+  [21,'نواقص المخزن','stock.view',0],
+  [22,'صلاحية قريبة','stock.view',0],
+  [23,'رصّات الصنف','stock.view',0],
+  [24,'حركة العربيات','stock.view',0],
+  [25,'استلام كاش العربيات','cash.receive',1],
+  [26,'المصروفات / تسجيل مصروف','expenses.add',0],
+  [27,'مسح مصروف','data.delete',1],
+  [28,'الموردين وفواتير المشتريات','suppliers.view',0],
+  [29,'دفعات الموردين','suppliers.pay',1],
+  [30,'الفواتير','invoices.view',0],
+  [31,'طلبات العملاء','orders.view',0]]],
+ ['شاشة المالك — التشغيل والعربيات',[
+  [32,'الأوردرات','orders.view',0],
+  [33,'حركة العربيات','stock.view',0],
+  [34,'تقفيل العربيات','cash.close',1],
+  [35,'المرتجع المتوقع','stock.ret',0],
+  [36,'طلبات العملاء','orders.view',0],
+  [37,'عملاء المناديب','customers.view',0],
+  [38,'أداء المناديب','reports.view',0]]],
+ ['المخزن عند المالك',[
+  [39,'الأرصدة','stock.view',0],
+  [40,'نواقص المخزن','stock.view',0],
+  [41,'صلاحية قريبة','stock.view',0]]],
+ ['الفلوس والتحصيل',[
+  [42,'تحصيل النهاردة','collect.payment',0],
+  [43,'خزينة اليوم','cash.view',1],
+  [44,'المديونية','customers.view',0],
+  [45,'كشف حساب عميل','customers.view',0],
+  [46,'عملاء متأخرين','customers.view',0],
+  [47,'المصروفات','expenses.add',0],
+  [48,'تعديل حد الائتمان للعميل','customers.credit',1]]],
+ ['الأسعار',[
+  [49,'أسعار الأصناف وتعديل سعر البيع','price.base',1],
+  [50,'أسعار العملاء والخصومات','price.customer',1],
+  [51,'تحديث الأسعار بنسبة ربح جماعية','price.base',1],
+  [52,'استيراد أسعار وبضاعة من ملف','data.import',1]]],
+ ['الموردين',[
+  [53,'فواتير المشتريات','suppliers.view',0],
+  [54,'دفعات الموردين','suppliers.pay',1],
+  [55,'كشف حساب مورد','suppliers.view',0],
+  [56,'أسعار الشراء والتكلفة','cost.view',1]]],
+ ['التقارير',[
+  [57,'التقارير بالرسم','reports.view',0],
+  [58,'ملخص اليوم','reports.view',0],
+  [59,'تقرير يوم تاني','reports.view',0],
+  [60,'أرباح الأصناف','cost.view',1],
+  [61,'الفواتير','invoices.view',0]]],
+ ['الفريق',[
+  [62,'مهام للفريق','tasks.view',0],
+  [63,'إنشاء مهمة لحد','tasks.manage',0],
+  [64,'الموظفين والمرتبات','payroll.view',0],
+  [65,'الملاحظات','tasks.view',0]]],
+ ['السجل',[
+  [66,'السجل وسجل التغييرات','audit.view',0]]],
+ ['الإعدادات (للمالك)',[
+  [67,'إعدادات الشركة','settings.manage',1],
+  [68,'صلاحيات المستخدمين','perms.manage',1],
+  [69,'معاينة الفاتورة','settings.manage',0],
+  [70,'نسخة احتياطية إكسل','backup',1],
+  [71,'نسخة JSON كاملة','backup',1],
+  [72,'إضافة أو حذف مستخدم','users.manage',1],
+  [73,'كلمة السر بتاعتك',null,0],
+  [74,'المظهر (الشكل والألوان)',null,0]]]
 ];
-const PERM_DANGER=[
- ['cost.view','شوفة أسعار الشراء والتكلفة والربح'],
- ['price.base','تغيير أسعار الأصناف الأساسية'],
- ['data.delete','مسح حركات أو بيانات'],
- ['backup','نسخة احتياطية من كل البيانات'],
- ['perms.manage','تعديل صلاحيات المستخدمين'],
- ['users.manage','إضافة أو حذف مستخدمين']
-];
+const PERM_ALL=(function(){const o=[];PERM_GROUPS.forEach(g=>g[1].forEach(it=>o.push(it)));return o;})();
+const PERM_OWNER_ONLY=['cost.view','price.base','data.delete','backup','perms.manage','users.manage','invoice.deliver','invoice.cancel','customers.credit','price.customer','data.import','settings.manage'];
+const PERM_LOCKED=['cost.view','price.base','data.delete','backup','perms.manage','users.manage'];
+const PERM_NEW=['invoice.deliver','invoice.cancel','products.manage','cash.receive','suppliers.pay','cash.view','customers.credit','price.customer','data.import','settings.manage'];
 const PERM_BY_LABEL={
  'بيع جديد':'sale.create','تحصيل':'collect.payment','تحصيل فلوس':'collect.payment','تقفيل اليوم':'cash.close',
  'الأوردرات':'orders.view','طلبات العملاء':'orders.view',
@@ -346,17 +410,19 @@ const PERM_BY_LABEL={
  'السجل':'audit.view'
 };
 let MYPERM={};
+function permOwnerOnly(k){return PERM_OWNER_ONLY.indexOf(k)>-1;}
 function can(k){
  if(!profile)return false;
- if(profile.role==='owner')return true;
+ const owner=profile.role==='owner';
+ if(owner){
+  if(permOwnerOnly(k))return true;
+  return MYPERM[k]!==false;
+ }
+ if(permOwnerOnly(k))return false;
  if(k==='price.edit')return !!MYPERM['price.edit'];
- for(const d of PERM_DANGER){if(d[0]===k)return false;}
  return MYPERM[k]!==false;
 }
-function permDeny(msg){
- alert(msg||'الصلاحية دي مش متاحة لحسابك. كلم المالك.');
- return false;
-}
+function permDeny(msg){alert(msg||'الصلاحية دي مش متاحة لحسابك. كلم المالك.');return false;}
 async function loadMyPerms(){
  MYPERM={};
  if(!me)return;
@@ -368,39 +434,48 @@ async function loadMyPerms(){
 async function permsScreen(back){
  if(!profile||profile.role!=='owner'){permDeny('الشاشة دي للمالك بس.');return;}
  const [{data:profs},{data:rows}]=await Promise.all([
-  sb.from('pest_profiles').select('user_id,role,display_name,truck_id').order('display_name'),
+  sb.from('pest_profiles').select('user_id,role,display_name').order('role'),
   sb.from('pest_rep_perms').select('user_id,perms,price_edit')]);
+ const RL={owner:'المالك',storekeeper:'مخزن',sales:'مندوب'};
+ const users=(profs||[]).slice().sort((a,b)=>(a.role==='owner'?-1:(b.role==='owner'?1:0)));
  const PM={};(rows||[]).forEach(r=>{PM[r.user_id]=Object.assign({},r.perms||{});if(r.price_edit!=null)PM[r.user_id]['price.edit']=!!r.price_edit;});
- const RL={owner:'المالك',storekeeper:'مشرف المخزن',sales:'مندوب'};
- const staff=(profs||[]).filter(p=>p.role!=='owner');
- const tn={};(trucks||[]).forEach(t=>{tn[t.id]=t.name;});
- const sw=(u,k,on)=>`<label class="psw"><input type="checkbox" class="pck" data-u="${u}" data-k="${k}" ${on?'checked':''}><span>${esc((PERMS.find(x=>x[0]===k)||[,''])[1])}</span></label>`;
+ const cell=(u,it)=>{
+  if(!it[2])return '<td class="pmx na">—</td>';
+  const m=PM[u.user_id]||{}, owner=u.role==='owner';
+  const locked=permOwnerOnly(it[2]);
+  let on;
+  if(owner)on=locked?true:(m[it[2]]!==false);
+  else on=locked?false:(it[2]==='price.edit'?!!m[it[2]]:m[it[2]]!==false);
+  const dis=(owner&&locked)||(!owner&&locked)?'disabled':'';
+  return `<td class="pmx${locked?' lk':''}"><input type="checkbox" class="pmc" data-u="${u.user_id}" data-k="${it[2]}" ${on?'checked':''} ${dis}></td>`;
+ };
+ const head=users.map(u=>`<th>${esc(u.display_name||RL[u.role]||'مستخدم')}<div class="cph">${esc(RL[u.role]||u.role)}</div></th>`).join('');
+ const body=PERM_GROUPS.map(g=>`<tr class="pg"><td colspan="${users.length+2}">${esc(g[0])}</td></tr>`+g[1].map(it=>`<tr><td class="pn">${it[0]}</td><td class="pl2">${esc(it[1])}${it[3]?' <span class="warnmark">⚠️</span>':''}${PERM_NEW.indexOf(it[2])>-1?' <span class="newmark">جديد</span>':''}</td>${users.map(u=>cell(u,it)).join('')}</tr>`).join('')).join('');
  shell('الصلاحيات',`<button class="back" id="bk">→ رجوع</button>
- ${staff.length?'':'<div class="card"><p class="small">مفيش مستخدمين غير المالك. ضيف مستخدم الأول (مشرف مخزن أو مندوب) وبعدها تظبط صلاحياته من هنا.</p></div>'}
- ${staff.map(p=>{const m=PM[p.user_id]||{};const on=k=>k==='price.edit'?!!m[k]:m[k]!==false;
-  return `<div class="card pcard" data-u="${p.user_id}">
-   <h2>${esc(p.display_name||'مستخدم')}</h2>
-   <p class="small" style="margin-bottom:8px">${esc(RL[p.role]||p.role)}${p.truck_id&&tn[p.truck_id]?' · '+esc(tn[p.truck_id]):''}</p>
-   ${PERMS.map(x=>sw(p.user_id,x[0],on(x[0]))).join('')}
-   <div class="msg ok" style="margin-top:10px;font-size:12.5px">مقفول للمالك دايمًا: ${PERM_DANGER.map(d=>d[1]).join(' · ')}</div>
-   <button class="big go psave" data-u="${p.user_id}" style="width:100%;margin-top:8px">احفظ صلاحيات ${esc(p.display_name||'')}</button>
-   <div class="pm" id="pm-${p.user_id}"></div>
-  </div>`;}).join('')}
- <div class="card"><button class="back" id="pmatrix" style="width:100%">📋 شوف جدول الصلاحيات الثابت (للمراجعة)</button></div>`);
+ <div class="card">
+  <p class="small" style="margin-bottom:8px">٧٤ بند في ١١ مجموعة. علّم اللي كل مستخدم يقدر يعمله. البنود اللي عليها ⚠️ ممنوعة على السيرفر كمان، مش في الشاشة بس. اللي مكتوب عليه «جديد» مقفول للمالك لحد ما شاشتها تتبني.</p>
+  <div style="overflow:auto"><table class="pmt"><tr><th>#</th><th>البند</th>${head}</tr>${body}</table></div>
+  <button class="big go" id="pmsave" style="width:100%;margin-top:12px">احفظ الصلاحيات</button>
+  <div id="pmmsg"></div>
+ </div>`);
  document.getElementById('bk').onclick=back;
- const mx=document.getElementById('pmatrix'); if(mx)mx.onclick=()=>permMatrix(back);
- document.querySelectorAll('.psave').forEach(b=>{
-  b.onclick=async()=>{
-   const u=b.dataset.u, card=document.querySelector('.pcard[data-u="'+u+'"]');
-   const obj={};
-   card.querySelectorAll('.pck').forEach(c=>{obj[c.dataset.k]=!!c.checked;});
-   b.disabled=true;
-   const {error}=await sb.from('pest_rep_perms').upsert({user_id:u,perms:obj,price_edit:!!obj['price.edit'],updated_at:new Date().toISOString()},{onConflict:'user_id'});
-   b.disabled=false;
-   document.getElementById('pm-'+u).innerHTML=error?('<div class="msg err">ما اتحفظتش: '+esc(error.message)+'</div>'):'<div class="msg ok">اتحفظت ✔ هتطبق عليه أول ما يفتح البرنامج</div>';
-   if(!error){try{const nm=(card.querySelector('h2')||{}).textContent||'';await auditLog('perms',null,{user:nm,on:Object.keys(obj).filter(k=>obj[k])});}catch(e){}}
-  };
- });
+ document.getElementById('pmsave').onclick=async()=>{
+  const btn=document.getElementById('pmsave'), msg=document.getElementById('pmmsg');
+  btn.disabled=true; btn.textContent='بيحفظ…';
+  const byUser={};
+  document.querySelectorAll('.pmc').forEach(c=>{const u=c.dataset.u;byUser[u]=byUser[u]||{};byUser[u][c.dataset.k]=!!c.checked;});
+  let bad='';
+  for(const u of Object.keys(byUser)){
+   const p=byUser[u];
+   const {error}=await sb.from('pest_rep_perms').upsert({user_id:u,perms:p,price_edit:!!p['price.edit'],updated_at:new Date().toISOString()},{onConflict:'user_id'});
+   if(error)bad=error.message;
+  }
+  btn.disabled=false; btn.textContent='احفظ الصلاحيات';
+  if(bad){msg.innerHTML='<div class="msg err">ما اتحفظش: '+esc(bad)+'</div>';return;}
+  msg.innerHTML='<div class="msg ok">اتحفظت صلاحيات '+Object.keys(byUser).length+' مستخدم ✔ بتطبق فورًا عليهم.</div>';
+  try{await auditLog('perms',null,{users:Object.keys(byUser).length});}catch(e){}
+  await loadMyPerms();
+ };
 }
 
 function homeBtn(ic,title,sub,fn,big,badge){
