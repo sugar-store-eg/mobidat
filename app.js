@@ -302,12 +302,115 @@ function shell(title,bodyHTML){
   __vm.onclick=()=>{const l=document.documentElement.classList.toggle('vm-list');try{localStorage.setItem('pest_vm',l?'list':'grid');}catch(e){};__vm.innerHTML=l?IC('☰'):IC('▦');};}
  if(window.__TABS)addTabs(window.__TABS,false); else if(profile)addTabs(defaultTabs(),false);
 }
+/* ---------- الصلاحيات: قايمة واحدة بتحكم الشاشات والأزرار ---------- */
+const PERMS=[
+ ['sale.create','إنشاء فاتورة بيع'],
+ ['price.edit','تعديل سعر الصنف في الفاتورة'],
+ ['collect.payment','تسجيل تحصيل من عميل'],
+ ['cash.close','تقفيل اليوم وتسليم كاش العربية'],
+ ['orders.view','طلبات العملاء'],
+ ['invoices.view','الفواتير'],
+ ['stock.view','أرصدة المخزن والعربيات'],
+ ['stock.in','توريد للمخزن'],
+ ['stock.load','تحميل عربية من المخزن'],
+ ['stock.ret','مرتجع من عربية'],
+ ['customers.view','العملاء وكشف الحساب والمديونية'],
+ ['suppliers.view','الموردين والمشتريات'],
+ ['expenses.add','تسجيل مصروف'],
+ ['reports.view','التقارير والأرباح'],
+ ['payroll.view','المرتبات'],
+ ['tasks.view','المهام والملاحظات'],
+ ['audit.view','سجل التغييرات']
+];
+const PERM_DANGER=[
+ ['cost.view','شوفة أسعار الشراء والتكلفة والربح'],
+ ['price.base','تغيير أسعار الأصناف الأساسية'],
+ ['data.delete','مسح حركات أو بيانات'],
+ ['backup','نسخة احتياطية من كل البيانات'],
+ ['perms.manage','تعديل صلاحيات المستخدمين'],
+ ['users.manage','إضافة أو حذف مستخدمين']
+];
+const PERM_BY_LABEL={
+ 'بيع جديد':'sale.create','تحصيل':'collect.payment','تحصيل فلوس':'collect.payment','تقفيل اليوم':'cash.close',
+ 'الأوردرات':'orders.view','طلبات العملاء':'orders.view',
+ 'الفواتير':'invoices.view',
+ 'الأرصدة':'stock.view','بضاعة عربيتي':'stock.view',
+ 'توريد للمخزن':'stock.in',
+ 'تحميل عربية':'stock.load','المرتجع':'stock.ret','المرتجع المتوقع':'stock.ret',
+ 'الموردين':'suppliers.view',
+ 'المصروفات':'expenses.add',
+ 'المديونية':'customers.view','كشف حساب عميل':'customers.view','عملاء المناديب':'customers.view','عملاء متأخرين':'customers.view',
+ 'التقارير':'reports.view','ملخص اليوم':'reports.view','أرباح الأصناف':'reports.view',
+ 'المرتبات':'payroll.view','مرتبي':'payroll.view',
+ 'المهام':'tasks.view','مهام المالك':'tasks.view',
+ 'السجل':'audit.view'
+};
+let MYPERM={};
+function can(k){
+ if(!profile)return false;
+ if(profile.role==='owner')return true;
+ if(k==='price.edit')return !!MYPERM['price.edit'];
+ for(const d of PERM_DANGER){if(d[0]===k)return false;}
+ return MYPERM[k]!==false;
+}
+function permDeny(msg){
+ alert(msg||'الصلاحية دي مش متاحة لحسابك. كلم المالك.');
+ return false;
+}
+async function loadMyPerms(){
+ MYPERM={};
+ if(!me)return;
+ try{
+  const {data}=await sb.from('pest_rep_perms').select('perms,price_edit').eq('user_id',me.id).maybeSingle();
+  if(data){MYPERM=Object.assign({},data.perms||{});if(data.price_edit!=null)MYPERM['price.edit']=!!data.price_edit;}
+ }catch(e){}
+}
+async function permsScreen(back){
+ if(!profile||profile.role!=='owner'){permDeny('الشاشة دي للمالك بس.');return;}
+ const [{data:profs},{data:rows}]=await Promise.all([
+  sb.from('pest_profiles').select('user_id,role,display_name,truck_id').order('display_name'),
+  sb.from('pest_rep_perms').select('user_id,perms,price_edit')]);
+ const PM={};(rows||[]).forEach(r=>{PM[r.user_id]=Object.assign({},r.perms||{});if(r.price_edit!=null)PM[r.user_id]['price.edit']=!!r.price_edit;});
+ const RL={owner:'المالك',storekeeper:'مشرف المخزن',sales:'مندوب'};
+ const staff=(profs||[]).filter(p=>p.role!=='owner');
+ const tn={};(trucks||[]).forEach(t=>{tn[t.id]=t.name;});
+ const sw=(u,k,on)=>`<label class="psw"><input type="checkbox" class="pck" data-u="${u}" data-k="${k}" ${on?'checked':''}><span>${esc((PERMS.find(x=>x[0]===k)||[,''])[1])}</span></label>`;
+ shell('الصلاحيات',`<button class="back" id="bk">→ رجوع</button>
+ ${staff.length?'':'<div class="card"><p class="small">مفيش مستخدمين غير المالك. ضيف مستخدم الأول (مشرف مخزن أو مندوب) وبعدها تظبط صلاحياته من هنا.</p></div>'}
+ ${staff.map(p=>{const m=PM[p.user_id]||{};const on=k=>k==='price.edit'?!!m[k]:m[k]!==false;
+  return `<div class="card pcard" data-u="${p.user_id}">
+   <h2>${esc(p.display_name||'مستخدم')}</h2>
+   <p class="small" style="margin-bottom:8px">${esc(RL[p.role]||p.role)}${p.truck_id&&tn[p.truck_id]?' · '+esc(tn[p.truck_id]):''}</p>
+   ${PERMS.map(x=>sw(p.user_id,x[0],on(x[0]))).join('')}
+   <div class="msg ok" style="margin-top:10px;font-size:12.5px">مقفول للمالك دايمًا: ${PERM_DANGER.map(d=>d[1]).join(' · ')}</div>
+   <button class="big go psave" data-u="${p.user_id}" style="width:100%;margin-top:8px">احفظ صلاحيات ${esc(p.display_name||'')}</button>
+   <div class="pm" id="pm-${p.user_id}"></div>
+  </div>`;}).join('')}
+ <div class="card"><button class="back" id="pmatrix" style="width:100%">📋 شوف جدول الصلاحيات الثابت (للمراجعة)</button></div>`);
+ document.getElementById('bk').onclick=back;
+ const mx=document.getElementById('pmatrix'); if(mx)mx.onclick=()=>permMatrix(back);
+ document.querySelectorAll('.psave').forEach(b=>{
+  b.onclick=async()=>{
+   const u=b.dataset.u, card=document.querySelector('.pcard[data-u="'+u+'"]');
+   const obj={};
+   card.querySelectorAll('.pck').forEach(c=>{obj[c.dataset.k]=!!c.checked;});
+   b.disabled=true;
+   const {error}=await sb.from('pest_rep_perms').upsert({user_id:u,perms:obj,price_edit:!!obj['price.edit'],updated_at:new Date().toISOString()},{onConflict:'user_id'});
+   b.disabled=false;
+   document.getElementById('pm-'+u).innerHTML=error?('<div class="msg err">ما اتحفظتش: '+esc(error.message)+'</div>'):'<div class="msg ok">اتحفظت ✔ هتطبق عليه أول ما يفتح البرنامج</div>';
+   if(!error){try{const nm=(card.querySelector('h2')||{}).textContent||'';await auditLog('perms',null,{user:nm,on:Object.keys(obj).filter(k=>obj[k])});}catch(e){}}
+  };
+ });
+}
+
 function homeBtn(ic,title,sub,fn,big,badge){
  const b=document.createElement('button'); b.className='tile';
  const g=ico(ic);
  const _sb=sub?esc(String(sub).replace(/<[^>]*>/g,'')):'';
  b.innerHTML=`<span class="ic2">${g?('<svg viewBox="0 0 24 24">'+g+'</svg>'):''}</span><span class="tt"><b>${title}</b>${_sb?'<small>'+_sb+'</small>':''}</span>${(badge>0)?`<span class="bdg">${badge}</span>`:''}`;
  if(sub)b.title=_sb;
+ const __pk=PERM_BY_LABEL[String(title).replace(/<[^>]*>/g,'').trim()];
+ if(__pk){b.dataset.perm=__pk;if(!can(__pk))b.style.display='none';}
  b.onclick=()=>{loadBar();fn();}; return b;
 }
 function signOutNow(){sb.auth.signOut().then(()=>location.reload());}
@@ -369,6 +472,7 @@ function defaultTabs(){
  {ic:'🚪',label:'خروج',fn:signOutNow}];
 }
 function addTabs(items,hl){
+ items=(items||[]).filter(t=>{const k=PERM_BY_LABEL[String(t.label||'').trim()];return !k||can(k);});
  const old=document.querySelector('.tabbar'); if(old)old.remove();
  window.__TABS=items;
  const bar=document.createElement('div'); bar.className='tabbar';
@@ -401,7 +505,8 @@ async function truckCash(truckId,uid,day){
  const cash=(+v.paid_cash||0)+coll.cash, wallet=(+v.paid_wallet||0)+coll.wallet, instapay=(+v.paid_instapay||0)+coll.instapay;
  return {cash:cash,wallet:wallet,instapay:instapay,total:cash+wallet+instapay};
 }
-async function closeDay(back){
+async function closeDay(back){ if(!can('cash.close')){permDeny();return;}
+
  const day=cairoDay(new Date());
  const ex=await truckCash(profile.truck_id,me.id,day);
  const [{data:old},{data:chk}]=await Promise.all([
@@ -882,7 +987,8 @@ async function waOrder(back){
   render();
  };
 }
-async function saleNew(preset){
+async function saleNew(preset){ if(!can('sale.create')){permDeny();return;}
+
  const {data:__stk}=await sb.from('pest_v_truck_stock').select('product_id,qty').eq('truck_id',profile.truck_id);
  const HAVE={};(__stk||[]).forEach(r=>{HAVE[r.product_id]=+r.qty||0;});
  const AVAILP=products.filter(p=>(HAVE[p.id]||0)>0.0001);
@@ -923,7 +1029,7 @@ async function saleNew(preset){
  const custHidden=document.getElementById('f-cust');
  if(copts.length)custHidden.value=copts[0].v;
  let CP={},CANDISC=0,CANPRICE=false;
- try{const {data:__pm}=await sb.from('pest_rep_perms').select('price_edit').eq('user_id',me.id).maybeSingle();CANPRICE=!!(__pm&&__pm.price_edit);}catch(e){}
+ CANPRICE=can('price.edit');
  const effPrice=pid=>{const b=+((products.find(x=>x.id===pid)||{}).price||0);if(CP[pid]!=null)return +CP[pid];return Math.round(b*(1-(+CANDISC||0)/100)*100)/100;};
  const loadCust=async cid=>{CP={};CANDISC=0;const c=(customers||[]).find(x=>x.id===cid);if(c)CANDISC=+c.discount_pct||0;
   try{const {data:rows}=await sb.from('pest_customer_prices').select('product_id,price').eq('customer_id',cid);(rows||[]).forEach(r=>{CP[r.product_id]=+r.price;});}catch(e){}};
@@ -1261,7 +1367,8 @@ async function saleDone(invId,back){
  dn.appendChild(homeBtn('🏠','الرئيسية','',homeBack));
 }
 
-async function collect(back){
+async function collect(back){ if(!can('collect.payment')){permDeny();return;}
+
  const {data:bals}=await sb.from('pest_v_customer_balance').select('*').order('name');
  shell('المندوب',`<button class="back" id="bk">→ رجوع</button>
  <div class="card"><h2>تحصيل فلوس من عميل</h2>
@@ -1336,7 +1443,8 @@ async function myToday(back){
 }
 
 /* ---------------- ORDERS ---------------- */
-async function ordersPage(back){
+async function ordersPage(back){ if(!can('orders.view')){permDeny();return;}
+
  let qry=sb.from('pest_orders').select('*, pest_customers(name,phone), pest_trucks(name), pest_order_items(id,product_id,qty,unit_price,pest_products(name,unit,pack_qty)), pest_invoices(invoice_no,total,paid_amount,payment_type,pay_method)').eq('status','open').order('created_at',{ascending:false});
  if(profile.role==='sales'&&profile.truck_id)qry=qry.eq('truck_id',profile.truck_id);
  let dq=sb.from('pest_orders').select('*, pest_customers(name,phone), pest_trucks(name), pest_invoices(id,invoice_no,total,paid_amount,payment_type,pay_method,delivered)').eq('status','done').not('invoice_id','is',null).order('created_at',{ascending:false}).limit(80);
@@ -1403,7 +1511,8 @@ function dueTxt(d){
  if(Math.abs(v)<0.005)return 'الحساب مظبوط';
  return v>0?('عليك للمورد '+money(v)):('ليه عندك '+money(-v));
 }
-async function suppliersPage(back){
+async function suppliersPage(back){ if(!can('suppliers.view')){permDeny();return;}
+
  const {data}=await sb.from('pest_v_supplier_balance').select('*').order('name');
  const list=data||[];
  const __mn=((await sb.from('pest_suppliers').select('id,is_main')).data||[]).filter(x=>x.is_main).map(x=>x.id);
@@ -1924,7 +2033,10 @@ async function renderLoadedList(host,truckId,truckName){
   return `<tr><td>${esc(p.name||'صنف')}${isX?' <span class="cph" style="color:var(--accInk);font-weight:800">زيادة</span>':''}</td><td>${fmt(r.qty)} ${esc(p.unit||'')}</td><td>${fmt(pr)}</td><td>${fmt(lt)}</td></tr>`;}).join('');
  host.innerHTML='<h2>اللي اتحمّل النهاردة'+(truckName?' — '+esc(truckName):'')+'</h2>'+(rows.length?`<table><tr><th>الصنف</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr>${trs}<tr><td colspan="3"><b>إجمالي المحمّل</b></td><td><b>${money(tot)}</b></td></tr></table><p class="small" style="margin-top:6px">السعر هو سعر البيع الحالي للصنف.</p>`:'<p class="small">لسه ما اتحمّلش حاجة النهاردة على العربية دي.</p>');
 }
-async function moveStock(kind,back,fixedTruck){
+async function moveStock(kind,back,fixedTruck){ if(kind==='win'&&!can('stock.in')){permDeny();return;}
+ if(kind==='load'&&!can('stock.load')){permDeny();return;}
+ if(kind==='ret'&&!can('stock.ret')){permDeny();return;}
+
  const ft=(kind==='load'||kind==='ret')&&fixedTruck?trucks.find(t=>t.id===fixedTruck):null;
  const ftName=ft?ft.name:'';
  const ftCol=(function(){const i=trucks.findIndex(t=>t.id===fixedTruck);return ['var(--g)','var(--accInk)','#1d4ed8','#7c3aed'][(i<0?0:i)%4];})();
@@ -2220,7 +2332,8 @@ async function expirySoon(back){
  </div>`);
  document.getElementById('bk').onclick=back;
 }
-async function storeStocks(back){
+async function storeStocks(back){ if(!can('stock.view')){permDeny();return;}
+
  const [{data:ws},{data:ts},{data:ps},{data:lds},{data:sls},{data:rts},{data:bys},{data:sps}]=await Promise.all([
  sb.from('pest_v_warehouse_stock').select('*').order('name'),
  sb.from('pest_v_truck_stock').select('*').order('name'),
@@ -2522,7 +2635,8 @@ async function deliverInvoice(invId){
  }catch(e){}
  return {ok:true};
 }
-async function invoicesByDay(back){
+async function invoicesByDay(back){ if(!can('invoices.view')){permDeny();return;}
+
  let q=sb.from('pest_invoices').select('id,invoice_no,total,paid_amount,payment_type,pay_method,created_at,truck_id,delivered,canceled,pest_customers(name),pest_trucks(name)').order('created_at',{ascending:false}).limit(500);
  if(profile.role==='sales'&&profile.truck_id)q=q.eq('truck_id',profile.truck_id);
  const {data,error}=await q;
@@ -3039,7 +3153,8 @@ const AUD_GROUPS=[
  {k:'items',label:'أصناف',tbl:['pest_products']},
  {k:'team',label:'الفريق',tbl:['pest_employees','pest_payroll_pays','pest_payroll_advances','pest_profiles','pest_rep_perms','pest_trucks']}
 ];
-async function ownerAudit(back,mode){
+async function ownerAudit(back,mode){ if(!can('audit.view')){permDeny();return;}
+
  const STORE=mode==='store';
  const SRC=STORE?'pest_audit_store':'pest_audit_log';
  const PAGE=200;
@@ -3114,7 +3229,8 @@ async function ownerAudit(back,mode){
 /* ---------------- TASKS (مهام) ---------------- */
 const STL={sent:'أُرسلت',read:'اتقرت',done:'اتعملت'};
 function tgtLabel(t){return t==='store'?'المخزن':((trucks.find(x=>x.id===t)||{}).name||'عربية');}
-async function tasksPage(back){
+async function tasksPage(back){ if(!can('tasks.view')){permDeny();return;}
+
  const isOwner=profile.role==='owner';
  const canTargets=isOwner?[{v:'store',label:'المخزن'}].concat(trucks.map(t=>({v:t.id,label:t.name}))):trucks.map(t=>({v:t.id,label:t.name}));
  let q=sb.from('pest_tasks').select('*').order('created_at',{ascending:false}).limit(60);
@@ -3153,7 +3269,8 @@ async function tasksPage(back){
  tasksPage(back);
  };
 }
-async function staffTasks(back){
+async function staffTasks(back){ if(!can('tasks.view')){permDeny();return;}
+
  const {data:all}=await sb.from('pest_tasks').select('*').eq('kind','task').neq('status','done').order('created_at',{ascending:false});
  const rows=(all||[]).filter(r=>r.created_by!==me.id);
  shell('مهام من المالك',`<button class="back" id="bk">→ رجوع</button>
@@ -3296,7 +3413,8 @@ async function payrollLoad(){
  return {emps:emps||[],advs:advs||[],pays:pays||[]};
 }
 
-async function payrollHome(back){
+async function payrollHome(back){ if(!can('payroll.view')){permDeny();return;}
+
  const {emps,advs,pays}=await payrollLoad();
  const mk=monthKey();
  const advM={},payM={};
@@ -3441,7 +3559,8 @@ async function empEdit(emp,back){
  };
 }
 
-async function myPayroll(back){
+async function myPayroll(back){ if(!can('payroll.view')){permDeny();return;}
+
  const {data:emp}=await sb.from('pest_employees').select('*').eq('user_id',me.id).maybeSingle();
  if(!emp){
  shell('مرتبي',`<button class="back" id="bk">→ رجوع</button>
@@ -4231,7 +4350,8 @@ async function cashBox(back){
 
 const EXPCAT=[['fuel','⛽ بنزين'],['maint','🔧 صيانة'],['transport','🚚 نقل وشحن'],['office','🏢 مكتب'],['salary','💵 مرتبات'],['other','📦 أخرى']];
 function expCatName(k){const f=EXPCAT.find(x=>x[0]===k);return f?f[1]:'📦 أخرى';}
-async function expensesPage(back){
+async function expensesPage(back){ if(!can('expenses.add')){permDeny();return;}
+
  const {data:rows,error}=await sb.from('pest_expenses').select('*, pest_trucks(name)').order('day',{ascending:false}).order('created_at',{ascending:false}).limit(200);
  const list=rows||[];
  const today=cairoDay(new Date());
@@ -4397,7 +4517,7 @@ async function ownerHome(){
  gbtn('⚙️','الإعدادات','المظهر والنسخة الاحتياطية',[
   {ic:'📥',label:'استيراد أسعار وبضاعة',fn:()=>bulkImport(ownerHome)},
   {ic:'🏢',label:'إعدادات الشركة',fn:()=>companySettings(ownerHome)},
-  {ic:'🔐',label:'مصفوفة الصلاحيات',fn:()=>permMatrix(ownerHome)},
+  {ic:'🔐',label:'صلاحيات المستخدمين',fn:()=>permsScreen(ownerHome)},
   {ic:'🔑',label:'كلمة السر',fn:()=>passwordScreen(ownerHome)},
   {ic:'🎨',label:'المظهر',fn:()=>themeScreen(ownerHome)},
   {ic:'🖨️',label:'معاينة الفاتورة',fn:()=>receiptPreview(ownerHome)},
@@ -4462,7 +4582,8 @@ async function ownerRoster(back){
  };
  document.getElementById('rs-q').oninput=draw;draw();
 }
-async function ownerCredit(back){
+async function ownerCredit(back){ if(!can('customers.view')){permDeny();return;}
+
  const {data:cb}=await sb.from('pest_v_customer_balance').select('*').gt('balance',0).order('balance',{ascending:false});
  const tot=(cb||[]).reduce((t,c)=>t+ +c.balance,0);
  shell('المالك',`<button class="back" id="bk">→ رجوع</button>
@@ -4601,6 +4722,7 @@ async function boot(){
  const {data:p}=await sb.from('pest_profiles').select('*').eq('user_id',session.user.id).single();
  if(!p){await sb.auth.signOut();loginPick();return;}
  me=session.user; profile=p;
+ await loadMyPerms();
  await reloadRefs();
  if(p.role==='sales')saleNew(salesHome);
  else if(p.role==='storekeeper')storeHome();
