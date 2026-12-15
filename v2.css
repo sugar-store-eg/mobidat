@@ -776,3 +776,17 @@ html[dir="rtl"] .drwpanel{transform:translateX(100%)}
 .psw input::after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:.16s;box-shadow:0 1px 2px rgba(0,0,0,.2)}
 .psw input:checked::after{left:21px}
 .pcard h2{font-size:16px}
+
+/* --- مصفوفة الصلاحيات --- */
+.pmt{width:100%;border-collapse:collapse;font-size:13px;min-width:520px}
+.pmt th{background:var(--gl);color:var(--gd);font-size:12.5px;padding:8px 6px;border-bottom:2px solid var(--line);white-space:nowrap}
+.pmt td{padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
+.pmt tr.pg td{background:#eef3ef;font-weight:800;color:var(--gd);font-size:13px;padding:8px 6px}
+.pmt td.pn{color:var(--gray);font-size:12px;text-align:center;width:28px}
+.pmt td.pl2{text-align:right}
+.pmt td.pmx{text-align:center;width:64px}
+.pmt td.pmx input{width:20px;height:20px;accent-color:var(--g);cursor:pointer}
+.pmt td.pmx input:disabled{opacity:.55;cursor:not-allowed}
+.pmt td.pmx.na{color:#b9c4bd}
+.warnmark{font-size:11px}
+.newmark{background:var(--accBg,#fff4e0);color:#8a4b00;font-size:10.5px;font-weight:800;padding:1px 5px;border-radius:6px}
