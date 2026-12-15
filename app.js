@@ -79,7 +79,113 @@ const LOGO_PNG='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAABQCAYAAACOEf
 const LOGO=`<svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="lqg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1C8A7D"/><stop offset="1" stop-color="#0B4A45"/></linearGradient></defs><rect width="48" height="48" rx="13" fill="url(#lqg)"/><path d="M24 9.6c0 0 9.7 10.4 9.7 16.4a9.7 9.7 0 0 1-19.4 0C14.3 20 24 9.6 24 9.6z" fill="#FFFFFF"/><path d="M24 19.4c3.6 3 5 5.7 5 8.2a5 5 0 1 1-10 0c0-2.5 1.4-5.2 5-8.2z" fill="#0B4A45" opacity=".24"/><circle cx="34.6" cy="13.4" r="2.5" fill="#E3B671"/></svg>`;
 
 /* searchable picker: opts=[{v,label,sub}], writes picked value into hidden input, calls onPick */
-function picker(hidden, opts, onPick, placeholder){
+function quickAddAllowed(kind){
+ if(!profile)return false;
+ if(kind==='customer')return !!(can('sale.create')||can('collect.payment')||profile.role==='owner');
+ if(kind==='supplier')return profile.role==='owner'||can('suppliers.view');
+ if(kind==='product')return can('products.manage');
+ if(kind==='truck')return profile.role==='owner';
+ return false;
+}
+function quickAddLabel(kind){return kind==='customer'?'عميل جديد':(kind==='supplier'?'مورد جديد':(kind==='product'?'صنف جديد':'عربية جديدة'));}
+
+function openQuickAdd(kind,wrap){
+ if(kind==='customer'){
+  openNewCustomer({from:'picker',onSaved:(c,dup)=>wrap.addOption({v:c.id,label:c.name,sub:c.phone||''})});
+  return;
+ }
+ if(kind==='product'){openNewProduct({from:'picker',onSaved:async p=>{if(products&&!products.find(x=>x.id===p.id))products.push(p);wrap.addOption({v:p.id,label:p.name,sub:p.unit||''});}});return;}
+ if(kind==='supplier'){openSimpleAdd({title:'مورد جديد',fields:[{k:'name',label:'اسم المورد',req:true},{k:'phone',label:'التليفون (اختياري)'}],table:'pest_suppliers',from:'picker',onSaved:r=>wrap.addOption({v:r.id,label:r.name,sub:r.phone||''})});return;}
+ if(kind==='truck'){openSimpleAdd({title:'عربية جديدة',fields:[{k:'name',label:'اسم العربية',req:true}],table:'pest_trucks',from:'picker',onSaved:r=>wrap.addOption({v:r.id,label:r.name,sub:''})});return;}
+}
+
+function openSimpleAdd(o){
+ const ov=document.createElement('div'); ov.className='pk-overlay';
+ ov.innerHTML=`<div class="pk-head"><b style="font-size:17px">${esc(o.title)}</b><button type="button" class="pk-x">✕</button></div>
+ <div class="nc-body">
+ ${o.fields.map(f=>`<label>${esc(f.label)}${f.req?' <span style="color:#c00">*</span>':''}</label><input data-k="${f.k}" ${f.k==='phone'?'inputmode="tel"':''}>`).join('')}
+ <div id="qa-msg"></div>
+ <button class="big go" id="qa-save" style="margin-top:10px">احفظ</button>
+ <button class="big" id="qa-cancel" style="margin-top:8px;background:var(--card);color:var(--ink);border:1.5px solid var(--line)">إلغاء</button>
+ </div>`;
+ document.body.appendChild(ov);
+ const msg=ov.querySelector('#qa-msg'), btn=ov.querySelector('#qa-save');
+ const close=()=>ov.remove();
+ ov.querySelector('.pk-x').onclick=close; ov.querySelector('#qa-cancel').onclick=close;
+ btn.onclick=async()=>{
+  const vals={};
+  for(const f of o.fields){const el=ov.querySelector('input[data-k="'+f.k+'"]');vals[f.k]=(el.value||'').trim();}
+  for(const f of o.fields){if(f.req&&!vals[f.k]){msg.innerHTML=`<div class="msg err">${esc(f.label)} مطلوب.</div>`;return;}}
+  btn.disabled=true;btn.textContent='بيتحفظ...';
+  try{
+   const ins={};o.fields.forEach(f=>{if(vals[f.k])ins[f.k]=vals[f.k];});
+   if(o.table==='pest_suppliers'||o.table==='pest_trucks')ins.active=true;
+   const {data,error}=await sb.from(o.table).insert(ins).select().single();
+   if(error){msg.innerHTML=`<div class="msg err">ما اتحفظش: ${esc(error.message)}</div>`;btn.disabled=false;btn.textContent='احفظ';return;}
+   try{await sb.from('pest_audit_log').insert({action:'quick_add',actor:me.id,actor_name:(profile&&profile.display_name)||'',details:{op:'insert',tbl:o.table,row_id:data.id,after:ins,from:o.from||'picker'}});}catch(e){}
+   close(); if(o.onSaved)o.onSaved(data);
+  }catch(e){msg.innerHTML='<div class="msg err">حصلت مشكلة — جرب تاني.</div>';btn.disabled=false;btn.textContent='احفظ';}
+ };
+ setTimeout(()=>{const f=ov.querySelector('input');if(f)f.focus();},120);
+}
+
+function openNewProduct(o){
+ const opts=o||{};
+ const ov=document.createElement('div'); ov.className='pk-overlay';
+ ov.innerHTML=`<div class="pk-head"><b style="font-size:17px">+ صنف جديد</b><button type="button" class="pk-x">✕</button></div>
+ <div class="nc-body">
+ <label>اسم الصنف <span style="color:#c00">*</span></label><input id="np-name" placeholder="اسم الصنف زي ما هو في الشرا">
+ <label>الوحدة</label><input id="np-unit" value="عبوة" placeholder="عبوة / لتر / كجم">
+ <div style="display:flex;gap:8px">
+  <div style="flex:1"><label>سعر الشراء</label><input id="np-buy" type="number" min="0" step="0.25" inputmode="decimal" placeholder="—"></div>
+  <div style="flex:1"><label>سعر البيع</label><input id="np-sell" type="number" min="0" step="0.5" inputmode="decimal" placeholder="—"></div>
+ </div>
+ <div style="display:flex;gap:8px">
+  <div style="flex:1"><label>الحد الأدنى</label><input id="np-low" type="number" min="0" step="1" inputmode="numeric" placeholder="اختياري"></div>
+  <div style="flex:1"><label>عبوات/كرتونة</label><input id="np-pack" type="number" min="0" step="1" inputmode="numeric" placeholder="اختياري"></div>
+ </div>
+ <label>الكارت</label>
+ <select id="np-card"><option value="pesticide">مبيدات</option><option value="fertilizer">مخصبات</option></select>
+ <div id="np-msg"></div>
+ <button class="big go" id="np-save" style="margin-top:10px">احفظ الصنف</button>
+ <button class="big" id="np-cancel" style="margin-top:8px;background:var(--card);color:var(--ink);border:1.5px solid var(--line)">إلغاء</button>
+ </div>`;
+ document.body.appendChild(ov);
+ const msg=ov.querySelector('#np-msg'), btn=ov.querySelector('#np-save');
+ const close=()=>ov.remove();
+ ov.querySelector('.pk-x').onclick=close; ov.querySelector('#np-cancel').onclick=close;
+ const norm=s=>String(s||'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/\s+/g,' ').trim();
+ btn.onclick=async()=>{
+  const name=ov.querySelector('#np-name').value.trim();
+  const unit=ov.querySelector('#np-unit').value.trim()||'عبوة';
+  const buy=ov.querySelector('#np-buy').value, sell=ov.querySelector('#np-sell').value;
+  const low=ov.querySelector('#np-low').value, pack=ov.querySelector('#np-pack').value;
+  const card=ov.querySelector('#np-card').value;
+  if(!name){msg.innerHTML='<div class="msg err">اسم الصنف مطلوب.</div>';return;}
+  btn.disabled=true;btn.textContent='بيتحفظ...';
+  try{
+   const {data:all}=await sb.from('pest_products').select('id,name');
+   const dup=(all||[]).find(x=>norm(x.name)===norm(name));
+   if(dup){msg.innerHTML=`<div class="msg warn">فيه صنف بنفس الاسم بالفعل: <b>${esc(dup.name)}</b>. مش هينضاف مكرر.</div>`;btn.disabled=false;btn.textContent='احفظ الصنف';return;}
+   const row={name,unit,price:(sell===''?0:+sell),active:true,card,price_manual:(sell!=='')};
+   if(pack!=='')row.pack_qty=+pack;
+   if(low!=='')row.low_stock_at=+low;
+   const {data,error}=await sb.from('pest_products').insert(row).select().single();
+   if(error){msg.innerHTML=`<div class="msg err">ما اتحفظش: ${esc(error.message)}</div>`;btn.disabled=false;btn.textContent='احفظ الصنف';return;}
+   if(buy!==''){
+    const {error:eb}=await sb.from('pest_product_costs').upsert({product_id:data.id,buy_price:+buy,updated_at:new Date().toISOString()},{onConflict:'product_id'});
+    if(eb){msg.innerHTML=`<div class="msg err">الصنف اتضاف لكن سعر الشراء ما اتحفظش: ${esc(eb.message)}</div>`;btn.disabled=false;btn.textContent='احفظ الصنف';return;}
+   }
+   try{await sb.from('pest_audit_log').insert({action:'product_add',actor:me.id,actor_name:(profile&&profile.display_name)||'',details:{op:'insert',tbl:'pest_products',row_id:data.id,after:row,from:opts.from||'picker'}});}catch(e){}
+   if(products&&!products.find(x=>x.id===data.id))products.push(data);
+   close();
+   if(opts.onSaved)opts.onSaved(data);
+  }catch(e){msg.innerHTML='<div class="msg err">حصلت مشكلة — جرب تاني.</div>';btn.disabled=false;btn.textContent='احفظ الصنف';}
+ };
+ setTimeout(()=>{const f=ov.querySelector('#np-name');if(f)f.focus();},120);
+}
+
+function picker(hidden, opts, onPick, placeholder, addKind){
  const b=document.createElement('button'); b.type='button'; b.className='pk';
  const render=()=>{const o=opts.find(x=>x.v===hidden.value);
  b.innerHTML=o?`<span>${esc(o.label)}</span><span class="chev">▾</span>`:`<span class="ph">${placeholder||'اختار'}</span><span class="chev">▾</span>`;};
@@ -102,7 +208,18 @@ function picker(hidden, opts, onPick, placeholder){
  q.oninput=draw; ov.querySelector('.pk-x').onclick=()=>ov.remove();
  draw(); document.body.appendChild(ov); q.focus();
  };
- return b;
+ const wrap=document.createElement('div'); wrap.className='pkrow';
+ wrap.appendChild(b);
+ wrap.refresh=render;
+ wrap.pickEl=b;
+ wrap.addOption=o=>{if(!opts.find(x=>x.v===o.v))opts.push(o);hidden.value=o.v;render();if(onPick)onPick(o);};
+ if(addKind&&quickAddAllowed(addKind)){
+  const plus=document.createElement('button'); plus.type='button'; plus.className='plusbtn'; plus.title='إضافة '+quickAddLabel(addKind);
+  plus.textContent='+';
+  plus.onclick=()=>openQuickAdd(addKind,wrap);
+  wrap.appendChild(plus);
+ }
+ return wrap;
 }
 
 function openNewCustomer(opts){
@@ -1208,7 +1325,7 @@ async function saleNew(preset){ if(!can('sale.create')){permDeny();return;}
   try{const {data:rows}=await sb.from('pest_customer_prices').select('product_id,price').eq('customer_id',cid);(rows||[]).forEach(r=>{CP[r.product_id]=+r.price;});}catch(e){}};
  if(copts.length)await loadCust(copts[0].v);
  const reprice=()=>{items.querySelectorAll('.item').forEach(d=>{const pid=d.querySelector('.pd').value;if(pid&&d.__setBase)d.__setBase(effPrice(pid));});calc();};
- const cpk=picker(custHidden,copts,async o=>{await loadCust(o.v);reprice();await onCustOrder(o);},'اختار العميل');
+ const cpk=picker(custHidden,copts,async o=>{await loadCust(o.v);reprice();await onCustOrder(o);},'اختار العميل','customer');
  document.getElementById('f-cust-host').appendChild(cpk);
  const paidIn=document.getElementById('f-paid');
  paidIn.addEventListener('input',()=>{paidIn.dataset.t='1';showRemain();});
@@ -1289,7 +1406,7 @@ async function saleNew(preset){ if(!can('sale.create')){permDeny();return;}
  else{stkLine.textContent='المتاح على العربية: '+fmt(av)+' '+((products.find(p=>p.id===pd.value)||{}).unit||'');stkLine.style.color='';}
  return av;};
  const cap=()=>{const av=avail();if(av<0)return;if((+q.value||0)>av&&av>=0){if(av>0)q.value=av;}updStk();};
- const pk=picker(pd,opts,o=>{setBase(effPrice(o.v));updStk();cap();updPack();calc();},'اختار الصنف');
+ const pk=picker(pd,opts,o=>{setBase(effPrice(o.v));updStk();cap();updPack();calc();},'اختار الصنف','product');
  d.querySelector('.pk-host').appendChild(pk); pk.refresh();
  d.querySelector('.mn').onclick=()=>{q.value=Math.max(1,(+q.value||1)-1);updStk();updPack();calc();};
  d.querySelector('.pl').onclick=()=>{const av=avail();let nv=(+q.value||0)+1;if(av>0&&nv>av)nv=Math.floor(av);q.value=Math.max(1,nv);updStk();updPack();calc();};
@@ -1969,7 +2086,7 @@ async function purchaseNew(back,presetSup){
   <div style="flex:1"><span class="small">سعر الشراء</span><input class="c" type="number" min="0" step="0.25" inputmode="decimal" placeholder="0"></div></div>
   <div style="margin-top:8px"><span class="small">تاريخ الانتهاء (اختياري)</span><input class="e" type="date"></div>`;
   const pd=d.querySelector('.pd');
-  const pk=picker(pd,popts,()=>{const v=SP[pd.value];const c=d.querySelector('.c');if(v!=null&&(!(+c.value>0)||c.dataset.auto==='1')){c.value=v;c.dataset.auto='1';}calc();},'اختار الصنف');
+  const pk=picker(pd,popts,()=>{const v=SP[pd.value];const c=d.querySelector('.c');if(v!=null&&(!(+c.value>0)||c.dataset.auto==='1')){c.value=v;c.dataset.auto='1';}calc();},'اختار الصنف','product');
   if(popts.length)pd.value=popts[0].v;
   d.querySelector('.pk-host').appendChild(pk);pk.refresh();
   d.querySelector('.q').oninput=calc;d.querySelector('.c').oninput=()=>{d.querySelector('.c').dataset.auto='0';calc();};
@@ -1978,7 +2095,7 @@ async function purchaseNew(back,presetSup){
  };
  document.getElementById('p-add').onclick=addLine;
  addLine();
- const pkSup=picker(hid,opts,async o=>{await loadSP(o.v);fillCosts();},'اختار المورد');
+ const pkSup=picker(hid,opts,async o=>{await loadSP(o.v);fillCosts();},'اختار المورد','supplier');
  host.appendChild(pkSup);
  if(presetSup){hid.value=presetSup;pkSup.refresh();loadSP(presetSup).then(fillCosts);}
  else if(opts.length){hid.value=opts[0].v;loadSP(opts[0].v).then(fillCosts);}
@@ -2087,7 +2204,7 @@ function orderNew(back){
  const custHidden=document.getElementById('o-cust');
  const copts=customers.map(c=>({v:c.id,label:c.name,sub:c.phone||''}));
  if(copts.length)custHidden.value=copts[0].v;
- document.getElementById('o-cust-host').appendChild(picker(custHidden,copts,null,'اختار العميل'));
+ document.getElementById('o-cust-host').appendChild(picker(custHidden,copts,null,'اختار العميل','customer'));
  const paidIn=document.getElementById('o-paid');
  const oTotal=()=>{
  let t=0;
@@ -2117,7 +2234,7 @@ function orderNew(back){
  const pd=d.querySelector('.pd'), q=d.querySelector('.q');
  const opts=products.map(p=>({v:p.id,label:p.name,sub:fmt(p.price)}));
  if(opts.length)pd.value=opts[0].v;
- d.querySelector('.pk-host').appendChild(picker(pd,opts,()=>oCalc(),'اختار الصنف'));
+ d.querySelector('.pk-host').appendChild(picker(pd,opts,()=>oCalc(),'اختار الصنف','product'));
  d.querySelector('.mn').onclick=()=>{q.value=Math.max(1,(+q.value||1)-1);oCalc();};
  d.querySelector('.pl').onclick=()=>{q.value=(+q.value||0)+1;oCalc();};
  q.oninput=oCalc;
@@ -2260,7 +2377,7 @@ async function moveStock(kind,back,fixedTruck){ if(kind==='win'&&!can('stock.in'
  const mpHidden=document.getElementById('m-p');
  const mopts=products.map(p=>({v:p.id,label:p.name}));
  if(mopts.length)mpHidden.value=mopts[0].v;
- const pkBtn=picker(mpHidden,mopts,()=>showA(),'اختار الصنف');
+ const pkBtn=picker(mpHidden,mopts,()=>showA(),'اختار الصنف','product');
  document.getElementById('m-p-host').appendChild(pkBtn);
  const SUG={};
  const getSug=async tid=>{
@@ -2747,7 +2864,7 @@ async function custPrices(back){
  const copts=(customers||[]).map(c=>({v:c.id,label:c.name,sub:c.phone||''}));
  const hid=document.getElementById('cp-cust');
  if(copts.length)hid.value=copts[0].v;
- const cpk=picker(hid,copts,o=>{loadCust(o.v);},'اختار العميل');
+ const cpk=picker(hid,copts,o=>{loadCust(o.v);},'اختار العميل','customer');
  document.getElementById('cp-cust-host').appendChild(cpk);
  discEl.oninput=drawList;
  qEl.oninput=drawList;
