@@ -105,6 +105,58 @@ function picker(hidden, opts, onPick, placeholder){
  return b;
 }
 
+function openNewCustomer(opts){
+ const o=opts||{};
+ const ov=document.createElement('div'); ov.className='pk-overlay';
+ ov.innerHTML=`<div class="pk-head"><b style="font-size:17px">+ عميل جديد</b><button type="button" class="pk-x">✕</button></div>
+ <div class="nc-body">
+ <label>اسم العميل <span style="color:#c00">*</span></label><input id="nc-name" autocomplete="off" placeholder="اكتب اسم العميل">
+ <label>الموبايل</label><input id="nc-phone" inputmode="tel" autocomplete="off" placeholder="01xxxxxxxxx">
+ <label>المنطقة / العنوان (اختياري)</label><input id="nc-area" placeholder="المنطقة أو العنوان">
+ <div id="nc-msg"></div>
+ <button class="big go" id="nc-save" style="margin-top:10px">احفظ العميل</button>
+ <button class="big" id="nc-cancel" style="margin-top:8px;background:var(--card);color:var(--ink);border:1.5px solid var(--line)">إلغاء</button>
+ </div>`;
+ document.body.appendChild(ov);
+ const msg=ov.querySelector('#nc-msg'),nm=ov.querySelector('#nc-name'),ph=ov.querySelector('#nc-phone'),ar=ov.querySelector('#nc-area'),btn=ov.querySelector('#nc-save');
+ const close=()=>ov.remove();
+ ov.querySelector('.pk-x').onclick=close;
+ ov.querySelector('#nc-cancel').onclick=close;
+ const digits=x=>String(x||'').replace(/\D/g,'');
+ const normP=x=>{let d=digits(x);if(d.indexOf('0020')===0)d=d.slice(4);else if(d.indexOf('20')===0&&d.length>10)d=d.slice(2);if(d.charAt(0)==='0')d=d.slice(1);return d;};
+ const fail=t=>{msg.innerHTML=`<div class="msg err">${esc(t)}</div>`;};
+ const save=async()=>{
+  const name=nm.value.trim(),phone=ph.value.trim(),area=ar.value.trim();
+  if(!name){fail('اسم العميل مطلوب.');nm.focus();return;}
+  const d=digits(phone);
+  if(phone&&(d.length<8||d.length>15)){fail('رقم الموبايل مش صح — أرقام بس من 8 لـ 15 رقم.');ph.focus();return;}
+  btn.disabled=true;btn.textContent='بيتحفظ...';
+  try{
+   if(d){
+    const {data:cs}=await sb.from('pest_customers').select('id,name,phone,area');
+    const np=normP(phone);
+    const dup=(cs||[]).find(c=>c.phone&&normP(c.phone)===np&&np.length>=8);
+    if(dup){
+     msg.innerHTML=`<div class="msg warn" style="line-height:1.8">فيه عميل مسجل بنفس الرقم: <b>${esc(dup.name)}</b>${dup.area?' — '+esc(dup.area):''}.<br>مش هينضاف عميل مكرر.</div><button class="big go" id="nc-use" style="margin-top:8px">استخدم العميل الموجود</button>`;
+     msg.querySelector('#nc-use').onclick=()=>{close();if(o.onSaved)o.onSaved(dup,true);};
+     btn.disabled=false;btn.textContent='احفظ العميل';
+     return;
+    }
+   }
+   const {data,error}=await sb.from('pest_customers').insert({name,phone:phone||null,area:area||null,created_by:me.id}).select().single();
+   if(error){fail('العميل ما اتضافش: '+error.message);btn.disabled=false;btn.textContent='احفظ العميل';return;}
+   try{await sb.from('pest_audit_log').insert({action:'customer_add',actor:me.id,actor_name:(profile&&profile.display_name)||'',details:{op:'insert',tbl:'pest_customers',row_id:data.id,after:{name:data.name,phone:data.phone,area:data.area},from:o.from||'customers'}});}catch(e){}
+   if(customers&&!customers.find(c=>c.id===data.id))customers.push(data);
+   close();
+   if(o.onSaved)o.onSaved(data,false);
+  }catch(e){fail('حصلت مشكلة — جرب تاني.');btn.disabled=false;btn.textContent='احفظ العميل';}
+ };
+ btn.onclick=save;
+ ph.addEventListener('keydown',e=>{if(e.key==='Enter')save();});
+ nm.addEventListener('keydown',e=>{if(e.key==='Enter')ph.focus();});
+ setTimeout(()=>nm.focus(),120);
+}
+
 const ACCOUNTS=[
  {k:'owner', email:'owner@mobidat.app', user:'admin', ic:'👑', name:'المالك'},
  {k:'store', email:'store@mobidat.app', user:'makhzan1', demo:'1234', ic:'🏪', name:'مشرف المخزن'},
@@ -1074,12 +1126,7 @@ async function saleNew(preset){ if(!can('sale.create')){permDeny();return;}
  <label>العميل</label>
  <input type="hidden" id="f-cust"><div id="f-cust-host"></div>
  <div id="ord-host" style="margin-top:8px"></div>
- <details style="margin-top:8px"><summary class="small">+ عميل جديد</summary>
- <label>اسم العميل</label><input id="nc-name">
- <label>موبايله</label><input id="nc-phone" inputmode="tel">
- <label>المنطقة / العنوان</label><input id="nc-area">
- <button class="big" id="nc-btn" style="padding:12px;font-size:15px">✔ إضافة العميل</button>
- </details>
+ <button class="big" id="nc-open" style="margin-top:8px;padding:12px;font-size:15px;background:var(--card);color:var(--gd);border:1.5px solid var(--g)">+ عميل جديد</button>
  </div>
  <div class="sale-items">
  <label style="margin-top:14px">الأصناف</label>
@@ -1216,16 +1263,12 @@ async function saleNew(preset){ if(!can('sale.create')){permDeny();return;}
  document.querySelectorAll('.pays button').forEach(b=>b.onclick=()=>{
  document.querySelectorAll('.pays button').forEach(x=>x.classList.remove('sel')); b.classList.add('sel');
  });
- document.getElementById('nc-btn').onclick=async()=>{
- const name=document.getElementById('nc-name').value.trim();
- if(!name||!document.getElementById('nc-phone').value.trim()||!document.getElementById('nc-area').value.trim()){document.getElementById('fm').innerHTML='<div class="msg err">اكتب اسم العميل وموبايله ومنطقته.</div>';return;}
- const {data,error}=await sb.from('pest_customers').insert({name,phone:document.getElementById('nc-phone').value.trim(),area:document.getElementById('nc-area').value.trim(),created_by:me.id}).select().single();
- if(error){document.getElementById('fm').innerHTML='<div class="msg err">العميل ما اتضافش: '+esc(error.message)+'</div>';return;}
- await reloadRefs();
- copts.push({v:data.id,label:data.name,sub:data.phone||''});
- custHidden.value=data.id; cpk.refresh();
- document.getElementById('fm').innerHTML='<div class="msg ok">اتضاف العميل ✔</div>';
- };
+ document.getElementById('nc-open').onclick=()=>openNewCustomer({from:'invoice',onSaved:async(c,wasDup)=>{
+ if(!copts.find(x=>x.v===c.id))copts.push({v:c.id,label:c.name,sub:c.phone||''});
+ custHidden.value=c.id; cpk.refresh();
+ await loadCust(c.id); reprice();
+ document.getElementById('fm').innerHTML=`<div class="msg ok">${wasDup?'العميل موجود بالفعل واتحدد في الفاتورة ✔':'اتضاف العميل واتحدد في الفاتورة ✔'}</div>`;
+ }});
  document.getElementById('save').onclick=async()=>{
  const cid=document.getElementById('f-cust').value;
  if(!cid){document.getElementById('fm').innerHTML='<div class="msg err">اختار العميل.</div>';return;}
@@ -4639,6 +4682,7 @@ async function ownerHome(){
  const gbtn=(ic,label,sub,items,big)=>hm.appendChild(homeBtn(ic,label,sub,()=>groupPage(label,sub,items,ownerHome),big));
  sect('تشغيل');
  hm.appendChild(homeBtn('📋','الأوردرات','طلبات العملاء وتحويلها لفواتير',()=>ordersPage(ownerHome),true));
+ hm.appendChild(homeBtn('👥','العملاء','قايمة العملاء وإضافة عميل جديد',()=>customersPage(ownerHome),true));
  gbtn('🚚','العربيات','الحركة والتقفيل والمرتجعات والطلبات',[
   {ic:'🚚',label:'حركة العربيات',fn:()=>trucksDash(ownerHome)},
   {ic:'🧾',label:'تقفيل العربيات',fn:()=>ownerClosings(ownerHome)},
@@ -4743,6 +4787,41 @@ async function ownerRoster(back){
  };
  document.getElementById('rs-q').oninput=draw;draw();
 }
+async function customersPage(back){ if(!(can('customers.view')||can('sale.create'))){permDeny();return;}
+ const [{data:cs},{data:bals}]=await Promise.all([
+  sb.from('pest_customers').select('id,name,phone,area,discount_pct,credit_limit,created_at').order('name'),
+  sb.from('pest_v_customer_balance').select('*')]);
+ const BAL={};(bals||[]).forEach(b=>{BAL[b.customer_id]=+b.balance||0;});
+ let list=(cs||[]).slice();
+ shell('العملاء',`<button class="back" id="bk">→ رجوع</button>
+ <div class="card">
+ <button class="big go" id="cust-add" style="margin-bottom:12px">+ عميل جديد</button>
+ <input id="cust-q" placeholder="🔍 ابحث بالاسم أو الموبايل..." style="margin-bottom:10px">
+ <div id="cust-l"></div>
+ </div>`);
+ document.getElementById('bk').onclick=back;
+ const norm=s=>String(s||'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي');
+ const draw=()=>{
+  const t=norm(document.getElementById('cust-q').value.trim());
+  const rows=list.filter(c=>!t||norm(c.name).includes(t)||String(c.phone||'').includes(t));
+  const due=rows.reduce((a,c)=>a+(BAL[c.id]||0),0);
+  document.getElementById('cust-l').innerHTML=
+   `<p class="small" style="margin-bottom:8px">${rows.length} عميل${due>0.001?' · إجمالي المديونية '+fmt(due)+' ج.م':''}</p>`+
+   (rows.length?`<div class="slist">`+rows.map(c=>{const bal=BAL[c.id]||0;return `<div class="crow" style="cursor:default"><div style="min-width:0"><b>${esc(c.name)}</b><div class="cph">${esc(c.phone||'بدون موبايل')}${c.area?' · '+esc(c.area):''}</div></div><div style="text-align:left;white-space:nowrap">${bal>0.001?`<b style="color:#c00">${fmt(bal)}</b><div class="cph">عليه</div>`:'<span class="cph">مسدد</span>'}</div></div>`;}).join('')+`</div>`:'<p class="small" style="text-align:center;padding:14px">مفيش عملاء بالحروف دي.</p>');
+ };
+ document.getElementById('cust-q').oninput=draw;
+ document.getElementById('cust-add').onclick=()=>openNewCustomer({from:'customers',onSaved:(c,wasDup)=>{
+  if(!wasDup)list.push(c);
+  list.sort((a,b)=>String(a.name).localeCompare(String(b.name),'ar'));
+  draw();
+  const m=document.createElement('div');
+  m.innerHTML=`<div class="msg ${wasDup?'warn':'ok'}" style="margin-bottom:8px">${wasDup?'العميل ده موجود بالفعل وتم اختياره':'اتضاف العميل ✔'}</div>`;
+  document.getElementById('cust-l').prepend(m);
+  setTimeout(()=>{if(m.parentNode)m.remove();},4000);
+ }});
+ draw();
+}
+
 async function ownerCredit(back){ if(!can('customers.view')){permDeny();return;}
 
  const {data:cb}=await sb.from('pest_v_customer_balance').select('*').gt('balance',0).order('balance',{ascending:false});
