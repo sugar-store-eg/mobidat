@@ -5301,15 +5301,24 @@ function bi2ParseCsv(text){
 function bi2Norm(s){return String(s||'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[\u064B-\u0652]/g,'').replace(/\s+/g,' ').trim().toLowerCase();}
 function bi2Num(v){const s=String(v==null?'':v).replace(/[^\d.\-]/g,'');const n=parseFloat(s);return isNaN(n)?null:n;}
 
+function imCardFromText(t){
+ const n=bi2Norm(t);
+ if(!n)return null;
+ if(n.includes('مخصب')||n.includes('سماد')||n.includes('اسمده')||n.includes('fertil'))return 'fertilizer';
+ if(n.includes('مبيد')||n.includes('pestic'))return 'pesticide';
+ return null;
+}
+
 function bi2GuessMap(rows){
  const keys={
   name:['اسم الصنف','اسم المنتج','الصنف','اسم','المنتج','product','name','item'],
   unit:['الوحدة','وحدة','unit'],
   buy:['سعر الشراء','شراء','التكلفة','buy','cost','purchase'],
   sell:['سعر البيع','سعر البيع (ج.م)','بيع','sell','price'],
-  qty:['الكمية','الرصيد','الاجمالي بالعبوة','الكمية بالعبوة','qty','quantity','stock']
+  qty:['الكمية','الرصيد','الاجمالي بالعبوة','الكمية بالعبوة','qty','quantity','stock'],
+  card:['الكارت','كارت','القسم','التصنيف','النوع','card','category','group','section']
  };
- const map={name:-1,unit:-1,buy:-1,sell:-1,qty:-1};
+ const map={name:-1,unit:-1,buy:-1,sell:-1,qty:-1,card:-1};
  let headerRow=-1;
  for(let i=0;i<Math.min(rows.length,12);i++){
   const r=rows[i]||[];
@@ -5335,12 +5344,18 @@ async function importProducts(back){
  <div class="card">
   <h2>📥 استيراد أصناف من ملف</h2>
   <p class="small">ارفع ملف إكسيل (xlsx) أو CSV فيه أصنافك. هتشوف معاينة الأول: كام صف اتقرا، كام هيتضاف، كام موجود بالفعل، وكام ناقص فيه اسم — وتقدر تستبعد أي صف قبل الحفظ. مفيش حاجة بتتحفظ غير لما تدوس تأكيد.</p>
+  <label style="margin-top:10px">الكارت لكل الصفوف</label>
+  <div class="tabs" id="im-card" style="margin-bottom:10px"><button type="button" class="tab sel" data-c="pesticide">مبيدات</button><button type="button" class="tab" data-c="fertilizer">مخصبات</button></div>
+  <p class="small" style="margin-top:-4px">لو الملف فيه عمود كارت/قسم، النظام بياخد كارت كل صف من الملف، والاختيار ده يبقى للصفوف اللي ملهاش كارت.</p>
   <input id="im-file" type="file" accept=".xlsx,.csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv">
   <div id="im-msg"></div>
  </div>
  <div id="im-map"></div>
  <div id="im-prev"></div>`);
  document.getElementById('bk').onclick=navBack;
+ let IM_CARD='pesticide';
+ document.querySelectorAll('#im-card .tab').forEach(b=>b.onclick=()=>{IM_CARD=b.dataset.c;document.querySelectorAll('#im-card .tab').forEach(x=>x.classList.toggle('sel',x===b));window.__IM_CARD=IM_CARD;if(window.__IM)imPreview();});
+ window.__IM_CARD='pesticide';
  document.getElementById('im-file').onchange=async e=>{
   const f=e.target.files&&e.target.files[0];if(!f)return;
   const msg=document.getElementById('im-msg');
@@ -5387,11 +5402,12 @@ function imRenderMap(){
    <div><label>سعر الشراء</label><select id="im-c-buy">${colOpts(map.buy)}</select></div>
    <div><label>سعر البيع</label><select id="im-c-sell">${colOpts(map.sell)}</select></div>
    <div><label>الكمية</label><select id="im-c-qty">${colOpts(map.qty)}</select></div>
+   <div><label>الكارت / القسم</label><select id="im-c-card">${colOpts(map.card)}</select></div>
   </div>
   <button class="big go" id="im-go" style="width:100%;justify-content:center;margin-top:10px">اعمل المعاينة</button>
  </div>`;
  document.getElementById('im-go').onclick=()=>{
-  st.map={name:+document.getElementById('im-c-name').value,unit:+document.getElementById('im-c-unit').value,buy:+document.getElementById('im-c-buy').value,sell:+document.getElementById('im-c-sell').value,qty:+document.getElementById('im-c-qty').value};
+  st.map={name:+document.getElementById('im-c-name').value,unit:+document.getElementById('im-c-unit').value,buy:+document.getElementById('im-c-buy').value,sell:+document.getElementById('im-c-sell').value,qty:+document.getElementById('im-c-qty').value,card:+document.getElementById('im-c-card').value};
   imPreview();
  };
  imPreview();
@@ -5415,19 +5431,24 @@ async function imPreview(){
   const buy=map.buy>=0?bi2Num(r[map.buy]):null;
   const sell=map.sell>=0?bi2Num(r[map.sell]):null;
   const qty=map.qty>=0?bi2Num(r[map.qty]):null;
+  const cardRaw=map.card>=0?String(r[map.card]||'').trim():'';
+  const cardRow=imCardFromText(cardRaw);
+  const card=cardRow||window.__IM_CARD||'pesticide';
   const key=bi2Norm(name);
   const ex=byN[key];
   let state='new';
   if(ex)state='dup';
   if(seen[key]&&!ex)state='repeat';
   seen[key]=1;
-  items.push({row:i+1,name,unit,buy,sell,qty,state,pid:ex?ex.id:null,pname:ex?ex.name:null,skip:false,upd:false});
+  items.push({row:i+1,name,unit,buy,sell,qty,card,cardRow,cardRaw,state,pid:ex?ex.id:null,pname:ex?ex.name:null,skip:false,upd:false});
  }
  st.items=items;
  const nNew=items.filter(x=>x.state==='new').length;
  const nDup=items.filter(x=>x.state==='dup').length;
  const nRep=items.filter(x=>x.state==='repeat').length;
  const stLabel=s=>s==='new'?'<span class="imb new">جديد</span>':(s==='dup'?'<span class="imb dup">موجود بالفعل</span>':'<span class="imb rep">مكرر في الملف</span>');
+ const nPes=items.filter(x=>x.card==='pesticide').length,nFer=items.filter(x=>x.card==='fertilizer').length;
+ const cardSel=(x,ix)=>`<select class="imcard" data-i="${ix}"><option value="pesticide" ${x.card==='pesticide'?'selected':''}>مبيدات</option><option value="fertilizer" ${x.card==='fertilizer'?'selected':''}>مخصبات</option></select>`;
  host.innerHTML=`<div class="card">
   <h2>معاينة قبل الحفظ</h2>
   <div class="stats stats4" style="margin-bottom:10px">
@@ -5436,10 +5457,15 @@ async function imPreview(){
    <div class="stat"><div class="v">${nDup}</div><div class="l">موجود بالفعل</div></div>
    <div class="stat"><div class="v">${nRep}</div><div class="l">مكرر في الملف</div></div>
   </div>
+  <div class="stats" style="margin-bottom:10px">
+   <div class="stat"><div class="v">${nPes}</div><div class="l">صفوف على كارت مبيدات</div></div>
+   <div class="stat"><div class="v">${nFer}</div><div class="l">صفوف على كارت مخصبات</div></div>
+  </div>
   <p class="small">علّم «تحديث» لو عايز يعدّل سعر/وحدة صنف موجود بالفعل. اللي مش متعلّم هيتخطى.</p>
   <div class="imlist">${items.map((x,ix)=>`<div class="imrow ${x.skip?'off':''}" data-i="${ix}">
    <div class="imtop"><label class="imchk"><input type="checkbox" class="imskip" data-i="${ix}" ${x.skip?'checked':''}></label><b>${esc(x.name)}</b>${stLabel(x.state)}</div>
    <div class="cph">${x.unit?esc(x.unit)+' · ':''}شراء ${x.buy==null?'—':fmt(x.buy)} · بيع ${x.sell==null?'—':fmt(x.sell)} · كمية ${x.qty==null?'—':fmt(x.qty)} · سطر ${x.row}</div>
+   <div class="imcardrow"><span class="cph">الكارت:</span>${cardSel(x,ix)}${x.cardRaw&&!x.cardRow?` <span class="cph">(«${esc(x.cardRaw)}» مش مفهوم — استخدم الاختيار العام)</span>`:''}</div>
    ${x.state==='dup'?`<label class="imupd"><input type="checkbox" class="imupdbox" data-i="${ix}" ${x.upd?'checked':''}> حدّث بيانات الصنف الموجود</label>`:''}
   </div>`).join('')}</div>
   <div id="im-res"></div>
@@ -5447,6 +5473,7 @@ async function imPreview(){
  </div>`;
  host.querySelectorAll('.imskip').forEach(c=>c.onchange=()=>{const i=+c.dataset.i;items[i].skip=c.checked;host.querySelector('.imrow[data-i="'+i+'"]').classList.toggle('off',c.checked);});
  host.querySelectorAll('.imupdbox').forEach(c=>c.onchange=()=>{items[+c.dataset.i].upd=c.checked;});
+ host.querySelectorAll('.imcard').forEach(sel=>sel.onchange=()=>{items[+sel.dataset.i].card=sel.value;});
  document.getElementById('im-save').onclick=()=>imSave();
 }
 
@@ -5456,17 +5483,18 @@ async function imSave(){
  btn.disabled=true;btn.textContent='بيحفظ…';
  const items=st.items||[];
  const todo=items.filter(x=>!x.skip&&(x.state==='new'||(x.state==='dup'&&x.upd)));
- const rep={added:0,updated:0,skipped:items.filter(x=>x.skip||(x.state!=='new'&&!x.upd)).length,failed:[]};
+ const rep={added:0,updated:0,skipped:items.filter(x=>x.skip||(x.state!=='new'&&!x.upd)).length,failed:[],byCard:{pesticide:0,fertilizer:0}};
  const CH=25;
  for(let i=0;i<todo.length;i+=CH){
   const chunk=todo.slice(i,i+CH);
   const news=chunk.filter(x=>x.state==='new');
   if(news.length){
-   const payload=news.map(x=>({name:x.name,unit:x.unit||'عبوة',price:x.sell==null?0:+x.sell,active:true,card:'pesticide',price_manual:x.sell!=null}));
+   const payload=news.map(x=>({name:x.name,unit:x.unit||'عبوة',price:x.sell==null?0:+x.sell,active:true,card:(x.card||window.__IM_CARD||'pesticide'),price_manual:x.sell!=null}));
    const {data,error}=await sb.from('pest_products').insert(payload).select('id,name');
    if(error){news.forEach(x=>rep.failed.push({name:x.name,why:error.message}));}
    else{
     rep.added+=data.length;
+    news.forEach(x=>{const k=x.card||'pesticide';if(rep.byCard[k]!=null)rep.byCard[k]++;});
     const idByName={};data.forEach(d=>{idByName[bi2Norm(d.name)]=d.id;});
     const costs=[];news.forEach(x=>{const id=idByName[bi2Norm(x.name)];if(id&&x.buy!=null)costs.push({product_id:id,buy_price:+x.buy,updated_at:new Date().toISOString()});});
     if(costs.length){try{await sb.from('pest_product_costs').upsert(costs,{onConflict:'product_id'});}catch(e){}}
@@ -5477,6 +5505,7 @@ async function imSave(){
    try{
     const patch={};
     if(x.unit)patch.unit=x.unit;
+    if(x.card)patch.card=x.card;
     if(x.sell!=null){patch.price=+x.sell;patch.price_manual=true;patch.price_changed_at=new Date().toISOString();}
     if(Object.keys(patch).length){const {error}=await sb.from('pest_products').update(patch).eq('id',x.pid);if(error)throw new Error(error.message);}
     if(x.buy!=null){const {error}=await sb.from('pest_product_costs').upsert({product_id:x.pid,buy_price:+x.buy,updated_at:new Date().toISOString()},{onConflict:'product_id'});if(error)throw new Error(error.message);}
@@ -5485,12 +5514,13 @@ async function imSave(){
   }
   btn.textContent='بيحفظ… ('+Math.min(i+CH,todo.length)+'/'+todo.length+')';
  }
- try{await sb.from('pest_audit_log').insert({action:'products_import',actor:me.id,actor_name:(profile&&profile.display_name)||'',details:{file:st.file,added:rep.added,updated:rep.updated,skipped:rep.skipped,failed:rep.failed.length}});}catch(e){}
+ try{await sb.from('pest_audit_log').insert({action:'products_import',actor:me.id,actor_name:(profile&&profile.display_name)||'',details:{file:st.file,added:rep.added,updated:rep.updated,skipped:rep.skipped,failed:rep.failed.length,pesticide:rep.byCard.pesticide,fertilizer:rep.byCard.fertilizer}});}catch(e){}
  await reloadRefs();
  btn.disabled=false;btn.textContent='أكد الحفظ';
  res.innerHTML=`<div class="msg ok" style="margin-top:10px;line-height:1.9">
   <b>خلص الحفظ.</b><br>
-  اتضاف: <b>${rep.added}</b> · اتعدل: <b>${rep.updated}</b> · اتخطى: <b>${rep.skipped}</b> · فشل: <b>${rep.failed.length}</b>
+  اتضاف: <b>${rep.added}</b> · اتعدل: <b>${rep.updated}</b> · اتخطى: <b>${rep.skipped}</b> · فشل: <b>${rep.failed.length}</b><br>
+  على كارت مبيدات: <b>${rep.byCard.pesticide}</b> · على كارت مخصبات: <b>${rep.byCard.fertilizer}</b>
   ${rep.failed.length?`<div style="margin-top:6px">${rep.failed.slice(0,20).map(f=>'• '+esc(f.name)+' — '+esc(f.why)).join('<br>')}</div>`:''}
  </div>`;
 }
