@@ -1294,7 +1294,7 @@ async function saleNew(preset){ if(!can('sale.create')){permDeny();return;}
  <label>العميل</label>
  <input type="hidden" id="f-cust"><div id="f-cust-host"></div>
  <div id="ord-host" style="margin-top:8px"></div>
- <button class="big" id="nc-open" style="margin-top:8px;padding:12px;font-size:15px;background:var(--card);color:var(--gd);border:1.5px solid var(--g)">+ عميل جديد</button>
+
  </div>
  <div class="sale-items">
  <label style="margin-top:14px">الأصناف</label>
@@ -1431,12 +1431,6 @@ async function saleNew(preset){ if(!can('sale.create')){permDeny();return;}
  document.querySelectorAll('.pays button').forEach(b=>b.onclick=()=>{
  document.querySelectorAll('.pays button').forEach(x=>x.classList.remove('sel')); b.classList.add('sel');
  });
- document.getElementById('nc-open').onclick=()=>openNewCustomer({from:'invoice',onSaved:async(c,wasDup)=>{
- if(!copts.find(x=>x.v===c.id))copts.push({v:c.id,label:c.name,sub:c.phone||''});
- custHidden.value=c.id; cpk.refresh();
- await loadCust(c.id); reprice();
- document.getElementById('fm').innerHTML=`<div class="msg ok">${wasDup?'العميل موجود بالفعل واتحدد في الفاتورة ✔':'اتضاف العميل واتحدد في الفاتورة ✔'}</div>`;
- }});
  document.getElementById('save').onclick=async()=>{
  const cid=document.getElementById('f-cust').value;
  if(!cid){document.getElementById('fm').innerHTML='<div class="msg err">اختار العميل.</div>';return;}
@@ -2293,6 +2287,8 @@ async function storeHome(){
   {ic:'⬇️',label:'توريد للمخزن',fn:()=>moveStock('win',storeHome)},
   {ic:'↩️',label:'مرتجع صنف واحد',fn:()=>moveStock('ret',storeHome)},
   {ic:'➕',label:'إضافة منتج',fn:()=>addProd(storeHome)},
+  {ic:'🆕',label:'صنف جديد (فورم سريع)',fn:()=>openNewProduct({from:'store',onSaved:()=>{}})},
+  {ic:'📥',label:'استيراد أصناف من ملف',fn:()=>importProducts(storeHome)},
   {ic:'📊',label:'الأرصدة',fn:()=>storeStocks(storeHome)},
   {ic:'🚚',label:'حركة العربيات',fn:()=>trucksDash(storeHome)},
   {ic:'📝',label:'طلبات العملاء',fn:()=>ordersPage(storeHome)},
@@ -4919,7 +4915,9 @@ async function ownerHome(){
  gbtn('📦','المخزن','الأرصدة والنواقص والصلاحية',[
   {ic:'📊',label:'الأرصدة',fn:()=>storeStocks(ownerHome)},
   {ic:'📉',label:'نواقص المخزن',fn:()=>lowStock(ownerHome)},
-  {ic:'⏳',label:'صلاحية قريبة',fn:()=>expirySoon(ownerHome)}]);
+  {ic:'⏳',label:'صلاحية قريبة',fn:()=>expirySoon(ownerHome)},
+  {ic:'🆕',label:'صنف جديد',fn:()=>openNewProduct({from:'owner',onSaved:()=>{}})},
+  {ic:'📥',label:'استيراد أصناف من ملف',fn:()=>importProducts(ownerHome)}]);
  sect('فلوس');
  gbtn('💰','الفلوس والتحصيل','التحصيل والمديونية وكشف الحساب',[
   {ic:'💰',label:'تحصيل النهاردة',fn:()=>collectToday(ownerHome)},
