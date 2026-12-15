@@ -763,7 +763,16 @@ html[dir="rtl"] .drwpanel{transform:translateX(100%)}
 .prow-h span,.prow2 span{text-align:center}
 .prow-h span:first-child,.prow2 .pl{text-align:right}
 .prow2 .pl{font-size:13.5px;font-weight:700;color:var(--ink);line-height:1.4}
-.prow2 .pv{font-size:13px;font-weight:800}
+.prow2 .pv{font-size:12.5px;font-weight:800}
 .prow2 .pv.yes{color:var(--gd)}
 .prow2 .pv.no{color:var(--gray)}
 .prow2 .pv.lim{color:#8a4b00;font-size:11.5px}
+
+/* --- switches للصلاحيات --- */
+.psw{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.psw span{font-size:14px;font-weight:600;color:var(--ink)}
+.psw input{appearance:none;-webkit-appearance:none;width:44px;height:26px;border-radius:13px;background:#d7e0da;position:relative;transition:.16s;cursor:pointer;flex:none;margin:0}
+.psw input:checked{background:var(--g)}
+.psw input::after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:.16s;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.psw input:checked::after{left:21px}
+.pcard h2{font-size:16px}
