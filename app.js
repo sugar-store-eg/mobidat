@@ -2407,9 +2407,11 @@ async function expirySoon(back){
  </div>`);
  document.getElementById('bk').onclick=back;
 }
+const CARD_TABS=[['pesticide','مبيدات'],['fertilizer','مخصبات']];
+function cardName(c){const f=CARD_TABS.find(x=>x[0]===c);return f?f[1]:'مبيدات';}
 async function storeStocks(back){ if(!can('stock.view')){permDeny();return;}
 
- const [{data:ws},{data:ts},{data:ps},{data:lds},{data:sls},{data:rts},{data:bys},{data:sps}]=await Promise.all([
+ const [{data:WS_A},{data:TS_A},{data:PS_A},{data:LD_A},{data:SL_A},{data:RT_A},{data:BY_A},{data:sps}]=await Promise.all([
  sb.from('pest_v_warehouse_stock').select('*').order('name'),
  sb.from('pest_v_truck_stock').select('*').order('name'),
  sb.from('pest_products').select('id,name,unit,price,supplier_id'),
@@ -2419,6 +2421,10 @@ async function storeStocks(back){ if(!can('stock.view')){permDeny();return;}
  sb.from('pest_v_wh_by_supplier').select('*'),
  sb.from('pest_suppliers').select('id,name,is_main')]);
  const mainSup=(sps||[]).find(x=>x.is_main);
+ let ws=WS_A||[],ts=TS_A||[],ps=PS_A||[],lds=LD_A||[],sls=SL_A||[],rts=RT_A||[],bys=BY_A||[];
+ const cardOf={};(PS_A||[]).forEach(p=>{cardOf[p.id]=p.card||'pesticide';});
+ let curCard='pesticide';
+ const cardKeep=pid=>(cardOf[pid]||'pesticide')===curCard;
  const supName={};(sps||[]).forEach(x=>{supName[x.id]=x.name;});
  const price={},pname={},punit={};(ps||[]).forEach(p=>{price[p.id]=+p.price||0;pname[p.id]=p.name;punit[p.id]=p.unit;});
  const today=cairoDay(new Date()),lt={},st={};
@@ -2434,6 +2440,7 @@ async function storeStocks(back){ if(!can('stock.view')){permDeny();return;}
  let cur='M';
  shell('الأرصدة',`<button class="back" id="bk">→ رجوع</button>
  <div class="card">
+ <div class="tabs" id="ctabs">${CARD_TABS.map((c,i)=>`<button class="tab${i===0?' sel':''}" data-c="${c[0]}">${esc(c[1])}</button>`).join('')}</div>
  <div class="tabs" id="tabs">${tabs.map((t,i)=>`<button class="tab${i===0?' sel':''}" data-t="${t.id}">${esc(t.name)}</button>`).join('')}</div>
  <input id="ss-q" placeholder="🔍 ابحث عن منتج بالاسم..." style="margin-bottom:12px">
  <div class="stats stats3">
@@ -2444,8 +2451,10 @@ async function storeStocks(back){ if(!can('stock.view')){permDeny();return;}
  <div id="ss-t"></div>
  </div>`);
  const norm=s=>String(s||'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي');
+ document.querySelectorAll('#ctabs .tab').forEach(b=>b.onclick=()=>{curCard=b.dataset.c;document.querySelectorAll('#ctabs .tab').forEach(x=>x.classList.toggle('sel',x===b));draw();});
  const q=document.getElementById('ss-q');
  const draw=()=>{
+ ws=(WS_A||[]).filter(r=>cardKeep(r.product_id));ts=(TS_A||[]).filter(r=>cardKeep(r.product_id));ps=(PS_A||[]).filter(p=>cardKeep(p.id));lds=(LD_A||[]).filter(r=>cardKeep(r.product_id));sls=(SL_A||[]).filter(r=>cardKeep(r.product_id));rts=(RT_A||[]).filter(r=>cardKeep(r.product_id));bys=(BY_A||[]).filter(r=>cardKeep(r.product_id));
  const t=norm(q.value.trim());
  if(cur==='M'||cur==='O'){
  const setL=()=>{document.getElementById('st-n-l').textContent='صنف موجود';document.getElementById('st-q-l').textContent='إجمالي الكمية';document.getElementById('st-v-l').textContent='القيمة (ج.م)';};
@@ -2599,8 +2608,9 @@ async function buyHist(pid,pname,back){
  document.getElementById('bk').onclick=back;
 }
 async function addProd(back){
- const [{data},{data:__bi}]=await Promise.all([sb.from('pest_products').select('*').order('name'),sb.from('pest_purchase_items').select('product_id,unit_cost,line_no,pest_purchase_invoices!inner(created_at,pest_suppliers(name))')]);
+ const [{data},{data:__bi},{data:__bc}]=await Promise.all([sb.from('pest_products').select('*').order('name'),sb.from('pest_purchase_items').select('product_id,unit_cost,line_no,pest_purchase_invoices!inner(created_at,pest_suppliers(name))'),sb.from('pest_product_costs').select('product_id,buy_price')]);
  const LASTB={};(__bi||[]).forEach(r=>{const d=String(r.pest_purchase_invoices.created_at),ln=+r.line_no||0,o=LASTB[r.product_id];if(!o||d>o.d||(d===o.d&&ln>=o.ln))LASTB[r.product_id]={d,ln,c:+r.unit_cost||0,sup:(r.pest_purchase_invoices.pest_suppliers&&r.pest_purchase_invoices.pest_suppliers.name)||'مورد'};});
+ const BUYC={};(__bc||[]).forEach(r=>{BUYC[r.product_id]=+r.buy_price||0;});
  const lastTxt=pid=>{const x=LASTB[pid];return x?('آخر شراء <b>'+fmt(x.c)+'</b> ج.م · '+esc(x.sup)+' · '+esc(fmtDate(x.d))):'لسه ماتشراش';};
  shell('المخزن',`<button class="back" id="bk">→ رجوع</button>
  ${profile.role==='owner'?`<div class="card"><h2>سعر صنف</h2>
@@ -2615,6 +2625,7 @@ async function addProd(back){
  <label>الوحدة (زجاجة، لتر، كجم...)</label><input id="p-u" value="عبوة">
  <label>سعر البيع</label><input id="p-p" type="number" min="0" step="0.5" inputmode="decimal">
  <label>عدد العبوات في الكرتونة (اختياري)</label><input id="p-k" type="number" min="0" step="1" inputmode="numeric" placeholder="مثال 12">
+ <label>الكارت</label><select id="p-card">${CARD_TABS.map(c=>`<option value="${c[0]}">${esc(c[1])}</option>`).join('')}</select>
  <div id="pm"></div>
  <button class="big go" id="p-s">إضافة</button>
  </div></div>`:`<div class="card"><h2>إضافة منتج</h2>
@@ -2622,12 +2633,13 @@ async function addProd(back){
  <label>الوحدة (زجاجة، لتر، كجم...)</label><input id="p-u" value="عبوة">
  <label>سعر البيع</label><input id="p-p" type="number" min="0" step="0.5" inputmode="decimal">
  <label>عدد العبوات في الكرتونة (اختياري)</label><input id="p-k" type="number" min="0" step="1" inputmode="numeric" placeholder="مثال 12">
+ <label>الكارت</label><select id="p-card">${CARD_TABS.map(c=>`<option value="${c[0]}">${esc(c[1])}</option>`).join('')}</select>
  <div id="pm"></div>
  <button class="big go" id="p-s">إضافة</button>
  </div>`}
  <div class="card"><h2>المنتجات (${(data||[]).length})${(data||[]).filter(x=>!(+x.price>0)).length?' · '+(data||[]).filter(x=>!(+x.price>0)).length+' من غير سعر':''}</h2>
  <input id="pr-q" placeholder="🔍 ابحث بالاسم..." style="margin-bottom:10px">
- ${data&&data.length?`<div class="plist">`+data.map(p=>`<div class="prw" data-n="${esc(p.name)}"><div class="pn">${esc(p.name)}${(+p.price>0)?'':' <span class="cph" style="color:var(--redInk)">من غير سعر</span>'}</div><div class="cph">${lastTxt(p.id)}</div><div class="pf">${profile.role==='owner'?`<div><span class="small">سعر البيع</span><input class="pp" data-id="${p.id}" type="number" min="0" step="0.5" inputmode="decimal" value="${+p.price||0}"></div><div><span class="small">عبوات/كرتونة</span><input class="pkq" data-id="${p.id}" type="number" min="0" step="1" inputmode="numeric" value="${+p.pack_qty||''}" placeholder="—"></div>`:`<div><span class="small">السعر</span><b>${fmt(p.price)}</b></div><div><span class="small">عبوات/كرتونة</span><b>${+p.pack_qty||'—'}</b></div>`}</div>${profile.role==='owner'?`<div class="pbtns"><button class="mini ps" data-id="${p.id}">حفظ السعر</button><button class="mini bh" data-id="${p.id}">📈 تاريخ الشراء</button></div>`:''}</div>`).join('')+`</div>${profile.role==='owner'?'<p class="small" style="margin-top:8px">أي تغيير في السعر بيتسجل في سجل التغييرات بالسعر القديم والجديد واسمك والوقت.</p>':''}`:''}
+ ${data&&data.length?`<div class="plist">`+data.map(p=>`<div class="prw" data-n="${esc(p.name)}"><div class="pn">${esc(p.name)}${(+p.price>0)?'':' <span class="cph" style="color:var(--redInk)">من غير سعر</span>'}</div><div class="cph">${lastTxt(p.id)}</div><div class="pf">${profile.role==='owner'?`<div><span class="small">سعر الشراء</span><input class="bp" data-id="${p.id}" type="number" min="0" step="0.25" inputmode="decimal" value="${BUYC[p.id]!=null?BUYC[p.id]:''}" placeholder="—"></div><div><span class="small">سعر البيع</span><input class="pp" data-id="${p.id}" type="number" min="0" step="0.5" inputmode="decimal" value="${+p.price||0}"></div><div><span class="small">عبوات/كرتونة</span><input class="pkq" data-id="${p.id}" type="number" min="0" step="1" inputmode="numeric" value="${+p.pack_qty||''}" placeholder="—"></div>`:`<div><span class="small">السعر</span><b>${fmt(p.price)}</b></div><div><span class="small">عبوات/كرتونة</span><b>${+p.pack_qty||'—'}</b></div>`}</div>${profile.role==='owner'?`<div class="pbtns"><button class="mini ps" data-id="${p.id}">حفظ السعر</button><button class="mini bh" data-id="${p.id}">📈 تاريخ الشراء</button></div>`:''}</div>`).join('')+`</div>${profile.role==='owner'?'<p class="small" style="margin-top:8px">أي تغيير في السعر بيتسجل في سجل التغييرات بالسعر القديم والجديد واسمك والوقت.</p>':''}`:''}
  </div>`);
  document.getElementById('bk').onclick=back;
  document.querySelectorAll('.ps').forEach(b=>b.onclick=async()=>{
@@ -2639,10 +2651,19 @@ async function addProd(back){
  if(!p||!(nv>=0)){document.getElementById('pm').innerHTML='<div class="msg err">اكتب سعر صحيح.</div>';return;}
  const priceSame=Math.abs(nv-(+p.price||0))<0.001;
  const packSame=(nk===null)||(nk===(+p.pack_qty||0));
- if(priceSame&&packSame){document.getElementById('pm').innerHTML='<div class="msg ok">زي ما هو.</div>';return;}
+ const bEl=document.querySelector('.bp[data-id="'+b.dataset.id+'"]');
+ const nb=(bEl&&bEl.value!=='')?+bEl.value:null;
+ const oldB=BUYC[p.id]!=null?BUYC[p.id]:null;
+ const buyChanged=nb!=null&&(oldB===null||Math.abs(nb-oldB)>0.001);
+ if(priceSame&&packSame&&!buyChanged){document.getElementById('pm').innerHTML='<div class="msg ok">زي ما هو.</div>';return;}
  const upd={price:nv,price_manual:true,price_changed_at:new Date().toISOString()};if(nk!==null)upd.pack_qty=nk||null;
  const {error}=await sb.from('pest_products').update(upd).eq('id',p.id);
  if(error){document.getElementById('pm').innerHTML='<div class="msg err">ما اتغيرش: '+esc(error.message)+'</div>';return;}
+ if(buyChanged){
+  const {error:eb}=await sb.from('pest_product_costs').upsert({product_id:p.id,buy_price:nb,updated_at:new Date().toISOString()},{onConflict:'product_id'});
+  if(eb){document.getElementById('pm').innerHTML='<div class="msg err">سعر الشراء ما اتغيرش: '+esc(eb.message)+'</div>';return;}
+  try{await sb.from('pest_audit_log').insert({action:'buy_price_change',actor:me.id,actor_name:profile.display_name||'',details:{product_id:p.id,product:p.name,old_buy:oldB,new_buy:nb}});}catch(e){}
+ }
  if(!priceSame)try{await sb.from('pest_audit_log').insert({action:'price_change',actor:me.id,actor_name:profile.display_name||'',details:{product_id:p.id,product:p.name,old_price:+p.price||0,new_price:nv}});}catch(e){}
  await reloadRefs(); addProd(back);
  });
@@ -2670,7 +2691,7 @@ async function addProd(back){
  const name=document.getElementById('p-n').value.trim();
  if(!name){document.getElementById('pm').innerHTML='<div class="msg err">اكتب اسم المنتج.</div>';return;}
  const pkN=Math.max(0,Math.floor(+document.getElementById('p-k').value||0));
- const {error}=await sb.from('pest_products').insert({name,unit:document.getElementById('p-u').value.trim()||'عبوة',price:+document.getElementById('p-p').value||0,pack_qty:pkN||null});
+ const {error}=await sb.from('pest_products').insert({name,unit:document.getElementById('p-u').value.trim()||'عبوة',price:+document.getElementById('p-p').value||0,pack_qty:pkN||null,card:(document.getElementById('p-card')||{}).value||'pesticide'});
  if(error){document.getElementById('pm').innerHTML='<div class="msg err">ما اتضافش: '+esc(error.message)+'</div>';return;}
  await reloadRefs(); addProd(back);
  };
