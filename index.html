@@ -187,6 +187,22 @@ tbody tr:active{background:var(--card2)}
 .pkrow .pk{flex:1;min-width:0}
 .plusbtn{flex:0 0 auto;width:50px;height:50px;min-width:50px;border-radius:50%;border:0;background:linear-gradient(135deg,var(--gd),var(--g));color:#fff;font-size:28px;font-weight:800;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 4px 14px rgba(10,92,48,.25);font-family:inherit;padding:0 0 3px 0}
 .plusbtn:active{transform:scale(.94)}
+.imcols{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.imcols label{display:block;font-size:12.5px;font-weight:800;margin-bottom:3px}
+.imcols select{width:100%}
+.imlist{margin-top:8px}
+.imrow{border:1px solid var(--line);border-radius:14px;padding:10px;margin-bottom:8px;background:var(--card)}
+.imrow.off{opacity:.45}
+.imtop{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.imtop b{font-size:14.5px}
+.imchk input{width:22px;height:22px}
+.imb{font-size:11px;font-weight:800;border-radius:99px;padding:2px 8px}
+.imb.new{background:var(--gl);color:var(--gd)}
+.imb.dup{background:#fff4e5;color:#8a5a00}
+.imb.rep{background:#f3f4f6;color:#555}
+.imupd{display:flex;align-items:center;gap:6px;margin-top:6px;font-size:12.5px;color:var(--gray);font-weight:700}
+.imupd input{width:20px;height:20px}
+
 
 .fold{display:flex;align-items:center;gap:13px;width:100%;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;margin-bottom:11px;cursor:pointer;font-family:inherit;text-align:right;box-shadow:var(--sh1);transition:transform var(--t),box-shadow var(--t)}
 .fold:active{transform:scale(.985);box-shadow:none}
@@ -353,7 +369,7 @@ body{padding-bottom:86px}
 <script>try{var __t=localStorage.getItem("layeq_theme");if(__t&&["navy","warm","dark"].indexOf(__t)>=0)document.documentElement.setAttribute("data-theme",__t);}catch(e){}</script>
 <style>/* خط التطبيق: Tajawal — بيتحمّل فوق من fa-tajawal.css */
 </style>
-<link rel="stylesheet" href="./v2.css?v=156">
+<link rel="stylesheet" href="./v2.css?v=157">
 </head>
 <body>
 <div id="boot" style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:var(--g);color:var(--onG);z-index:99999;font-family:system-ui,-apple-system,Tahoma,sans-serif">
@@ -361,6 +377,7 @@ body{padding-bottom:86px}
 </div>
 <div id="root"></div>
 <div id="print-root"></div>
-<script defer src="app.js?v=156"></script><script defer src="features.js?v=156"></script>
+<script defer src="app.js?v=157"></script><script defer src="features.js?v=157"></script>
+<script defer src="import.js?v=157"></script>
 </body>
 </html>
