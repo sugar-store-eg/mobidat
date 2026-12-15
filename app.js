@@ -276,9 +276,9 @@ function openNewCustomer(opts){
 
 const ACCOUNTS=[
  {k:'owner', email:'owner@mobidat.app', user:'admin', ic:'👑', name:'المالك'},
- {k:'store', email:'store@mobidat.app', user:'makhzan1', demo:'1234', ic:'🏪', name:'مشرف المخزن'},
- {k:'sales1',email:'sales1@mobidat.app',user:'mandoub1',demo:'1234',ic:'🚚', name:'مندوب عربية 1'},
- {k:'sales2',email:'sales2@mobidat.app',user:'mandoub2',demo:'1234',ic:'🚚', name:'مندوب عربية 2'},
+ {k:'store', email:'store@mobidat.app', user:'makhzan1', ic:'🏪', name:'مشرف المخزن'},
+ {k:'sales1',email:'sales1@mobidat.app',user:'mandoub1',ic:'🚚', name:'مندوب عربية 1'},
+ {k:'sales2',email:'sales2@mobidat.app',user:'mandoub2',ic:'🚚', name:'مندوب عربية 2'},
 ];
 let me=null, profile=null, products=[], trucks=[], customers=[];
 
@@ -394,16 +394,8 @@ function loginPick(preEmail){
   <div class="lgfoot">نسيت كلمة السر؟ كلم المالك وهو يظبطها لك.</div>
  </div>`;
  const un=document.getElementById('un'), pw=document.getElementById('pw');
- root.querySelectorAll('.lgchip').forEach(b=>{b.onclick=async()=>{
-  const acc=ACCOUNTS.find(a=>a.user===b.dataset.u);
+ root.querySelectorAll('.lgchip').forEach(b=>{b.onclick=()=>{
   un.value=b.dataset.u;
-  if(acc&&acc.demo){
-   pw.value=acc.demo;
-   document.getElementById('lm').innerHTML='<div class="msg ok" style="margin-bottom:10px">بيدخل بحساب ${esc(acc.name)}…</div>';
-   const {error}=await sb.auth.signInWithPassword({email:acc.email,password:acc.demo});
-   if(!error){try{localStorage.setItem('layeq_user',acc.user);}catch(e){}boot();return;}
-   document.getElementById('lm').innerHTML='<div class="msg err">ما قدرتش أدخل بحساب ${esc(acc.name)} — اكتب كلمة السر يدوي.</div>';
-  }
   pw.focus();
  };});
  const go=async()=>{
