@@ -284,9 +284,9 @@ let me=null, profile=null, products=[], trucks=[], customers=[];
 
 async function reloadRefs(){
  const [{data:pr},{data:tr},{data:cu}]=await Promise.all([
- sb.from('pest_products').select('*').eq('active',true).order('name'),
- sb.from('pest_trucks').select('*').eq('active',true).order('name'),
- sb.from('pest_customers').select('*').order('name')]);
+ sb.from('pest_products').select('id,name,unit,price,pack_qty,card,active,supplier_id,low_stock_at').eq('active',true).order('name'),
+ sb.from('pest_trucks').select('id,name,active').eq('active',true).order('name'),
+ sb.from('pest_customers').select('id,name,phone,area,discount_pct,credit_limit,rep_truck_id').order('name')]);
  products=pr||[]; trucks=tr||[]; customers=cu||[];
  if(profile&&profile.role==='sales')customers=customers.filter(c=>c.rep_truck_id&&c.rep_truck_id===profile.truck_id);
 }
