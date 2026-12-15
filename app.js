@@ -2411,7 +2411,7 @@ const CARD_TABS=[['pesticide','مبيدات'],['fertilizer','مخصبات']];
 function cardName(c){const f=CARD_TABS.find(x=>x[0]===c);return f?f[1]:'مبيدات';}
 async function storeStocks(back){ if(!can('stock.view')){permDeny();return;}
 
- const [{data:WS_A},{data:TS_A},{data:PS_A},{data:LD_A},{data:SL_A},{data:RT_A},{data:BY_A},{data:sps}]=await Promise.all([
+ const [{data:WS_A},{data:TS_A},{data:PS_A},{data:LD_A},{data:SL_A},{data:RT_A},{data:BY_A},{data:sps},{data:BC_A}]=await Promise.all([
  sb.from('pest_v_warehouse_stock').select('*').order('name'),
  sb.from('pest_v_truck_stock').select('*').order('name'),
  sb.from('pest_products').select('id,name,unit,price,supplier_id'),
@@ -2419,7 +2419,8 @@ async function storeStocks(back){ if(!can('stock.view')){permDeny();return;}
  sb.from('pest_invoice_items').select('product_id,qty,unit_price,pest_invoices!inner(truck_id,created_at)').eq('pest_invoices.delivered',true),
  sb.from('pest_returns').select('truck_id,product_id,qty,created_at'),
  sb.from('pest_v_wh_by_supplier').select('*'),
- sb.from('pest_suppliers').select('id,name,is_main')]);
+ sb.from('pest_suppliers').select('id,name,is_main'),
+ sb.from('pest_product_costs').select('product_id,buy_price')]);
  const mainSup=(sps||[]).find(x=>x.is_main);
  let ws=WS_A||[],ts=TS_A||[],ps=PS_A||[],lds=LD_A||[],sls=SL_A||[],rts=RT_A||[],bys=BY_A||[];
  const cardOf={};(PS_A||[]).forEach(p=>{cardOf[p.id]=p.card||'pesticide';});
@@ -2427,6 +2428,9 @@ async function storeStocks(back){ if(!can('stock.view')){permDeny();return;}
  const cardKeep=pid=>(cardOf[pid]||'pesticide')===curCard;
  const supName={};(sps||[]).forEach(x=>{supName[x.id]=x.name;});
  const price={},pname={},punit={};(ps||[]).forEach(p=>{price[p.id]=+p.price||0;pname[p.id]=p.name;punit[p.id]=p.unit;});
+ const canCost=can('cost.view');
+ const BUY={};(BC_A||[]).forEach(r=>{BUY[r.product_id]=+r.buy_price||0;});
+ let SS_ALL=false;
  const today=cairoDay(new Date()),lt={},st={};
  (lds||[]).forEach(r=>{if(cairoDay(new Date(r.created_at))!==today)return;const k=r.truck_id+'|'+r.product_id;lt[k]=(lt[k]||0)+(+r.qty||0);});
  (sls||[]).forEach(r=>{const iv=r.pest_invoices||{};if(cairoDay(new Date(iv.created_at))!==today)return;const k=iv.truck_id+'|'+r.product_id;const x=st[k]||(st[k]={q:0,v:0});x.q+=+r.qty||0;x.v+=(+r.qty||0)*(+r.unit_price||0);});
@@ -2443,42 +2447,100 @@ async function storeStocks(back){ if(!can('stock.view')){permDeny();return;}
  <div class="tabs" id="ctabs">${CARD_TABS.map((c,i)=>`<button class="tab${i===0?' sel':''}" data-c="${c[0]}">${esc(c[1])}</button>`).join('')}</div>
  <div class="tabs" id="tabs">${tabs.map((t,i)=>`<button class="tab${i===0?' sel':''}" data-t="${t.id}">${esc(t.name)}</button>`).join('')}</div>
  <input id="ss-q" placeholder="🔍 ابحث عن منتج بالاسم..." style="margin-bottom:12px">
- <div class="stats stats3">
+ <div class="ssflt" id="ss-flt"><button class="tab sel" data-a="0">اللي عليه رصيد</button><button class="tab" data-a="1">كل الأصناف</button></div>
+ <div class="stats ${canCost?'stats4':'stats3'}">
  <div class="stat"><div class="v" id="st-n">0</div><div class="l" id="st-n-l">صنف موجود</div></div>
  <div class="stat"><div class="v" id="st-q">0</div><div class="l" id="st-q-l">إجمالي الكمية</div></div>
- <div class="stat"><div class="v" id="st-v">0</div><div class="l" id="st-v-l">القيمة (ج.م)</div></div>
+ <div class="stat"><div class="v" id="st-v">0</div><div class="l" id="st-v-l">القيمة (بيع)</div></div>
+ ${canCost?`<div class="stat"><div class="v" id="st-vb">0</div><div class="l" id="st-vb-l">القيمة (شراء)</div></div>`:''}
  </div>
+ <div id="ss-m"></div>
  <div id="ss-t"></div>
  </div>`);
  const norm=s=>String(s||'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي');
  document.querySelectorAll('#ctabs .tab').forEach(b=>b.onclick=()=>{curCard=b.dataset.c;document.querySelectorAll('#ctabs .tab').forEach(x=>x.classList.toggle('sel',x===b));draw();});
+ const say=(txt,bad)=>{const m=document.getElementById('ss-m');if(!m)return;m.innerHTML=`<div class="msg ${bad?'err':'ok'}" style="margin-bottom:8px">${esc(txt)}</div>`;clearTimeout(window.__ssT);window.__ssT=setTimeout(()=>{m.innerHTML='';},2500);};
+ const recalc=()=>{
+ let n=0,q=0,vs=0,vb=0;
+ document.querySelectorAll('#ss-t .srow').forEach(rw=>{const pid=rw.dataset.id,qty=+(rw.dataset.qty||0);if(qty>0)n++;q+=qty;const sp=price[pid]||0,bp=BUY[pid]||0;vs+=qty*sp;vb+=qty*bp;const a=rw.querySelector('.vS'),b=rw.querySelector('.vB');if(a)a.textContent=fmt(qty*sp);if(b)b.textContent=bp>0?fmt(qty*bp):'—';});
+ const set=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=fmt(v);};
+ set('st-n',n);set('st-q',q);set('st-v',vs);set('st-vb',vb);
+ };
+ const savePrice=async(rw,kind)=>{
+ const pid=rw.dataset.id;
+ try{
+ if(kind==='buy'){
+ const inp=rw.querySelector('input.bp');const nb=+inp.value||0;const oldB=BUY[pid]!=null?BUY[pid]:null;
+ if(oldB!==nb){
+ BUY[pid]=nb;
+ const {error:eb}=await sb.from('pest_product_costs').upsert({product_id:pid,buy_price:nb,updated_at:new Date().toISOString()},{onConflict:'product_id'});
+ if(eb){say('سعر الشراء ما اتحفظش: '+eb.message,true);return;}
+ try{await sb.from('pest_audit_log').insert({action:'buy_price_change',actor:me.id,actor_name:profile.display_name||'',details:{product_id:pid,product:pname[pid]||'',old_buy:oldB,new_buy:nb,from:'stocks'}});}catch(e){}
+ say('اتحفظ سعر الشراء ✓');
+ }
+ }else{
+ const inp=rw.querySelector('input.pp');const np=+inp.value||0;const oldP=price[pid]||0;
+ if(oldP!==np){
+ price[pid]=np;
+ const {error:ep}=await sb.from('pest_products').update({price:np,price_manual:true,price_changed_at:new Date().toISOString()}).eq('id',pid);
+ if(ep){say('سعر البيع ما اتحفظش: '+ep.message,true);return;}
+ try{await sb.from('pest_audit_log').insert({action:'price_change',actor:me.id,actor_name:profile.display_name||'',details:{product_id:pid,product:pname[pid]||'',old_price:oldP,new_price:np,from:'stocks'}});}catch(e){}
+ say('اتحفظ سعر البيع ✓');
+ }
+ }
+ }catch(e){say('مش اتحفظ — جرب تاني',true);}
+ recalc();
+ };
  const q=document.getElementById('ss-q');
  const draw=()=>{
  ws=(WS_A||[]).filter(r=>cardKeep(r.product_id));ts=(TS_A||[]).filter(r=>cardKeep(r.product_id));ps=(PS_A||[]).filter(p=>cardKeep(p.id));lds=(LD_A||[]).filter(r=>cardKeep(r.product_id));sls=(SL_A||[]).filter(r=>cardKeep(r.product_id));rts=(RT_A||[]).filter(r=>cardKeep(r.product_id));bys=(BY_A||[]).filter(r=>cardKeep(r.product_id));
- const t=norm(q.value.trim());
+const t=norm(q.value.trim());
  if(cur==='M'||cur==='O'){
- const setL=()=>{document.getElementById('st-n-l').textContent='صنف موجود';document.getElementById('st-q-l').textContent='إجمالي الكمية';document.getElementById('st-v-l').textContent='القيمة (ج.م)';};
- const rowsOf=sid=>(bys||[]).filter(r=>r.supplier_id===sid&&(+r.qty||0)>0&&(!t||norm(r.name).includes(t))).sort((a,b)=>String(a.name).localeCompare(String(b.name),'ar'));
- const tbl=rows=>`<table><tr><th>الصنف</th><th>الرصيد</th><th>القيمة</th></tr>`+rows.map(r=>{const qty=+r.qty||0;return `<tr><td>${esc(r.name)}</td><td><b>${fmt(qty)}</b> ${esc(r.unit)}</td><td>${qty>0?fmt(qty*(price[r.product_id]||0)):'—'}</td></tr>`;}).join('')+`</table>`;
- const val=rows=>rows.reduce((a,r)=>a+(+r.qty||0)*(price[r.product_id]||0),0);
- const put=(rows,html)=>{const pids=new Set(rows.map(r=>r.product_id));document.getElementById('st-n').textContent=fmt(pids.size);document.getElementById('st-q').textContent=fmt(rows.reduce((a,r)=>a+(+r.qty||0),0));document.getElementById('st-v').textContent=fmt(val(rows));setL();document.getElementById('ss-t').innerHTML=html;};
+ const fltEl=document.getElementById('ss-flt');if(fltEl)fltEl.style.display='flex';
+ const setLbl=()=>{const a=document.getElementById('st-n-l'),b=document.getElementById('st-q-l'),c=document.getElementById('st-v-l');if(a)a.textContent='صنف موجود';if(b)b.textContent='إجمالي الكمية';if(c)c.textContent='القيمة (بيع)';};
+ setLbl();
+ const rowHtml=r=>{
+ const qty=+r.qty||0;
+ const sp=price[r.product_id]||0,bp=BUY[r.product_id];
+ const spTxt=fmt(qty*sp),bpTxt=(bp==null||bp===0)?'—':fmt(qty*bp);
+ if(!canCost)return `<div class="srow" data-id="${r.product_id}" data-qty="${qty}"><div class="snm"><b>${esc(r.name)}</b><span class="cph">الرصيد: ${fmt(qty)} ${esc(r.unit||'عبوة')}</span></div><div class="svals"><span>القيمة (بيع) <b class="vS">${spTxt}</b></span></div></div>`;
+ return `<div class="srow" data-id="${r.product_id}" data-qty="${qty}">
+ <div class="snm"><b>${esc(r.name)}</b><span class="cph">الرصيد: ${fmt(qty)} ${esc(r.unit||'عبوة')}</span></div>
+ <div class="sin">
+ <label><span class="small">سعر الشراء</span><input class="bp" type="number" min="0" step="0.25" inputmode="decimal" value="${bp==null?'':bp}" placeholder="—"></label>
+ <label><span class="small">سعر البيع</span><input class="pp" type="number" min="0" step="0.5" inputmode="decimal" value="${sp?sp:''}" placeholder="—"></label>
+ </div>
+ <div class="svals"><span>القيمة (بيع) <b class="vS">${spTxt}</b></span><span>القيمة (شراء) <b class="vB">${bpTxt}</b></span></div>
+ </div>`;
+ };
+ const wire=()=>{
+ document.querySelectorAll('#ss-t .srow').forEach(rw=>{
+ const bpI=rw.querySelector('input.bp'),ppI=rw.querySelector('input.pp');
+ if(bpI)bpI.onchange=()=>savePrice(rw,'buy');
+ if(ppI)ppI.onchange=()=>savePrice(rw,'sell');
+ });
+ recalc();
+ };
+ const rowsOut=(rows,head)=>rows.length?`${head||''}<div class="slist">${rows.map(rowHtml).join('')}</div>`:'<p class="small" style="text-align:center;padding:14px">مفيش أصناف هنا.</p>';
  if(cur==='M'){
- if(!mainSup){put([],'<div class="msg warn" style="text-align:center">لسه مفيش مورد رئيسي. يا مالك، حدده من شاشة الموردين (زرار ⭐ جنب اسم المورد).</div>');return;}
+ if(!mainSup){document.getElementById('ss-t').innerHTML='<div class="msg warn" style="text-align:center">لسه مفيش مورد رئيسي. يا مالك، حدده من شاشة الموردين (زرار ⭐ جنب اسم المورد).</div>';return;}
  const have={};(bys||[]).filter(r=>r.supplier_id===mainSup.id).forEach(r=>{have[r.product_id]=+r.qty||0;});
- const mrows=(ps||[]).filter(x=>x.supplier_id===mainSup.id).map(x=>({product_id:x.id,name:x.name,unit:x.unit,qty:have[x.id]||0}));
- const ids2=new Set(mrows.map(x=>x.product_id));
- (bys||[]).filter(r=>r.supplier_id===mainSup.id&&!ids2.has(r.product_id)).forEach(r=>mrows.push({product_id:r.product_id,name:r.name,unit:r.unit,qty:+r.qty||0}));
- const rows=mrows.filter(r=>!t||norm(r.name).includes(t)).sort((a,b)=>String(a.name).localeCompare(String(b.name),'ar'));
- put(rows,rows.length?tbl(rows):'<p class="small" style="text-align:center;padding:14px">مفيش أصناف هنا.</p>');
- document.getElementById('st-n-l').textContent='عدد الأصناف';
+ let rows=(ps||[]).map(x=>({product_id:x.id,name:x.name,unit:x.unit,qty:have[x.id]||0}));
+ const ids2=new Set(rows.map(x=>x.product_id));
+ (bys||[]).filter(r=>r.supplier_id===mainSup.id&&!ids2.has(r.product_id)).forEach(r=>rows.push({product_id:r.product_id,name:r.name,unit:r.unit,qty:+r.qty||0}));
+ if(!SS_ALL)rows=rows.filter(r=>r.qty>0);
+ rows=rows.filter(r=>!t||norm(r.name).includes(t)).sort((a,b)=>String(a.name).localeCompare(String(b.name),'ar'));
+ document.getElementById('ss-t').innerHTML=rowsOut(rows);
+ wire();
  return;
  }
  const ids=[...new Set((bys||[]).filter(r=>!mainSup||r.supplier_id!==mainSup.id).map(r=>r.supplier_id))].sort((a,b)=>String(supName[a]||'').localeCompare(String(supName[b]||''),'ar'));
- const blocks=ids.map(id=>({id,rows:rowsOf(id)})).filter(b=>b.rows.length);
- const all=blocks.reduce((a,b)=>a.concat(b.rows),[]);
- put(all,blocks.length?blocks.map(b=>`<div class="item" style="text-align:right;margin-top:10px"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><b style="font-size:16px">🏭 ${esc(supName[b.id]||'مورد')}</b><span class="cph" style="margin:0">${fmt(val(b.rows))} ج.م</span></div>${tbl(b.rows)}</div>`).join(''):'<p class="small" style="text-align:center;padding:14px">مفيش أصناف هنا.</p>');
+ const blocks=ids.map(id=>({id,rows:(bys||[]).filter(r=>r.supplier_id===id&&(+r.qty||0)>0).filter(r=>!t||norm(r.name).includes(t)).sort((a,b)=>String(a.name).localeCompare(String(b.name),'ar'))})).filter(b=>b.rows.length);
+ document.getElementById('ss-t').innerHTML=blocks.length?blocks.map(b=>`<div class="supblk"><div class="suphead"><b>🏭 ${esc(supName[b.id]||'مورد')}</b></div>${rowsOut(b.rows)}</div>`).join(''):'<p class="small" style="text-align:center;padding:14px">مفيش أصناف هنا.</p>';
+ wire();
  return;
  }
+ const flt0=document.getElementById('ss-flt');if(flt0)flt0.style.display='none';
  const ids=new Set();
  (ts||[]).forEach(r=>{if(r.truck_id===cur&&(+r.qty||0)!==0)ids.add(r.product_id);});
  Object.keys(lt).forEach(k=>{const p=k.split('|');if(p[0]===cur)ids.add(p[1]);});
@@ -2503,6 +2565,7 @@ async function storeStocks(back){ if(!can('stock.view')){permDeny();return;}
  b.classList.add('sel'); cur=b.dataset.t; draw();
  });
  q.oninput=draw;
+ document.querySelectorAll('#ss-flt .tab').forEach(b=>b.onclick=()=>{SS_ALL=b.dataset.a==='1';document.querySelectorAll('#ss-flt .tab').forEach(x=>x.classList.toggle('sel',x===b));draw();});
  document.getElementById('bk').onclick=back;
  draw();
 }
