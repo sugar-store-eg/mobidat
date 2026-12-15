@@ -221,6 +221,7 @@ function pwHints(){
  return [acc.user||'',mail.split('@')[0],'لايق','layeq','laiq','mobidat','مبيدات','pesticide'];
 }
 async function passwordScreen(back){
+ navEnter('passwordScreen',()=>passwordScreen(back));
  const hints=pwHints();
  shell('كلمة السر',`<button class="back" id="bk">→ رجوع</button>
  <div class="card">
@@ -231,7 +232,7 @@ async function passwordScreen(back){
   <button class="big go" id="pwc-save" style="width:100%">حفظ</button>
  </div>
  <div class="card"><p class="small">الشروط: 12 حرف على الأقل، مش من كلمات السر الشائعة، مش حرف واحد مكرر، مش سلسلة متتابعة، ومفيهاش اسم المستخدم ولا اسم الشركة. الفحص بيحصل على الموبايل نفسه قبل أي إرسال.</p></div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
  const msg=h=>{document.getElementById('pwm').innerHTML=h;};
  document.getElementById('pwc-save').onclick=async()=>{
   const cur=document.getElementById('pwc-cur').value, n1=document.getElementById('pwc-new').value, n2=document.getElementById('pwc-new2').value;
@@ -340,6 +341,44 @@ function dateField(id,val,cls,optional){
 
 function loadBar(){let b=document.getElementById('lbar');if(!b){b=document.createElement('div');b.id='lbar';document.body.appendChild(b);}b.style.display='block';b.style.width='10%';setTimeout(()=>{const x=document.getElementById('lbar');if(x)x.style.width='75%';},220);}
 function loadBarDone(){const b=document.getElementById('lbar');if(!b)return;b.style.width='100%';setTimeout(()=>{const x=document.getElementById('lbar');if(x)x.remove();},180);}
+/* ---------- history navigation (mobile back button) ---------- */
+const NAVSTACK=[];
+let __navPopping=false, __exitArmed=0;
+function navEnter(name,self){
+ if(__navPopping)return;
+ const top=NAVSTACK[NAVSTACK.length-1], now=Date.now();
+ if(top&&top.name===name&&(now-top.t)<1500){top.self=self;top.t=now;return;}
+ NAVSTACK.push({name,self,t:now});
+ try{history.pushState({i:NAVSTACK.length},'');}catch(e){}
+}
+function navExitToast(){
+ const d=document.createElement('div');
+ d.id='navtoast';
+ d.textContent='دوس رجوع تاني عشان تخرج من التطبيق';
+ d.style.cssText='position:fixed;bottom:26px;left:50%;transform:translateX(-50%);background:#1f2937;color:#fff;padding:13px 20px;border-radius:99px;font-family:inherit;font-size:14.5px;font-weight:700;z-index:9999;box-shadow:0 6px 24px rgba(0,0,0,.25);white-space:nowrap';
+ document.body.appendChild(d);
+ setTimeout(()=>{const x=document.getElementById('navtoast');if(x)x.remove();},2300);
+}
+function navBack(){
+ if(NAVSTACK.length>1){history.back();return;}
+ navExitToast();
+}
+window.addEventListener('popstate',()=>{
+ if(!NAVSTACK.length)return;
+ if(NAVSTACK.length<=1){
+  const now=Date.now();
+  if(now-__exitArmed<2000)return;
+  try{history.pushState({i:1},'');}catch(e){}
+  __exitArmed=now;
+  navExitToast();
+  return;
+ }
+ NAVSTACK.pop();
+ const top=NAVSTACK[NAVSTACK.length-1];
+ __navPopping=true;
+ try{if(top&&top.self)top.self();}finally{__navPopping=false;}
+});
+
 function shell(title,bodyHTML){
  killBoot(); loadBarDone();
  const __tb=document.querySelector('.tabbar'); if(__tb)__tb.remove();
@@ -484,6 +523,7 @@ async function loadMyPerms(){
  }catch(e){}
 }
 async function permsScreen(back){
+ navEnter('permsScreen',()=>permsScreen(back));
  if(!profile||profile.role!=='owner'){permDeny('الشاشة دي للمالك بس.');return;}
  const [{data:profs},{data:rows}]=await Promise.all([
   sb.from('pest_profiles').select('user_id,role,display_name').order('role'),
@@ -510,7 +550,7 @@ async function permsScreen(back){
   <button class="big go" id="pmsave" style="width:100%;margin-top:12px">احفظ الصلاحيات</button>
   <div id="pmmsg"></div>
  </div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
  document.getElementById('pmsave').onclick=async()=>{
   const btn=document.getElementById('pmsave'), msg=document.getElementById('pmmsg');
   btn.disabled=true; btn.textContent='بيحفظ…';
@@ -566,6 +606,7 @@ function pickTheme(n){
 }
 applyTheme(themeName());
 function themeScreen(back){
+ navEnter('themeScreen',()=>themeScreen(back));
  const cur=themeName();
  const cards=THEME_ORDER.map(k=>{const t=THEMES[k];
  return `<button class="thm${k===cur?' on':''}" data-k="${k}"><span class="pv"><i class="pvtop" style="background:linear-gradient(135deg,${t.top[0]},${t.top[1]})"></i><span class="pvbody" style="background:${t.bg}"><i class="pvc" style="background:${t.card}"></i><i class="pvd" style="background:${t.acc}"></i></span></span><span class="tt"><b>${t.name}</b><small>${t.desc}</small></span><span class="ck">${k===cur?'✓':''}</span></button>`;}).join('');
@@ -574,7 +615,7 @@ function themeScreen(back){
  <div class="small" style="margin-bottom:10px;font-weight:700">اختار شكل التطبيق. الاختيار بيتحفظ على الجهاز، وكل واحد في الفريق يختار لنفسه.</div>
  ${cards}
  </div>`);
- document.getElementById('bk').onclick=()=>back?back():ownerHome();
+ document.getElementById('bk').onclick=()=>back?navBack():ownerHome();
  document.querySelectorAll('.thm').forEach(b=>{b.onclick=()=>{pickTheme(b.dataset.k);themeScreen(back);};});
 }
 
@@ -633,6 +674,7 @@ async function truckCash(truckId,uid,day){
  return {cash:cash,wallet:wallet,instapay:instapay,total:cash+wallet+instapay};
 }
 async function closeDay(back){ if(!can('cash.close')){permDeny();return;}
+ navEnter('closeDay',()=>closeDay(back));
 
  const day=cairoDay(new Date());
  const ex=await truckCash(profile.truck_id,me.id,day);
@@ -669,7 +711,7 @@ async function closeDay(back){ if(!can('cash.close')){permDeny();return;}
  <p class="small" style="margin-bottom:8px">ده عدّ أمين المخزن، مش عدّك. الفرق بيظهر للمالك.</p>
  ${goodsBox}
  </div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
  document.getElementById('cl-s').onclick=async()=>{
  const h=+document.getElementById('cl-a').value;
  if(!(h>=0)){document.getElementById('cm').innerHTML='<div class="msg err">اكتب المبلغ اللي هتسلّمه.</div>';return;}
@@ -703,6 +745,7 @@ function cashWireLines(root,onChange){
 function cashExpected(c){return c?((+c.expected_cash||0)+(+c.wallet||0)+(+c.instapay||0)):null;}
 function cashSum(rows){return (rows||[]).reduce((s,r)=>s+(+r.amount||0),0);}
 async function cashReceiveHome(back){
+ navEnter('cashReceiveHome',()=>cashReceiveHome(back));
  const day=cairoDay(new Date());
  const start=new Date(day+'T00:00:00+02:00').toISOString();
  const [{data:trs},{data:cls},{data:recs},{data:pays}]=await Promise.all([
@@ -724,10 +767,11 @@ async function cashReceiveHome(back){
  <p class="small" style="margin-bottom:8px">المفروض = إجمالي اللي حصّله المندوب النهاردة (كاش + محفظة + انستاباي). سجّل اللي وصل فعلاً بأي طريقة، والفرق بيظهر للمالك.</p>
  ${rows||'<p class="small">مفيش عربيات</p>'}
  </div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
  document.querySelectorAll('[data-cash]').forEach(b=>b.onclick=()=>cashReceive(b.dataset.cash,()=>cashReceiveHome(back)));
 }
 async function cashReceive(truckId,back){
+ navEnter('cashReceive',()=>cashReceive(truckId, back));
  const day=cairoDay(new Date());
  const start=new Date(day+'T00:00:00+02:00').toISOString();
  const [{data:trs},{data:cls},{data:recs},{data:pays}]=await Promise.all([
@@ -753,7 +797,7 @@ async function cashReceive(truckId,back){
  <div id="crm" style="margin-top:10px"></div>
  <button class="big go" id="cr-s">أكدت الاستلام (${esc(roleName)})</button>
  </div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
  const box=document.getElementById('clns');
  const showTot=()=>{const tot=[...box.querySelectorAll('.cl-a')].reduce((s,i)=>s+(+i.value||0),0);const el=document.getElementById('crm');if(exp===null||!tot)return;const d=tot-exp;el.innerHTML=`<div class="msg ${Math.abs(d)<0.01?'ok':'err'}">الإجمالي ${money(tot)} من ${money(exp)} — ${Math.abs(d)<0.01?'مطابق ✔':(d<0?'ناقص '+money(-d):'زيادة '+money(d))}</div>`;};
  cashWireLines(box,showTot);
@@ -777,6 +821,7 @@ async function cashReceive(truckId,back){
 }
 
 async function lowStock(back){
+ navEnter('lowStock',()=>lowStock(back));
  const [{data:ws},{data:ps}]=await Promise.all([
  sb.from('pest_v_warehouse_stock').select('*'),
  sb.from('pest_products').select('id,name,unit,price,low_stock_at')]);
@@ -788,9 +833,10 @@ async function lowStock(back){
  <p class="small" style="margin-bottom:8px">الحد الافتراضي 10 وحدات، وأي صنف تحت الحد بيظهر هنا.</p>
  <table><tr><th>الصنف</th><th>المتاح</th><th>الحد</th><th>الوحدة</th></tr>${trs}</table>
  </div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
 }
 async function eodSummary(back,day){
+ navEnter('eodSummary',()=>eodSummary(back, day));
  const today=cairoDay(new Date());
  const days=[]; for(let i=0;i<7;i++){const dt=new Date();dt.setDate(dt.getDate()-i);days.push(cairoDay(dt));}
  day=day||today;
@@ -833,11 +879,12 @@ async function eodSummary(back,day){
  </table>
  <p class="small" style="margin-top:6px">اضغط على أي يوم تشوف أرقامه فوق.</p>
  </div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
  document.querySelectorAll('.drow').forEach(r=>r.onclick=()=>eodSummary(back,r.dataset.d));
 }
 
 async function overdueCustomers(back){
+ navEnter('overdueCustomers',()=>overdueCustomers(back));
  let rows=[];
  try{const r=await sb.from('pest_v_overdue').select('*').order('days_overdue',{ascending:false});rows=r.data||[];}catch(e){}
  const over=rows.filter(r=>+r.days_overdue>0);
@@ -861,10 +908,11 @@ async function overdueCustomers(back){
  <p class="small" style="margin-bottom:8px">أي عميل عنده فاتورة آجلة عدّت 30 يوم.</p>
  <table><tr><th>العميل</th><th>عليه</th><th>متأخر</th><th>حد الائتمان</th></tr>${trsOld}</table>
  </div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
 }
 
 async function ownerClosings(back){
+ navEnter('ownerClosings',()=>ownerClosings(back));
  const day=cairoDay(new Date());
  const [{data:trs},{data:cls},{data:stk},{data:chk},{data:wos},{data:profs},{data:crs}]=await Promise.all([
  sb.from('pest_trucks').select('id,name').order('name'),
@@ -938,13 +986,14 @@ async function ownerClosings(back){
  <p class="small" style="margin-bottom:8px">المفروض = إجمالي اللي حصّله المندوب (كاش + محفظة + انستاباي). الاستلام من المالك أو أمين المخزن.</p>
  <table><tr><th>العربية</th><th>المفروض</th><th>وصل</th><th>الفرق</th><th>الطريقة</th><th>المستلم</th></tr>${cashRows||'<tr><td colspan="6">مفيش عربيات</td></tr>'}</table>
  </div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
  document.getElementById('gd').onclick=()=>expectedReturns(()=>ownerClosings(back));
  const pn3={};products.forEach(p=>{pn3[p.id]=p;});wireShort(chk,pn3,()=>ownerClosings(back));
  document.querySelectorAll("[data-cash]").forEach(b=>b.onclick=()=>cashReceive(b.dataset.cash,()=>ownerClosings(back)));
 }
 
 async function salesHome(){
+ navEnter('salesHome',()=>salesHome());
  const nTasks=await openTaskCount();
  mountHome('المندوب',[
  homeBtn('🧾','بيع جديد','اعمل فاتورة لعميل',saleNew,true),
@@ -1052,6 +1101,7 @@ function waParse(txt){
  return rows;
 }
 async function waOrder(back){
+ navEnter('waOrder',()=>waOrder(back));
  shell('طلب من واتساب',`<button class="back" id="bk">→ رجوع</button>
  <div class="card"><h2>💬 طلب من واتساب</h2>
  <div class="small" style="margin-bottom:8px;line-height:1.7">الصق رسالة العميل زي ما هي، وبعدين اضغط «اقرأ الطلب». الأرقام والأسماء بتتقرا لوحدها، واللي مش متأكد منه بيتحط في «مش فاهمه» ومش بيدخل الفاتورة.</div>
@@ -1059,7 +1109,7 @@ async function waOrder(back){
  <button class="big go" id="wa-read" style="margin-top:10px">📖 اقرأ الطلب</button>
  </div>
  <div id="wa-out"></div>`);
- document.getElementById('bk').onclick=back||salesHome;
+ document.getElementById('bk').onclick=navBack?navBack:salesHome;
  const out=document.getElementById('wa-out');
  let rows=[];
  const price=pid=>+((products.find(p=>p.id===pid)||{}).price||0);
@@ -1115,6 +1165,7 @@ async function waOrder(back){
  };
 }
 async function saleNew(preset){ if(!can('sale.create')){permDeny();return;}
+ navEnter('saleNew',()=>saleNew(preset));
 
  const {data:__stk}=await sb.from('pest_v_truck_stock').select('product_id,qty').eq('truck_id',profile.truck_id);
  const HAVE={};(__stk||[]).forEach(r=>{HAVE[r.product_id]=+r.qty||0;});
@@ -1454,6 +1505,7 @@ function renderPrint(inv,its){
  <div class="foot">شكراً لتعاملكم معنا &nbsp;—&nbsp; ${COMPANY}</div>`;
 }
 async function saleDone(invId,back){
+ navEnter('saleDone',()=>saleDone(invId, back));
  const {data:inv}=await sb.from('pest_invoices').select('*, pest_customers(name,phone,area), pest_trucks(name)').eq('id',invId).single();
  const {data:its}=await sb.from('pest_invoice_items').select('*, pest_products(name,unit,pack_qty)').eq('invoice_id',invId);
  let __cm={};
@@ -1486,6 +1538,7 @@ async function saleDone(invId,back){
 }
 
 async function collect(back){ if(!can('collect.payment')){permDeny();return;}
+ navEnter('collect',()=>collect(back));
 
  const {data:bals}=await sb.from('pest_v_customer_balance').select('*').order('name');
  shell('المندوب',`<button class="back" id="bk">→ رجوع</button>
@@ -1499,7 +1552,7 @@ async function collect(back){ if(!can('collect.payment')){permDeny();return;}
  <div id="cm"></div>
  <button class="big go" id="c-s">سجل التحصيل</button>
  </div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
  document.querySelectorAll('#c-pays button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#c-pays button').forEach(x=>x.classList.remove('sel'));b.classList.add('sel');});
  document.getElementById('c-s').onclick=async()=>{
  const amt=+document.getElementById('c-a').value||0;
@@ -1521,6 +1574,7 @@ async function collect(back){ if(!can('collect.payment')){permDeny();return;}
 }
 
 async function myStock(back){
+ navEnter('myStock',()=>myStock(back));
  const [{data:stk},{data:lds},{data:sld},{data:rts}]=await Promise.all([
  sb.from('pest_v_truck_stock').select('*').eq('truck_id',profile.truck_id),
  sb.from('pest_loads').select('product_id,qty').eq('truck_id',profile.truck_id),
@@ -1542,10 +1596,11 @@ async function myStock(back){
  </div>
  ${list.length?`<table><tr><th>الصنف</th><th>الباقي معاك</th></tr>`+list.map(x=>`<tr><td>${esc(x.name)}<div class="cph">استلمت ${fmt(x.loaded)} · اتنزل ${fmt(x.sold)}${x.ret?' · مرتجع '+fmt(x.ret):''}</div></td><td><b>${fmt(x.remain)}</b> ${esc(x.unit)}</td></tr>`).join('')+`</table>`:'<p class="small">فاضية على السيستم.</p>'}
  </div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
 }
 
 async function myToday(back){
+ navEnter('myToday',()=>myToday(back));
  const {data:invs}=await sb.from('pest_invoices').select('*, pest_customers(name,phone), pest_trucks(name)').eq('truck_id',profile.truck_id).order('created_at',{ascending:false}).limit(100);
  const today=cairoDay(new Date());
  const list=(invs||[]).filter(i=>cairoDay(new Date(i.created_at))===today);
@@ -1555,13 +1610,14 @@ async function myToday(back){
  <p style="font-weight:800;margin-bottom:10px">إجمالي: ${money(sum)}</p>
  ${list.length?`<table><tr><th>رقم</th><th>العميل</th><th>القيمة</th><th>المدفوع</th><th>الباقي</th><th></th></tr>`+list.map((i,ix)=>{const pd=i.payment_type==='cash'?+i.total:+(i.paid_amount||0),rm=+i.total-pd;return `<tr><td>${i.invoice_no}${i.canceled?'<div class="cph" style="color:var(--redInk);font-weight:800">❌ ملغية</div>':''}</td><td>${esc(i.pest_customers.name)}</td><td><b>${fmt(i.total)}</b></td><td>${fmt(pd)}<div class="cph">${PAY[i.pay_method]||'كاش'}</div></td><td>${rm>0.001?`<b style="color:#c00">${fmt(rm)}</b>`:'✔'}</td><td style="white-space:nowrap"><button class="wab" data-i="${ix}" title="ابعت واتساب" style="font-size:18px;background:none;border:0;cursor:pointer">📲</button><button class="opn2" data-i="${ix}" style="font-size:13px">فتح</button></td></tr>`}).join('')+`</table>`:'<p class="small">لسه مفيش فواتير.</p>'}
  </div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
  document.querySelectorAll('.wab').forEach(b=>b.onclick=async()=>{const i=list[+b.dataset.i];const {data:its}=await sb.from('pest_invoice_items').select('*, pest_products(name,unit,pack_qty)').eq('invoice_id',i.id);shareInvoice(i,its);});
  document.querySelectorAll('.opn2').forEach(b=>b.onclick=()=>{const i=list[+b.dataset.i];invoiceDetail(i.id,()=>myToday(back));});
 }
 
 /* ---------------- ORDERS ---------------- */
 async function ordersPage(back){ if(!can('orders.view')){permDeny();return;}
+ navEnter('ordersPage',()=>ordersPage(back));
 
  let qry=sb.from('pest_orders').select('*, pest_customers(name,phone), pest_trucks(name), pest_order_items(id,product_id,qty,unit_price,pest_products(name,unit,pack_qty)), pest_invoices(invoice_no,total,paid_amount,payment_type,pay_method)').eq('status','open').order('created_at',{ascending:false});
  if(profile.role==='sales'&&profile.truck_id)qry=qry.eq('truck_id',profile.truck_id);
@@ -1601,7 +1657,7 @@ async function ordersPage(back){ if(!can('orders.view')){permDeny();return;}
  ${cards}
  ${doneList.length?`<div class="sec"><b>فواتير طلبات النهاردة</b><span class="cph">${doneList.length}</span></div>${doneCards}`:''}
  `);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
  document.getElementById('o-new').onclick=()=>orderNew(back);
  document.querySelectorAll('.o-inv').forEach(b=>b.onclick=()=>{
  const o=list[+b.dataset.i];
@@ -1630,6 +1686,7 @@ function dueTxt(d){
  return v>0?('عليك للمورد '+money(v)):('ليه عندك '+money(-v));
 }
 async function suppliersPage(back){ if(!can('suppliers.view')){permDeny();return;}
+ navEnter('suppliersPage',()=>suppliersPage(back));
 
  const {data}=await sb.from('pest_v_supplier_balance').select('*').order('name');
  const list=data||[];
@@ -1655,7 +1712,7 @@ async function suppliersPage(back){ if(!can('suppliers.view')){permDeny();return
    <input id="sp-open" type="number" min="0" step="0.5" inputmode="decimal" placeholder="0"></div>
   <div id="sp-m"></div><button class="big go" id="sp-save" style="margin-top:10px">احفظ المورد</button>
  </div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
  let DIRV=1;
  document.querySelectorAll('#sp-dir button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#sp-dir button').forEach(x=>x.classList.remove('sel'));b.classList.add('sel');DIRV=+b.dataset.v;});
  document.querySelectorAll('[data-pr]').forEach(b=>b.onclick=()=>supplierDetail(b.dataset.pr,()=>suppliersPage(back)));
@@ -1723,6 +1780,7 @@ function purchaseDoc(inv,its){
  return docCanvas({title:'فاتورة مشتريات رقم '+inv.inv_no,meta:['المورد: '+sup,((inv.pest_suppliers&&inv.pest_suppliers.phone)?('موبايل: '+inv.pest_suppliers.phone):null),fmtDT(inv.created_at)].filter(Boolean),rows,totals,foot:COMPANY});
 }
 async function purchaseDetail(invId,back){
+ navEnter('purchaseDetail',()=>purchaseDetail(invId, back));
  const [{data:inv},{data:its}]=await Promise.all([
   sb.from('pest_purchase_invoices').select('*, pest_suppliers(name,phone)').eq('id',invId).maybeSingle(),
   sb.from('pest_purchase_items').select('qty,unit_cost,pest_products(name,unit)').eq('invoice_id',invId)]);
@@ -1737,10 +1795,11 @@ async function purchaseDetail(invId,back){
   <div class="msg ok" style="font-size:17px">الإجمالي: ${money(inv.total)} · المدفوع: ${money(inv.paid)}${((+inv.total-+inv.paid)>0.001)?(' · الباقي: '+money(+inv.total-+inv.paid)):''}</div>
   <div id="doc-host" style="margin-top:10px"></div>
  </div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
  docSheet(purchaseDoc(inv,items),'doc-host');
 }
 async function supplierPaymentNew(sid,back){
+ navEnter('supplierPaymentNew',()=>supplierPaymentNew(sid, back));
  const {data:bal}=await sb.from('pest_v_supplier_balance').select('*').eq('supplier_id',sid).maybeSingle();
  const name=(bal&&bal.name)||'مورد';
  shell('دفعة للمورد',`<button class="back" id="bk">→ رجوع</button>
@@ -1753,7 +1812,7 @@ async function supplierPaymentNew(sid,back){
   <button class="big go" id="py-s" style="margin-top:12px">احفظ الدفعة</button>
   <p class="small" style="margin-top:8px">الدفعة بتنزل من اللي عليك للمورد.</p>
  </div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
  let MV='cash';
  document.querySelectorAll('#py-m button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#py-m button').forEach(x=>x.classList.remove('sel'));b.classList.add('sel');MV=b.dataset.v;});
  document.getElementById('py-s').onclick=async()=>{
@@ -1765,10 +1824,11 @@ async function supplierPaymentNew(sid,back){
   bt.disabled=false;
   if(error){m.innerHTML='<div class="msg err">'+esc(error.message)+'</div>';return;}
   m.innerHTML='<div class="msg ok">اتسجلت الدفعة ✔</div>';
-  setTimeout(()=>{if(back)back();},700);
+  setTimeout(()=>{if(back)navBack();},700);
  };
 }
 async function supplierStatement(sid,back){
+ navEnter('supplierStatement',()=>supplierStatement(sid, back));
  const [{data:sup},{data:invs},{data:pms}]=await Promise.all([
   sb.from('pest_suppliers').select('id,name,phone,opening_balance').eq('id',sid).maybeSingle(),
   sb.from('pest_purchase_invoices').select('inv_no,total,paid,payment_type,created_at').eq('supplier_id',sid).limit(500),
@@ -1789,10 +1849,11 @@ async function supplierStatement(sid,back){
   ${evs.length>1?`<div style="margin-top:10px">${evs.map(e=>`<div class="item" style="text-align:right"><div style="display:flex;justify-content:space-between;gap:8px"><span>${esc(e.t)}</span><b style="color:${e.amt>=0?'#c00':'#0a7a4a'}">${e.amt>=0?'+':'−'}${money(Math.abs(e.amt))}</b></div><div class="cph">${e.d?fmtDate(e.d):''} · الرصيد بعدها: ${dueTxt(e.bal)}</div></div>`).join('')}</div>`:'<p class="small">مفيش حركات لسه.</p>'}
   <div id="doc-host" style="margin-top:12px"></div>
  </div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
  docSheet(doc,'doc-host');
 }
 async function supplierDetail(sid,back){
+ navEnter('supplierDetail',()=>supplierDetail(sid, back));
  const [{data:bal},{data:pur},{data:pays}]=await Promise.all([
   sb.from('pest_v_supplier_balance').select('*').eq('supplier_id',sid).maybeSingle(),
   sb.from('pest_purchase_invoices').select('id,inv_no,total,paid,payment_type,created_at').eq('supplier_id',sid).order('created_at',{ascending:false}).limit(500),
@@ -1822,7 +1883,7 @@ async function supplierDetail(sid,back){
  <div class="card"><h2>💵 الدفعات (${pms.length})</h2>
   ${pms.length?pms.map(p=>`<div class="item" style="text-align:right"><div style="display:flex;justify-content:space-between;gap:8px"><b>${money(p.amount)}</b><span class="cph">${fmtDate(p.created_at)} · ${payName(p.method)}</span></div></div>`).join(''):'<p class="small">مفيش دفعات لسه.</p>'}
  </div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
  document.getElementById('sd-new').onclick=()=>purchaseNew(again,sid);
  document.getElementById('sd-pay').onclick=()=>supplierPaymentNew(sid,again);
  document.getElementById('sd-price').onclick=()=>supplierPrices(sid,again);
@@ -1831,6 +1892,7 @@ async function supplierDetail(sid,back){
 }
 
 async function supplierPrices(sid,back){
+ navEnter('supplierPrices',()=>supplierPrices(sid, back));
  const [{data:sup},{data:rows},{data:pr}]=await Promise.all([
   sb.from('pest_suppliers').select('id,name,phone').eq('id',sid).maybeSingle(),
   sb.from('pest_supplier_prices').select('id,product_id,price,pest_products(name,unit,price)').eq('supplier_id',sid),
@@ -1846,7 +1908,7 @@ async function supplierPrices(sid,back){
   <label style="margin-top:8px">سعر الشراء من المورد</label><input id="sd-npv" type="number" min="0" step="0.25" inputmode="decimal" placeholder="0">
   <button class="big" id="sd-add" style="margin-top:10px">+ أضف الصنف</button></div>
  </div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
  const m=()=>document.getElementById('sd-m');
  document.querySelectorAll('.sd-sv').forEach(b=>b.onclick=async()=>{
   const inp=document.querySelector('.sd-p[data-id="'+b.dataset.id+'"]');
@@ -1874,6 +1936,7 @@ async function supplierPrices(sid,back){
 }
 
 async function purchaseNew(back,presetSup){
+ navEnter('purchaseNew',()=>purchaseNew(back, presetSup));
  const {data:sup}=await sb.from('pest_suppliers').select('id,name').eq('active',true).order('name');
  const sups=sup||[];
  shell('فاتورة مشتريات',`<button class="back" id="bk">→ رجوع</button>
@@ -1889,7 +1952,7 @@ async function purchaseNew(back,presetSup){
   <button class="big go" id="p-save">احفظ الفاتورة وزوّد المخزن</button>
   <p class="small">المشتريات بتنزل المخزن الرئيسي، والتحميل على العربية خطوة لوحده من شاشة المخزن.</p>
  </div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
  const host=document.getElementById('p-sup-host'), hid=document.getElementById('p-sup');
  if(sups.length)hid.value=sups[0].id;
  const opts=sups.map(s=>({v:s.id,label:s.name,sub:s.phone||''}));
@@ -1949,11 +2012,12 @@ async function purchaseNew(back,presetSup){
   }
   let __spErr=false;try{const __last={};lines.forEach(l=>{__last[l.pid]=l.cost;});const __rows=Object.keys(__last).map(pid=>({supplier_id:hid.value,product_id:pid,price:__last[pid],updated_at:new Date().toISOString(),created_by:me.id}));const __u=await sb.from('pest_supplier_prices').upsert(__rows,{onConflict:'supplier_id,product_id'});if(__u.error)__spErr=true;}catch(e){__spErr=true;}
   m.innerHTML='<div class="msg ok">اتحفظت الفاتورة رقم '+inv.inv_no+' ونزلت المخزن ✔'+(__spErr?'<br><small>سعر المورد في قايمة أسعاره ما اتحدثش، عدّله من أصناف المورد.</small>':'')+'</div>'+(presetSup?'<button class="big" id="p-back" style="margin-top:8px;padding:12px;justify-content:center">→ رجوع للمورد</button>':'')+(warns.length?'<div class="msg err" style="text-align:right"><b>تنبيه: سعر الشراء أعلى من سعر البيع</b><br>'+warns.map(w=>esc(w)).join('<br>')+'</div>':'');
-  const pb=document.getElementById('p-back');if(pb&&back)pb.onclick=()=>back();
+  const pb=document.getElementById('p-back');if(pb&&back)pb.onclick=()=>navBack();
  };
 }
 
 async function profitReport(back){
+ navEnter('profitReport',()=>profitReport(back));
  const {data:rows}=await sb.from('pest_invoice_items').select('id,qty,unit_price,product_id,pest_products(name,unit,pack_qty),pest_invoices!inner(delivered,canceled)').eq('pest_invoices.delivered',true).eq('pest_invoices.canceled',false).limit(3000);
  const {data:__pc}=await sb.from('pest_invoice_item_costs').select('item_id,cost_price').limit(10000);
  const __pcm={};(__pc||[]).forEach(c=>{__pcm[c.item_id]=+c.cost_price||0;});
@@ -1967,10 +2031,11 @@ async function profitReport(back){
   <div class="msg ok" style="font-size:18px">إجمالي الربح: ${money(tot)}</div>
   ${list.length?list.map(a=>`<div class="item" style="text-align:right"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(a.name)}</b><b style="color:${a.profit>=0?'#0a7a4a':'#c00'}">${money(a.profit)}</b></div><div class="cph">${fmt(a.qty)} وحدة · بيع ${money(a.sale)} · تكلفة ${money(a.cost)}${a.known?'':' · التكلفة غير معروفة'}</div></div>`).join(''):'<p class="small">مفيش مبيعات لسه.</p>'}
  </div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
 }
 
 async function purchasesReport(back){
+ navEnter('purchasesReport',()=>purchasesReport(back));
  const {data}=await sb.from('pest_purchase_invoices').select('total,paid,payment_type,created_at,pest_suppliers(name)').order('created_at',{ascending:false}).limit(500);
  const rows=data||[];
  const bySup={},byMon={};
@@ -1984,10 +2049,11 @@ async function purchasesReport(back){
   <h2 style="margin-top:12px">لكل شهر</h2>
   ${Object.keys(byMon).length?Object.entries(byMon).map(([k,v])=>`<div class="item" style="display:flex;justify-content:space-between;text-align:right"><span>${esc(monthName(k))}</span><b>${money(v)}</b></div>`).join(''):'<p class="small">—</p>'}
  </div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
 }
 
 function orderNew(back){
+ navEnter('orderNew',()=>orderNew(back));
  shell('طلب جديد',`<button class="back" id="bk">→ رجوع</button>
  <div class="card"><h2>طلب جديد من عميل</h2>
  <div class="sale-cols">
@@ -2100,6 +2166,7 @@ function orderNew(back){
 
 /* ---------------- STOREKEEPER ---------------- */
 async function storeHome(){
+ navEnter('storeHome',()=>storeHome());
  const nTasks=await openTaskCount();
  const nNotes=await openNoteCount();
  mountHome('المخزن',[
@@ -2152,6 +2219,7 @@ async function renderLoadedList(host,truckId,truckName){
  host.innerHTML='<h2>اللي اتحمّل النهاردة'+(truckName?' — '+esc(truckName):'')+'</h2>'+(rows.length?`<table><tr><th>الصنف</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr>${trs}<tr><td colspan="3"><b>إجمالي المحمّل</b></td><td><b>${money(tot)}</b></td></tr></table><p class="small" style="margin-top:6px">السعر هو سعر البيع الحالي للصنف.</p>`:'<p class="small">لسه ما اتحمّلش حاجة النهاردة على العربية دي.</p>');
 }
 async function moveStock(kind,back,fixedTruck){ if(kind==='win'&&!can('stock.in')){permDeny();return;}
+ navEnter('moveStock',()=>moveStock(kind, back, fixedTruck));
  if(kind==='load'&&!can('stock.load')){permDeny();return;}
  if(kind==='ret'&&!can('stock.ret')){permDeny();return;}
 
@@ -2186,7 +2254,7 @@ async function moveStock(kind,back,fixedTruck){ if(kind==='win'&&!can('stock.in'
  <div id="mm"></div>
  <button class="big go" id="m-s">سجّل</button>
  </div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
  if(kind==='load'&&ft&&profile&&profile.role==='storekeeper'){const __h=document.createElement('div');__h.className='card';__h.id='ld-list';(document.querySelector('.wrap')||document.body).appendChild(__h);renderLoadedList(__h,ft.id,ft.name);}
  const q=document.getElementById('m-q');
  const mpHidden=document.getElementById('m-p');
@@ -2274,6 +2342,7 @@ async function moveStock(kind,back,fixedTruck){ if(kind==='win'&&!can('stock.in'
 const RDIFF=d=>d<-0.0001?`<b style="color:var(--redInk)">ناقص ${fmt(-d)}</b>`:(d>0.0001?`<b style="color:var(--accInk)">زيادة ${fmt(d)}</b>`:`<b style="color:var(--gd)">مطابق ✔</b>`);
 const WREASONS=['تالف','ضايع','أخرى'];
 async function expectedReturns(back){
+ navEnter('expectedReturns',()=>expectedReturns(back));
  const isRep=profile&&profile.role==='sales', isOwner=profile&&profile.role==='owner';
  const [{data:stk},{data:chk},{data:wos},{data:profs}]=await Promise.all([
  sb.from('pest_v_truck_stock').select('truck_id,product_id,name,qty,unit'),
@@ -2311,13 +2380,14 @@ async function expectedReturns(back){
  ${bad.length?`<table style="margin-top:6px"><tr><th>الصنف</th><th>المتوقع</th><th>المستلم</th><th>الفرق</th></tr>${bad.map(line).join('')}</table>`:'<div class="small" style="color:var(--gd)">مطابق ✔</div>'}</div>`;}).join('');
  shell('المرتجع المتوقع',`<button class="back" id="bk">→ رجوع</button>${cards||'<div class="card">مفيش عربيات.</div>'}
  <div class="card"><h2>سجل الاستلام</h2>${hist||'<p class="small">لسه ما حصلش استلام.</p>'}</div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
  tl.forEach(t=>{const b=document.getElementById('rc-'+t.id);if(b)b.onclick=()=>receiveReturns(t.id,()=>expectedReturns(back));});
  wireShort(chk,pname,()=>expectedReturns(back));
 }
 const SHORTBTNS=(iid,cid,has)=>{const st='padding:6px 10px;border-radius:10px;font-family:inherit;font-weight:800;font-size:13px;margin:2px 0 0 6px;background:var(--card);';
  return `<button class="wo-b" data-i="${iid}" data-c="${cid}" style="${st}border:1.5px solid var(--red);color:var(--redInk)">شطب</button><button class="fu-b" data-i="${iid}" data-c="${cid}" style="${st}border:1.5px solid var(--line);color:var(--ink)">${has?'تعديل المتابعة':'سيبه مفتوح + متابعة'}</button>`;};
 function wireShort(chk,pname,back){
+ navEnter('wireShort',()=>wireShort(chk, pname, back));
  const find=b=>{const c=(chk||[]).find(x=>x.id===b.dataset.c);return {c,it:(c.pest_return_check_items||[]).find(x=>x.id===b.dataset.i)};};
  document.querySelectorAll('.wo-b').forEach(b=>b.onclick=()=>{const {c,it}=find(b);
  writeoffScreen(it,(trucks.find(t=>t.id===c.truck_id)||{}).name||'',pname,back);});
@@ -2325,6 +2395,7 @@ function wireShort(chk,pname,back){
  followScreen(it,(trucks.find(t=>t.id===c.truck_id)||{}).name||'',pname,back);});
 }
 function followScreen(it,truckName,pname,back){
+ navEnter('followScreen',()=>followScreen(it, truckName, pname, back));
  shell('متابعة نقص',`<button class="back" id="bk">→ رجوع</button>
  <div class="card"><h2>متابعة نقص — ${esc(truckName)}</h2>
  <p><b>${esc((pname[it.product_id]||{}).name||'')}</b> · ناقص ${fmt(-(+it.diff))}</p>
@@ -2333,17 +2404,18 @@ function followScreen(it,truckName,pname,back){
  <div id="fm"></div>
  <button class="big go" id="fs">حفظ المتابعة</button>
  </div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
  document.getElementById('fs').onclick=async()=>{
  const n=document.getElementById('fn').value.trim();
  if(!n){document.getElementById('fm').innerHTML='<div class="msg err">اكتب ملاحظة الأول</div>';return;}
  document.getElementById('fs').disabled=true;
  const {error}=await sb.rpc('pest_followup',{p_item:it.id,p_note:n});
  if(error){document.getElementById('fm').innerHTML='<div class="msg err">ما اتحفظش: '+esc(error.message)+'</div>';document.getElementById('fs').disabled=false;return;}
- back();
+ navBack();
  };
 }
 function writeoffScreen(it,truckName,pname,back){
+ navEnter('writeoffScreen',()=>writeoffScreen(it, truckName, pname, back));
  const q=-(+it.diff);let rz=WREASONS[0];
  shell('شطب نقص',`<button class="back" id="bk">→ رجوع</button>
  <div class="card"><h2>شطب نقص — ${esc(truckName)}</h2>
@@ -2355,20 +2427,21 @@ function writeoffScreen(it,truckName,pname,back){
  <div id="wm"></div>
  <button class="big go" id="ws">تأكيد الشطب</button>
  </div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
  document.querySelectorAll('#wz .rz').forEach(b=>b.onclick=()=>{rz=b.dataset.r;document.querySelectorAll('#wz .rz').forEach(x=>{const on=x===b;x.style.borderColor=on?'var(--g)':'var(--line)';x.style.background=on?'var(--gl)':'var(--card)';});});
  document.getElementById('ws').onclick=async()=>{
  document.getElementById('ws').disabled=true;
  const {error}=await sb.rpc('pest_writeoff',{p_item:it.id,p_reason:rz,p_note:document.getElementById('wn').value.trim()});
  if(error){document.getElementById('wm').innerHTML='<div class="msg err">ما اتشطبش: '+esc(error.message)+'</div>';document.getElementById('ws').disabled=false;return;}
- back();
+ navBack();
  };
 }
 async function receiveReturns(truckId,back){
+ navEnter('receiveReturns',()=>receiveReturns(truckId, back));
  const t=trucks.find(x=>x.id===truckId)||{name:''};
  const {data:stk}=await sb.from('pest_v_truck_stock').select('product_id,name,qty,unit').eq('truck_id',truckId);
  const rows=(stk||[]).filter(r=>+r.qty>0.0001).sort((a,b)=>String(a.name).localeCompare(String(b.name),'ar'));
- if(!rows.length){shell('استلام مرتجع',`<button class="back" id="bk">→ رجوع</button><div class="card"><h2>${esc(t.name)}</h2><p>مفيش بضاعة متوقع ترجع حسب السيستم.</p></div>`);document.getElementById('bk').onclick=back;return;}
+ if(!rows.length){shell('استلام مرتجع',`<button class="back" id="bk">→ رجوع</button><div class="card"><h2>${esc(t.name)}</h2><p>مفيش بضاعة متوقع ترجع حسب السيستم.</p></div>`);document.getElementById('bk').onclick=navBack;return;}
  shell('استلام مرتجع',`<button class="back" id="bk">→ رجوع</button>
  <div class="card"><h2>↩️ استلام مرتجع — ${esc(t.name)}</h2>
  <p class="small">عدّ البضاعة اللي وصلت واكتب الكمية قدّام كل صنف. لو في حاجة المفروض تفضل على العربية (مثلاً بايتة معاها) اكتبها تحت اسم الصنف. لو كله مطابق اضغط الزرار.</p>
@@ -2378,7 +2451,7 @@ async function receiveReturns(truckId,back){
  <div id="rv-m"></div>
  <button class="big go" id="rv-s">ثبّت الاستلام</button>
  </div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
  const ins=[...document.querySelectorAll('.rv-q')], sts=[...document.querySelectorAll('.rv-s')];
  const upd=i=>{const v=ins[i].value;const c=document.querySelector('.rv-d[data-i="'+i+'"]');c.innerHTML=v===''?'-':RDIFF((+v)+(+sts[i].value||0)-(+rows[i].qty));};
  ins.forEach((el,i)=>{el.addEventListener('input',()=>upd(i));sts[i].addEventListener('input',()=>upd(i));});
@@ -2419,6 +2492,7 @@ async function receiveReturns(truckId,back){
 function batchDays(d){if(!d)return null;const t=new Date(String(d)+'T00:00:00');const n=new Date();n.setHours(0,0,0,0);return Math.round((t-n)/864e5);}
 function batchExp(d){const k=batchDays(d);if(k===null)return '<span class="cph">من غير صلاحية</span>';if(k<0)return '<b style="color:var(--redInk)">خلصت صلاحيتها</b>';if(k<=60)return '<b style="color:var(--red)">باقي '+k+' يوم</b>';return '<span class="cph">باقي '+k+' يوم</span>';}
 async function batchList(back){
+ navEnter('batchList',()=>batchList(back));
  const [{data:bs},{data:tl}]=await Promise.all([
   sb.from('pest_batches').select('*, pest_products(name,unit), pest_suppliers(name)').order('expiry_date',{ascending:true,nullsFirst:false}).limit(2000),
   sb.from('pest_truck_lots').select('product_id,qty_remaining,unit_cost,expiry_date,truck_id,pest_trucks(name),pest_products(name,unit)').gt('qty_remaining',0).order('expiry_date',{ascending:true,nullsFirst:false}).limit(2000)]);
@@ -2435,9 +2509,10 @@ async function batchList(back){
   ${list.length?list.map(x=>`<div class="prw"><div class="pn">${esc(x.name)} <span class="cph">${fmt(x.qty)} ${esc(x.unit)}</span></div><div class="cph">قيمة المخزون ${money(x.val)}${x.next?' · أقرب انتهاء '+esc(fmtDate(x.next)):''}</div>${x.batches.map(b=>`<div style="margin-top:8px;padding-right:10px;border-right:3px solid var(--line)"><div class="small"><b>${esc(b.sup)}</b> · ${fmt(b.qty)} · ${money(b.cost)} للوحدة</div><div class="cph">استلام ${esc(fmtDate(b.rec))} · ${batchExp(b.exp)}</div></div>`).join('')}</div>`).join(''):'<p class="small" style="text-align:center;padding:14px">مفيش دفعات في المخزن لسه.</p>'}
   ${Object.keys(onTruck).length?'<h2 style="font-size:15px;margin-top:14px">على العربيات</h2>'+Object.values(onTruck).map(x=>`<div class="prw"><div class="pn">${esc(x.name)} <span class="cph">${fmt(x.qty)} ${esc(x.unit)}</span></div><div class="cph">${x.next?'أقرب انتهاء '+esc(fmtDate(x.next)):'من غير صلاحية'}</div>${x.lots.sort((a,b)=>String(a.exp||'9999').localeCompare(String(b.exp||'9999'))).map(l=>`<div style="margin-top:8px;padding-right:10px;border-right:3px solid var(--line)"><div class="small"><b>${fmt(l.qty)}</b> · ${money(l.cost)} للوحدة</div><div class="cph">${l.truck?esc(l.truck)+' · ':''}${batchExp(l.exp)}</div></div>`).join('')}</div>`).join(''):''}
  </div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
 }
 async function expirySoon(back){
+ navEnter('expirySoon',()=>expirySoon(back));
  const {data:bs}=await sb.from('pest_batches').select('*, pest_products(name,unit)').gt('qty_remaining',0).not('expiry_date','is',null).order('expiry_date').limit(2000);
  const {data:tl}=await sb.from('pest_truck_lots').select('*, pest_products(name,unit)').gt('qty_remaining',0).not('expiry_date','is',null).order('expiry_date').limit(2000);
  const all=[...(bs||[]).map(b=>({name:(b.pest_products&&b.pest_products.name)||'—',unit:(b.pest_products&&b.pest_products.unit)||'',where:'المخزن',expiry:b.expiry_date,qty:+b.qty_remaining})),...(tl||[]).map(t=>({name:(t.pest_products&&t.pest_products.name)||'—',unit:(t.pest_products&&t.pest_products.unit)||'',where:'عربية',expiry:t.expiry_date,qty:+t.qty_remaining}))].filter(r=>r.qty>0);
@@ -2448,11 +2523,12 @@ async function expirySoon(back){
  <p class="small" style="margin-bottom:8px">بيتحسب من تاريخ الانتهاء اللي بيتسجل مع كل دفعة، والبيع بيخصم الأقرب للانتهاء الأول.</p>
  <table><tr><th>الصنف</th><th>الانتهاء</th><th>الباقي</th><th>الكمية</th></tr>${body}</table>
  </div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
 }
 const CARD_TABS=[['pesticide','مبيدات'],['fertilizer','مخصبات']];
 function cardName(c){const f=CARD_TABS.find(x=>x[0]===c);return f?f[1]:'مبيدات';}
 async function storeStocks(back){ if(!can('stock.view')){permDeny();return;}
+ navEnter('storeStocks',()=>storeStocks(back));
 
  const [{data:WS_A},{data:TS_A},{data:PS_A},{data:LD_A},{data:SL_A},{data:RT_A},{data:BY_A},{data:sps},{data:BC_A}]=await Promise.all([
  sb.from('pest_v_warehouse_stock').select('*').order('name'),
@@ -2611,11 +2687,12 @@ const t=norm(q.value.trim());
  });
  q.oninput=draw;
  document.querySelectorAll('#ss-flt .tab').forEach(b=>b.onclick=()=>{SS_ALL=b.dataset.a==='1';document.querySelectorAll('#ss-flt .tab').forEach(x=>x.classList.toggle('sel',x===b));draw();});
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
  draw();
 }
 
 async function custPrices(back){
+ navEnter('custPrices',()=>custPrices(back));
  const [{data:prods},{data:profs}]=await Promise.all([
   sb.from('pest_products').select('id,name,unit,price').eq('active',true).order('name'),
   sb.from('pest_profiles').select('user_id,role,display_name').eq('role','sales')]);
@@ -2639,7 +2716,7 @@ async function custPrices(back){
  <button class="big" id="cp-psave" style="margin-top:8px">احفظ الصلاحيات</button>
  <div id="cp-pm"></div>
  </div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
  let CURC=null,EX={},NEWP={},DEL=new Set(),CNAME='';
  const discEl=document.getElementById('cp-disc'), listEl=document.getElementById('cp-list'), qEl=document.getElementById('cp-q');
  const msg=t=>{document.getElementById('cp-m').innerHTML=t;};
@@ -2705,6 +2782,7 @@ async function custPrices(back){
 }
 
 async function buyHist(pid,pname,back){
+ navEnter('buyHist',()=>buyHist(pid, pname, back));
  const {data}=await sb.from('pest_purchase_items').select('qty,unit_cost,line_no,pest_purchase_invoices!inner(created_at,supplier_id,pest_suppliers(name))').eq('product_id',pid);
  const rows=(data||[]).map(r=>({d:r.pest_purchase_invoices.created_at,ln:+r.line_no||0,sup:(r.pest_purchase_invoices.pest_suppliers&&r.pest_purchase_invoices.pest_suppliers.name)||'مورد',sid:r.pest_purchase_invoices.supplier_id,q:+r.qty||0,c:+r.unit_cost||0})).sort((a,b)=>{const x=String(b.d).localeCompare(String(a.d));return x!==0?x:(b.ln-a.ln);});
  const by={};rows.forEach(r=>{const x=by[r.sid]||(by[r.sid]={sup:r.sup,last:r.c,lastD:r.d,min:r.c,n:0});x.n++;if(r.c<x.min)x.min=r.c;});
@@ -2713,9 +2791,10 @@ async function buyHist(pid,pname,back){
  <div class="card"><h2>📈 تاريخ أسعار الشراء</h2><div class="small" style="margin-bottom:10px"><b>${esc(pname)}</b></div>
  ${rows.length?`<h2 style="font-size:15px">ملخص لكل مورد</h2>`+sums.map(x=>`<div class="item" style="text-align:right"><b>${esc(x.sup)}</b><div class="cph">آخر سعر <b>${fmt(x.last)}</b> ج.م (${esc(fmtDate(x.lastD))}) · أقل سعر <b>${fmt(x.min)}</b> ج.م · ${x.n} شراء</div></div>`).join('')+`<h2 style="font-size:15px;margin-top:14px">كل عمليات الشراء</h2><table><tr><th>التاريخ</th><th>المورد</th><th>الكمية</th><th>سعر الوحدة</th></tr>`+rows.map(r=>`<tr><td>${esc(fmtDate(r.d))}</td><td>${esc(r.sup)}</td><td>${fmt(r.q)}</td><td><b>${fmt(r.c)}</b></td></tr>`).join('')+`</table>`:'<p class="small" style="text-align:center;padding:14px">لسه ماتشراش.</p>'}
  </div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
 }
 async function addProd(back){
+ navEnter('addProd',()=>addProd(back));
  const [{data},{data:__bi},{data:__bc}]=await Promise.all([sb.from('pest_products').select('*').order('name'),sb.from('pest_purchase_items').select('product_id,unit_cost,line_no,pest_purchase_invoices!inner(created_at,pest_suppliers(name))'),sb.from('pest_product_costs').select('product_id,buy_price')]);
  const LASTB={};(__bi||[]).forEach(r=>{const d=String(r.pest_purchase_invoices.created_at),ln=+r.line_no||0,o=LASTB[r.product_id];if(!o||d>o.d||(d===o.d&&ln>=o.ln))LASTB[r.product_id]={d,ln,c:+r.unit_cost||0,sup:(r.pest_purchase_invoices.pest_suppliers&&r.pest_purchase_invoices.pest_suppliers.name)||'مورد'};});
  const BUYC={};(__bc||[]).forEach(r=>{BUYC[r.product_id]=+r.buy_price||0;});
@@ -2749,7 +2828,7 @@ async function addProd(back){
  <input id="pr-q" placeholder="🔍 ابحث بالاسم..." style="margin-bottom:10px">
  ${data&&data.length?`<div class="plist">`+data.map(p=>`<div class="prw" data-n="${esc(p.name)}"><div class="pn">${esc(p.name)}${(+p.price>0)?'':' <span class="cph" style="color:var(--redInk)">من غير سعر</span>'}</div><div class="cph">${lastTxt(p.id)}</div><div class="pf">${profile.role==='owner'?`<div><span class="small">سعر الشراء</span><input class="bp" data-id="${p.id}" type="number" min="0" step="0.25" inputmode="decimal" value="${BUYC[p.id]!=null?BUYC[p.id]:''}" placeholder="—"></div><div><span class="small">سعر البيع</span><input class="pp" data-id="${p.id}" type="number" min="0" step="0.5" inputmode="decimal" value="${+p.price||0}"></div><div><span class="small">عبوات/كرتونة</span><input class="pkq" data-id="${p.id}" type="number" min="0" step="1" inputmode="numeric" value="${+p.pack_qty||''}" placeholder="—"></div>`:`<div><span class="small">السعر</span><b>${fmt(p.price)}</b></div><div><span class="small">عبوات/كرتونة</span><b>${+p.pack_qty||'—'}</b></div>`}</div>${profile.role==='owner'?`<div class="pbtns"><button class="mini ps" data-id="${p.id}">حفظ السعر</button><button class="mini bh" data-id="${p.id}">📈 تاريخ الشراء</button></div>`:''}</div>`).join('')+`</div>${profile.role==='owner'?'<p class="small" style="margin-top:8px">أي تغيير في السعر بيتسجل في سجل التغييرات بالسعر القديم والجديد واسمك والوقت.</p>':''}`:''}
  </div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
  document.querySelectorAll('.ps').forEach(b=>b.onclick=async()=>{
  const p=(data||[]).find(x=>x.id===b.dataset.id);
  const inp=document.querySelector('.pp[data-id="'+b.dataset.id+'"]');
@@ -2840,11 +2919,12 @@ async function deliverInvoice(invId){
  return {ok:true};
 }
 async function invoicesByDay(back){ if(!can('invoices.view')){permDeny();return;}
+ navEnter('invoicesByDay',()=>invoicesByDay(back));
 
  let q=sb.from('pest_invoices').select('id,invoice_no,total,paid_amount,payment_type,pay_method,created_at,truck_id,delivered,canceled,pest_customers(name),pest_trucks(name)').order('created_at',{ascending:false}).limit(500);
  if(profile.role==='sales'&&profile.truck_id)q=q.eq('truck_id',profile.truck_id);
  const {data,error}=await q;
- if(error){shell('الفواتير',`<button class="back" id="bk">→ رجوع</button><div class="card"><div class="msg err">الفواتير ما نزلتش: ${esc(error.message)}</div></div>`);document.getElementById('bk').onclick=back;return;}
+ if(error){shell('الفواتير',`<button class="back" id="bk">→ رجوع</button><div class="card"><div class="msg err">الفواتير ما نزلتش: ${esc(error.message)}</div></div>`);document.getElementById('bk').onclick=navBack;return;}
  const list=data||[];
  window.__cnByDay={};
  if(profile.role!=='sales'){try{const {data:cd}=await sb.from('pest_credit_notes').select('total,created_at');(cd||[]).forEach(c=>{const d=cairoDay(new Date(c.created_at));window.__cnByDay[d]=(window.__cnByDay[d]||0)+ +c.total;});}catch(e){}}
@@ -2861,10 +2941,11 @@ async function invoicesByDay(back){ if(!can('invoices.view')){permDeny();return;
  <span class="fchev">‹</span>
  </button>`}).join(''):'<p class="small" style="text-align:center;padding:14px">مفيش فواتير لسه.</p>'}
  </div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
  document.querySelectorAll('.fold').forEach(b=>b.onclick=()=>{const d=days[+b.dataset.i];invoicesDay(d,groups[d],back);});
 }
 async function invoicesDay(day,invs,back){
+ navEnter('invoicesDay',()=>invoicesDay(day, invs, back));
  const live=invs.filter(i=>!i.canceled);
  let cnd=0;
  if(profile.role!=='sales'){try{const {data:cd}=await sb.from('pest_credit_notes').select('total,created_at');cnd=(cd||[]).filter(c=>cairoDay(new Date(c.created_at))===day).reduce((t,c)=>t+ +c.total,0);}catch(e){}}
@@ -3096,15 +3177,17 @@ function demoReceipt(){
  return {inv:{invoice_no:'1024',created_at:new Date().toISOString(),total:total,paid_amount:total,payment_type:'cash',pest_customers:{name:'أحمد سيد — مزرعة النيل',phone:'0100 123 4567'}},items:items};
 }
 function receiptPreview(back){
+ navEnter('receiptPreview',()=>receiptPreview(back));
  shell('معاينة الفاتورة',`<button class="back" id="bk">→ رجوع</button>
  <div class="card"><h2>🖨️ معاينة الإيصال</h2>
  <div class="small" style="margin-bottom:10px;line-height:1.7">دي معاينة ببيانات تجريبية — مش فاتورة حقيقية ومش بتتحفظ. اختار مقاس الورق (80 مم أو 58 مم) وشوف الشكل اللي هيطلع من الطابعة بالظبط.</div>
  <div id="th-host"></div></div>`);
- document.getElementById('bk').onclick=back||ownerHome;
+ document.getElementById('bk').onclick=navBack?navBack:ownerHome;
  const d=demoReceipt();
  thermalSheet(d.inv,d.items,'th-host');
 }
 async function invoiceDetail(invId,back){
+ navEnter('invoiceDetail',()=>invoiceDetail(invId, back));
  const {data:inv}=await sb.from('pest_invoices').select('*, pest_customers(name,phone,area), pest_trucks(name)').eq('id',invId).single();
  if(!inv){alert('الفاتورة مش موجودة.');return;}
  const {data:its}=await sb.from('pest_invoice_items').select('*, pest_products(name,unit,pack_qty)').eq('invoice_id',invId);
@@ -3129,7 +3212,7 @@ async function invoiceDetail(invId,back){
  <div id="acts" style="margin-top:12px"></div>
  <div id="th-host" style="margin-top:14px"></div>
  </div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
  thermalSheet(inv,its||[],'th-host');
  const acts=document.getElementById('acts');
  acts.appendChild(homeBtn('🖨️','اطبع أو احفظ','للعميل',()=>shareInvoice(inv,its||[])));
@@ -3156,6 +3239,7 @@ async function invoiceDetail(invId,back){
 }
 
 async function invEdit(inv,its,back){
+ navEnter('invEdit',()=>invEdit(inv, its, back));
  shell('تعديل '+inv.invoice_no,`<button class="back" id="bk">→ رجوع</button>
  <div class="card"><h2>✏️ تعديل فاتورة رقم ${inv.invoice_no}</h2>
  <p class="small">التعديل بيتسجل في سجل التغييرات باسمك. التسليم لسه ما حصلش، فمفيش أثر على رصيد العربية.</p>
@@ -3168,7 +3252,7 @@ async function invEdit(inv,its,back){
  <div id="em"></div>
  <button class="big go" id="esave">احفظ التعديل</button>
  </div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
  const items=document.getElementById('eitems');
  const calc=()=>{let t=0;items.querySelectorAll('.item').forEach(d=>{t+=(+d.querySelector('.q').value||0)*(+d.querySelector('.pr').value||0);});document.getElementById('etotal').textContent='الإجمالي: '+money(t);};
  function eadd(pid,pqty,pprice){
@@ -3215,15 +3299,16 @@ async function invEdit(inv,its,back){
  await sb.from('pest_invoices').update({total,paid_amount:paid,payment_type:ptype,pay_method:pmethod,edited_at:new Date().toISOString(),edited_by:me.id}).eq('id',inv.id);
  await auditLog('edit',inv.id,{invoice_no:inv.invoice_no,old_total:+inv.total,new_total:total,old_paid:+(inv.paid_amount||0),new_paid:paid});
  try{const __u=(await roleUids('owner')).concat(await truckRepUids(inv.truck_id));await notify(__u,'invoice_edit','فاتورة اتعدلت رقم '+inv.invoice_no,'من '+money(inv.total)+' لـ '+money(total)+' · بواسطة '+(profile.display_name||''),inv.id,null);}catch(e){}
- back();
+ navBack();
  };
 }
 
 async function creditNew(inv,its,back){
+ navEnter('creditNew',()=>creditNew(inv, its, back));
  const {data:prev}=await sb.from('pest_credit_note_items').select('product_id,qty,pest_credit_notes!inner(invoice_id)').eq('pest_credit_notes.invoice_id',inv.id);
  const used={};(prev||[]).forEach(r=>{used[r.product_id]=(used[r.product_id]||0)+ +r.qty;});
  const rows=(its||[]).map(x=>({pid:x.product_id,name:x.pest_products?x.pest_products.name:'',unit:x.pest_products?x.pest_products.unit:'',price:+x.unit_price,max:(+x.qty)-(used[x.product_id]||0)})).filter(r=>r.max>0.0001);
- if(!rows.length){shell('إشعار دائن',`<button class="back" id="bk">→ رجوع</button><div class="card"><div class="msg err">كل أصناف الفاتورة دي اتعملها إشعارات دائن قبل كده.</div></div>`);document.getElementById('bk').onclick=back;return;}
+ if(!rows.length){shell('إشعار دائن',`<button class="back" id="bk">→ رجوع</button><div class="card"><div class="msg err">كل أصناف الفاتورة دي اتعملها إشعارات دائن قبل كده.</div></div>`);document.getElementById('bk').onclick=navBack;return;}
  shell('إشعار دائن',`<button class="back" id="bk">→ رجوع</button>
  <div class="card"><h2>↩️ إشعار دائن لفاتورة ${inv.invoice_no}</h2>
  <p class="small">اختار الكمية الراجعة من كل صنف. الإشعار بياخد رقم مسلسل وبينقص من المبيعات ومن مديونية العميل، وبيتحفظ في سجل التغييرات.</p>
@@ -3236,7 +3321,7 @@ async function creditNew(inv,its,back){
  <div id="cm"></div>
  <button class="big go" id="cs">احفظ الإشعار</button>
  </div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
  const calc=()=>{let t=0;document.querySelectorAll('.cq').forEach(inp=>{const r=rows[+inp.dataset.i];let v=+inp.value||0;if(v>r.max){v=r.max;inp.value=v;}t+=v*r.price;});document.getElementById('ctot').textContent='قيمة الإشعار: '+money(t);return t;};
  document.querySelectorAll('.cq').forEach(inp=>inp.oninput=calc);
  document.getElementById('cs').onclick=async()=>{
@@ -3358,6 +3443,7 @@ const AUD_GROUPS=[
  {k:'team',label:'الفريق',tbl:['pest_employees','pest_payroll_pays','pest_payroll_advances','pest_profiles','pest_rep_perms','pest_trucks']}
 ];
 async function ownerAudit(back,mode){ if(!can('audit.view')){permDeny();return;}
+ navEnter('ownerAudit',()=>ownerAudit(back, mode));
 
  const STORE=mode==='store';
  const SRC=STORE?'pest_audit_store':'pest_audit_log';
@@ -3368,7 +3454,7 @@ async function ownerAudit(back,mode){ if(!can('audit.view')){permDeny();return;}
  <div class="audf" id="audf">${AUD_GROUPS.filter(g=>!STORE||['all','stock','items','sales'].indexOf(g.k)>=0).map(g=>`<button class="audc${g.k==='all'?' on':''}" data-k="${g.k}">${g.label}</button>`).join('')}</div>
  <div id="audlist"><div class="card"><p class="small">بيتحمّل…</p></div></div>
  <div id="audmore"></div>`);
- document.getElementById('bk').onclick=()=>back?back():ownerHome();
+ document.getElementById('bk').onclick=()=>back?navBack():ownerHome();
  const listEl=document.getElementById('audlist'), moreEl=document.getElementById('audmore');
  function rowHtml(r){
   const d=r.details||{};
@@ -3434,6 +3520,7 @@ async function ownerAudit(back,mode){ if(!can('audit.view')){permDeny();return;}
 const STL={sent:'أُرسلت',read:'اتقرت',done:'اتعملت'};
 function tgtLabel(t){return t==='store'?'المخزن':((trucks.find(x=>x.id===t)||{}).name||'عربية');}
 async function tasksPage(back){ if(!can('tasks.view')){permDeny();return;}
+ navEnter('tasksPage',()=>tasksPage(back));
 
  const isOwner=profile.role==='owner';
  const canTargets=isOwner?[{v:'store',label:'المخزن'}].concat(trucks.map(t=>({v:t.id,label:t.name}))):trucks.map(t=>({v:t.id,label:t.name}));
@@ -3457,7 +3544,7 @@ async function tasksPage(back){ if(!can('tasks.view')){permDeny();return;}
  <div class="cph">${esc(r.sender_name||'')} · ${fmtDT(r.created_at)}${r.done_at?' · اتعملت '+fmtDT(r.done_at):(r.read_at?' · اتقرت '+fmtDT(r.read_at):'')}</div>
  </div>`).join(''):'<p class="small">مفيش مهام لسه.</p>'}
  </div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
  attachVoiceRecorder('vhost');
  document.getElementById('tsend').onclick=async()=>{
  const v=window.__voice;
@@ -3474,6 +3561,7 @@ async function tasksPage(back){ if(!can('tasks.view')){permDeny();return;}
  };
 }
 async function staffTasks(back){ if(!can('tasks.view')){permDeny();return;}
+ navEnter('staffTasks',()=>staffTasks(back));
 
  const {data:all}=await sb.from('pest_tasks').select('*').eq('kind','task').neq('status','done').order('created_at',{ascending:false});
  const rows=(all||[]).filter(r=>r.created_by!==me.id);
@@ -3487,7 +3575,7 @@ async function staffTasks(back){ if(!can('tasks.view')){permDeny();return;}
  :`<button class="big go" data-id="${r.id}" data-s="done" style="padding:10px;font-size:15px">تم ✔✔</button>`}
  </div>`).join(''):'<p class="small">مفيش مهام مفتوحة. كله تمام 👌</p>'}
  </div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
  document.querySelectorAll('.pv').forEach(b=>b.onclick=()=>playVoice(b.dataset.p));
  document.querySelectorAll('[data-s]').forEach(b=>b.onclick=async()=>{
  b.disabled=true;
@@ -3500,6 +3588,7 @@ async function staffTasks(back){ if(!can('tasks.view')){permDeny();return;}
 async function openNoteCount(){try{const {data}=await sb.from('pest_tasks').select('id').eq('kind','note').eq('target','mgmt').neq('status','done');return (data||[]).length;}catch(e){return 0;}}
 const NREASONS=['العميل مش موجود','ما اتسلمتش','مشكلة في الصنف','أخرى'];
 async function noteNew(back){
+ navEnter('noteNew',()=>noteNew(back));
  let invs=[];
  try{let q=sb.from('pest_invoices').select('id,invoice_no,created_at,pest_customers(name)').order('created_at',{ascending:false}).limit(30);if(profile.truck_id)q=q.eq('truck_id',profile.truck_id);const {data}=await q;invs=data||[];}catch(e){}
  shell('ملاحظة للإدارة',`<button class="back" id="bk">→ رجوع</button>
@@ -3514,7 +3603,7 @@ async function noteNew(back){
  <div id="nm"></div>
  <button class="big go" id="ns">ابعت الملاحظة</button>
  </div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
  document.querySelectorAll('.rz').forEach(b=>b.onclick=()=>{document.querySelectorAll('.rz').forEach(x=>{x.classList.remove('sel');x.style.borderColor='var(--line)';x.style.background='#fff';});b.classList.add('sel');b.style.borderColor='var(--g)';b.style.background='var(--gl)';});
  attachVoiceRecorder('vhost');
  document.getElementById('ns').onclick=async()=>{
@@ -3536,6 +3625,7 @@ async function noteNew(back){
 }
 const SREASONS=['نقص في صنف','بضاعة تالفة','مشكلة في تحميل عربية','مشكلة في مرتجع','أخرى'];
 async function storeNoteNew(back){
+ navEnter('storeNoteNew',()=>storeNoteNew(back));
  shell('ملاحظة للمالك',`<button class="back" id="bk">→ رجوع</button>
  <div class="card"><h2>✍️ ابعت ملاحظة للمالك</h2>
  <label>الموضوع</label>
@@ -3546,7 +3636,7 @@ async function storeNoteNew(back){
  <div id="nm"></div>
  <button class="big go" id="ns">ابعت للمالك</button>
  </div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
  document.querySelectorAll('.rz').forEach(b=>b.onclick=()=>{document.querySelectorAll('.rz').forEach(x=>{x.classList.remove('sel');x.style.borderColor='var(--line)';x.style.background='#fff';});b.classList.add('sel');b.style.borderColor='var(--g)';b.style.background='var(--gl)';});
  attachVoiceRecorder('vhost');
  document.getElementById('ns').onclick=async()=>{
@@ -3567,6 +3657,7 @@ async function storeNoteNew(back){
  };
 }
 async function notesPage(back){
+ navEnter('notesPage',()=>notesPage(back));
  const {data:rows}=await sb.from('pest_tasks').select('*').eq('kind','note').eq('target','mgmt').order('created_at',{ascending:false}).limit(60);
  const ids=[...new Set((rows||[]).map(r=>r.invoice_id).filter(Boolean))];
  let imap={};
@@ -3585,7 +3676,7 @@ async function notesPage(back){
  ${r.status!=='done'?`<button class="big go" data-id="${r.id}" data-s="${r.status==='sent'?'read':'done'}" style="padding:8px;font-size:14px">${r.status==='sent'?'تم الاطلاع ✔':'تم الحل ✔✔'}</button>`:'<div class="cph" style="color:var(--g);font-weight:800">اتحلت ✔</div>'}
  </div>`).join(''):'<p class="small" style="text-align:center;padding:14px">مفيش ملاحظات لسه.</p>'}
  </div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
  document.querySelectorAll('.pv').forEach(b=>b.onclick=()=>playVoice(b.dataset.p));
  document.querySelectorAll('[data-s]').forEach(b=>b.onclick=async()=>{
  b.disabled=true;
@@ -3618,6 +3709,7 @@ async function payrollLoad(){
 }
 
 async function payrollHome(back){ if(!can('payroll.view')){permDeny();return;}
+ navEnter('payrollHome',()=>payrollHome(back));
 
  const {emps,advs,pays}=await payrollLoad();
  const mk=monthKey();
@@ -3651,18 +3743,19 @@ async function payrollHome(back){ if(!can('payroll.view')){permDeny();return;}
  ${body||'<p class="small" style="padding:10px">مفيش موظفين مسجلين لسه. اضغط "+ إضافة موظف" تحت.</p>'}
  <button class="big go" id="addemp" style="margin-top:12px">➕ إضافة موظف</button>
  </div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
  document.getElementById('addemp').onclick=()=>empEdit(null,()=>payrollHome(back));
  document.querySelectorAll('[data-e]').forEach(el=>el.onclick=()=>employeePage(el.dataset.e,()=>payrollHome(back)));
 }
 
 async function employeePage(id,back){
+ navEnter('employeePage',()=>employeePage(id, back));
  const [{data:emp},{data:advs},{data:pays}]=await Promise.all([
  sb.from('pest_employees').select('*').eq('id',id).maybeSingle(),
  sb.from('pest_payroll_advances').select('*').eq('employee_id',id).order('adv_date',{ascending:false}),
  sb.from('pest_payroll_pays').select('*').eq('employee_id',id).order('month',{ascending:false})
  ]);
- if(!emp){ shell('الموظف',`<button class="back" id="bk">→ رجوع</button><div class="card"><p class="small">الموظف مش موجود.</p></div>`); document.getElementById('bk').onclick=back; return; }
+ if(!emp){ shell('الموظف',`<button class="back" id="bk">→ رجوع</button><div class="card"><p class="small">الموظف مش موجود.</p></div>`); document.getElementById('bk').onclick=navBack; return; }
  const mk=monthKey();
  const advM=(advs||[]).filter(a=>String(a.adv_date||'').slice(0,7)===mk);
  const advSum=advM.reduce((t,a)=>t+(+a.amount||0),0);
@@ -3688,7 +3781,7 @@ async function employeePage(id,back){
  ${advM.length?'<div style="margin-top:14px"><div style="font-weight:800;margin-bottom:6px">سلف الشهر</div>'+advM.map(a=>'<div class="item" style="text-align:right"><div>'+money(a.amount)+' · '+esc(a.note||'')+'</div><div class="cph">'+esc(a.adv_date)+'</div></div>').join('')+'</div>':''}
  ${hist.length?'<div style="margin-top:14px"><div style="font-weight:800;margin-bottom:6px">السجل</div><table><tr><th>الشهر</th><th>سلف</th><th>اتدفع</th><th>الباقي</th></tr>'+hist.map(h=>'<tr><td>'+monthName(h.m)+'</td><td>'+money(h.adv)+'</td><td>'+(h.paid?money(h.paid):'—')+'</td><td>'+money(Math.max(0,(+emp.monthly_salary||0)-h.adv-h.paid))+'</td></tr>').join('')+'</table></div>':''}
  </div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
  document.getElementById('edit').onclick=()=>empEdit(emp,()=>employeePage(id,back));
  document.getElementById('adv').onclick=()=>advNew(emp,()=>employeePage(id,back));
  const pb=document.getElementById('pay');
@@ -3702,6 +3795,7 @@ async function employeePage(id,back){
 }
 
 async function advNew(emp,back){
+ navEnter('advNew',()=>advNew(emp, back));
  shell('سلفة',`<button class="back" id="bk">→ رجوع</button>
  <div class="card"><h2>➖ سلفة لـ ${esc(emp.name)}</h2>
  <label>المبلغ</label>
@@ -3713,17 +3807,18 @@ async function advNew(emp,back){
  <div id="am"></div>
  <button class="big go" id="ok">احفظ السلفة</button>
  </div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
  document.getElementById('ok').onclick=async()=>{
  const amt=+document.getElementById('av').value||0;
  if(amt<=0){document.getElementById('am').innerHTML='<div class="msg err">اكتب مبلغ أكبر من صفر</div>';return;}
  const {error}=await sb.from('pest_payroll_advances').insert({employee_id:emp.id,amount:amt,adv_date:document.getElementById('ad').value||cairoDay(new Date()),note:document.getElementById('an').value.trim()||null,created_by:me.id});
  if(error){document.getElementById('am').innerHTML='<div class="msg err">ما اتحفظتش: '+esc(error.message)+'</div>';return;}
- back();
+ navBack();
  };
 }
 
 async function empEdit(emp,back){
+ navEnter('empEdit',()=>empEdit(emp, back));
  let profs=[];
  try{const {data}=await sb.from('pest_profiles').select('user_id,display_name,role');profs=data||[];}catch(e){}
  const ROLES={owner:'مالك',storekeeper:'مشرف مخزن',sales:'مندوب'};
@@ -3744,7 +3839,7 @@ async function empEdit(emp,back){
  <button class="big go" id="ok">${emp?'احفظ التعديل':'أضف الموظف'}</button>
  ${emp?'<button class="big" id="del" style="margin-top:8px;color:var(--redInk);border-color:var(--redBg)">حذف الموظف</button>':''}
  </div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
  document.getElementById('ok').onclick=async()=>{
  const name=document.getElementById('en').value.trim();
  if(!name){document.getElementById('em').innerHTML='<div class="msg err">اكتب اسم الموظف</div>';return;}
@@ -3752,24 +3847,25 @@ async function empEdit(emp,back){
  const q=emp?sb.from('pest_employees').update(row).eq('id',emp.id):sb.from('pest_employees').insert(row);
  const {error}=await q;
  if(error){document.getElementById('em').innerHTML='<div class="msg err">ما اتحفظش: '+esc(error.message)+'</div>';return;}
- back();
+ navBack();
  };
  const del=document.getElementById('del');
  if(del)del.onclick=async()=>{
  if(!confirm('حذف '+cur.name+' وكل سلفه ومرتباته؟'))return;
  const {error}=await sb.from('pest_employees').delete().eq('id',emp.id);
  if(error){document.getElementById('em').innerHTML='<div class="msg err">ما اتحذفش: '+esc(error.message)+'</div>';return;}
- back();
+ navBack();
  };
 }
 
 async function myPayroll(back){ if(!can('payroll.view')){permDeny();return;}
+ navEnter('myPayroll',()=>myPayroll(back));
 
  const {data:emp}=await sb.from('pest_employees').select('*').eq('user_id',me.id).maybeSingle();
  if(!emp){
  shell('مرتبي',`<button class="back" id="bk">→ رجوع</button>
  <div class="card"><h2>💵 مرتبي</h2><p class="small">لسه مفيش مرتب متسجل باسمك. كلم المالك.</p></div>`);
- document.getElementById('bk').onclick=back; return;
+ document.getElementById('bk').onclick=navBack; return;
  }
  const [{data:advs},{data:pays}]=await Promise.all([
  sb.from('pest_payroll_advances').select('*').eq('employee_id',emp.id).order('adv_date',{ascending:false}),
@@ -3794,7 +3890,7 @@ async function myPayroll(back){ if(!can('payroll.view')){permDeny();return;}
  ${advM.length?'<div style="margin-top:12px"><div style="font-weight:800;margin-bottom:6px">السلف</div>'+advM.map(a=>'<div class="item" style="text-align:right"><div>'+money(a.amount)+' · '+esc(a.note||'')+'</div><div class="cph">'+esc(a.adv_date)+'</div></div>').join('')+'</div>':''}
  ${hist.length?'<div style="margin-top:12px"><div style="font-weight:800;margin-bottom:6px">الشهور اللي فاتت</div><table><tr><th>الشهر</th><th>سلف</th><th>اتقبض</th><th>الباقي</th></tr>'+hist.map(h=>'<tr><td>'+monthName(h.m)+'</td><td>'+money(h.adv)+'</td><td>'+(h.paid?money(h.paid):'—')+'</td><td>'+money(Math.max(0,(+emp.monthly_salary||0)-h.adv-h.paid))+'</td></tr>').join('')+'</table></div>':''}
  </div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
 }
 
 /* ---------------- NOTIFICATIONS ---------------- */
@@ -3802,6 +3898,7 @@ const NICONS={order_new:'📝',invoice_new:'🧾',delivered:'✅',invoice_edit:'
 function homeForRole(){return profile.role==='sales'?salesHome:(profile.role==='storekeeper'?storeHome:ownerHome);}
 async function updateBell(){try{const b=document.getElementById('bellb');if(!b)return;const {count}=await sb.from('pest_notifications').select('id',{count:'exact',head:true}).eq('user_id',me.id).is('read_at',null);const n=count||0;b.style.display=n?'flex':'none';b.textContent=n>99?'99+':n;}catch(e){}}
 async function notifsPage(back){
+ navEnter('notifsPage',()=>notifsPage(back));
  const {data:rows}=await sb.from('pest_notifications').select('*').eq('user_id',me.id).order('created_at',{ascending:false}).limit(80);
  shell('الإشعارات',`<button class="back" id="bk">→ رجوع</button>
  <div class="card"><h2>الإشعارات</h2>
@@ -3811,7 +3908,7 @@ async function notifsPage(back){
  <div class="cph">${fmtDT(r.created_at)}${r.read_at?'':' · <span class="nf-new">جديد</span>'}</div>
  </div>`).join(''):'<p class="small" style="text-align:center;padding:14px">مفيش إشعارات لسه.</p>'}
  </div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
  document.querySelectorAll('.notif').forEach(d=>d.onclick=async()=>{
  await sb.from('pest_notifications').update({read_at:new Date().toISOString()}).eq('id',d.dataset.id).is('read_at',null);
  if(d.dataset.inv)invoiceDetail(d.dataset.inv,()=>notifsPage(back)); else notifsPage(back);
@@ -3820,6 +3917,7 @@ async function notifsPage(back){
 
 /* ---------------- TRUCKS DASHBOARD ---------------- */
 async function trucksDash(back){
+ navEnter('trucksDash',()=>trucksDash(back));
  const {data:__wo}=await sb.from('pest_writeoffs').select('truck_id,product_id,qty');
  const [{data:tr},{data:pr},{data:lds},{data:sold},{data:rts},{data:pend},{data:ds}]=await Promise.all([
  sb.from('pest_trucks').select('*').eq('active',true).order('name'),
@@ -3862,7 +3960,7 @@ async function trucksDash(back){
  <div class="msg ok" style="font-size:14px;margin:0 0 4px">مبيعات النهاردة: <b>${money(r.today)}</b>${r.ret?' · مرتجع: '+fmt(r.ret):''}${r.val?' · قيمة اللي اتباع: '+money(r.val):''}</div>
  <div class="titems">${r.items.length?r.items.slice(0,30).map(bar).join('')+(r.items.length>30?`<p class="small" style="margin-top:10px">و ${r.items.length-30} صنف تاني.</p>`:''):'<p class="small" style="margin-top:10px">مفيش حركة على العربية دي لسه.</p>'}</div>
  </div>`).join(''):'<div class="card"><p class="small">مفيش عربيات متسجلة.</p></div>'}`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
 }
 
 /* ---------------- OWNER ---------------- */
@@ -3971,13 +4069,14 @@ async function bkJsonBuild(onStep){
  return {obj:{at:new Date().toISOString(),project:'yomiwucdhbnkktafijpo',data:data},errs:errs};
 }
 async function backupJson(back){
+ navEnter('backupJson',()=>backupJson(back));
  shell('نسخة JSON',`<button class="back" id="bk">→ رجوع</button>
  <div class="card"><h2>نسخة JSON كاملة</h2>
  <p class="small">بينزّل ملف واحد فيه كل جداول الشركة (37 جدول) بنفس شكل نسخة 11 ديسمبر: التاريخ والمشروع والبيانات. بيقرأ وينزّل بس — مفيش أي تعديل على أي بيانات.</p>
  <button class="big go" id="bkjgo" style="width:100%">نزّل نسخة JSON دلوقتي</button>
  <div id="bkjst" class="small" style="margin-top:10px"></div>
  </div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
  document.getElementById('bkjgo').onclick=async()=>{
   const st=document.getElementById('bkjst'), btn=document.getElementById('bkjgo');
   btn.disabled=true; btn.style.opacity=.6;
@@ -4004,13 +4103,14 @@ async function backupJson(back){
  };
 }
 async function backupAll(back){
+ navEnter('backupAll',()=>backupAll(back));
  shell('المالك',`<button class="back" id="bk">→ رجوع</button>
  <div class="card"><h2>💾 نسخة احتياطية</h2>
  <p class="small">بينزّل كل بيانات الشركة في ملف إكسل حقيقي (.xlsx) — صفحة لكل حاجة، بأسماء العملاء والأصناف والعربيات (مش أكواد)، وتواريخ مقروءة. بيفتح في إكسل وجوجل شيتس وعلى الموبايل.</p>
  <button class="big go" id="bkgo">نزّل النسخة دلوقتي</button>
  <div id="bkst" class="small" style="margin-top:10px"></div>
  </div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
  document.getElementById('bkgo').onclick=async()=>{
  const st=document.getElementById('bkst'), btn=document.getElementById('bkgo');
  btn.disabled=true; btn.style.opacity=.6;
@@ -4174,15 +4274,17 @@ async function backupAll(back){
 
 
 function groupPage(title,sub,items,back){
+ navEnter('groupPage',()=>groupPage(title, sub, items, back));
  shell(title,`<button class="back" id="bk">→ رجوع</button>
  <div class="card"><h2>${esc(title)}</h2>${sub?`<p class="small">${esc(sub)}</p>`:''}
   <div class="grid" id="grp" style="margin-top:10px"></div></div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
  const host=document.getElementById('grp');
  (items||[]).forEach(it=>host.appendChild(homeBtn(it.ic,it.label,it.sub||'',it.fn,it.big,it.badge)));
 }
 
 async function priceUpdate(back){
+ navEnter('priceUpdate',()=>priceUpdate(back));
  const [{data:prods},{data:st},{data:costs}]=await Promise.all([
   sb.from('pest_products').select('id,name,unit,price,price_manual,price_changed_at').eq('active',true).order('name'),
   sb.from('settings').select('*').eq('key','default_margin_pct').maybeSingle(),
@@ -4205,7 +4307,7 @@ async function priceUpdate(back){
  </div>
  <div class="pulist" id="pulist"></div>
  <div class="pubar"><button class="big go" id="pu-save">حفظ التغييرات</button></div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
  const host=document.getElementById('pulist');
  const fmtD=v=>v?fmtDate(new Date(v)):'—';
  function draw(filter){
@@ -4266,6 +4368,7 @@ async function priceUpdate(back){
 }
 
 async function reportsPage(back){
+ navEnter('reportsPage',()=>reportsPage(back));
  const {data:H}=await sb.rpc('pest_home');
  const days=[];for(let i=0;i<7;i++){const d=new Date();d.setDate(d.getDate()-i);days.push(cairoDay(d));}
  const agg={};days.forEach(d=>agg[d]={total:0,invs:0});
@@ -4287,7 +4390,7 @@ async function reportsPage(back){
   <div class="rchips" id="top-chips"><button class="on" data-d="30">30 يوم</button><button data-d="7">7 أيام</button><button data-d="90">90 يوم</button></div>
   <div id="top-list"><p class="small">بيتحمّل…</p></div>
  </div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
  let per=30;
  async function loadTop(){
   const host=document.getElementById('top-list');
@@ -4344,6 +4447,7 @@ const PERMMAT=[
  ['قراءة أسعار التكلفة والربح','مسموح','—','—']
 ];
 async function permMatrix(back){
+ navEnter('permMatrix',()=>permMatrix(back));
  const rl=['المالك','أمين المخزن','المندوب'];
  shell('مصفوفة الصلاحيات',`<button class="back" id="bk">→ رجوع</button>
  <div class="card"><h2>مين يقدر يعمل إيه</h2>
@@ -4356,7 +4460,7 @@ async function permMatrix(back){
  <div class="card"><h2>قواعد ثابتة</h2>
   <p class="small">• أمين المخزن بيشوف حركاته هو بس في السجل، ومن غير أي سعر تكلفة أو ربح أو مبلغ.<br>• أسعار التكلفة والربح مخزّنة في جدول المالك بس، ومفيش أي مسار بيرجّعها لأمين المخزن أو المندوب.<br>• تكلفة بند الفاتورة بتتحسب على السيرفر، مش بتيجي من الشاشة.<br>• كل حركة بتتسجل باسم صاحبها ووقتها.</p>
  </div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
 }
 
 function biNorm(s){return String(s||'').replace(/[\u064B-\u0652\u0640]/g,'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/\s+/g,' ').trim().toLowerCase();}
@@ -4382,6 +4486,7 @@ function biDownloadTemplate(prods){
  document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},800);
 }
 async function bulkImport(back){
+ navEnter('bulkImport',()=>bulkImport(back));
  if(profile.role!=='owner'){alert('الشاشة دي للمالك بس.');return;}
  const [{data:prods},{data:costs},{data:st}]=await Promise.all([
   sb.from('pest_products').select('id,name,unit,price,price_manual,low_stock_at,active').order('name'),
@@ -4403,7 +4508,7 @@ async function bulkImport(back){
  </div>
  <div id="bi-prev"></div>
  <div id="bi-res"></div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
  document.getElementById('bi-tpl').onclick=()=>biDownloadTemplate(prods);
  document.getElementById('bi-file').onchange=e=>{
   const f=e.target.files&&e.target.files[0];if(!f)return;
@@ -4477,6 +4582,7 @@ async function bulkImport(back){
 }
 
 async function companySettings(back){
+ navEnter('companySettings',()=>companySettings(back));
  const keys=['company_name','company_phone','company_address','company_footer','default_margin_pct'];
  const {data:rows}=await sb.from('settings').select('*').in('key',keys);
  const m={};(rows||[]).forEach(r=>{m[r.key]=r.value;});
@@ -4491,7 +4597,7 @@ async function companySettings(back){
  </div>
  <div class="card"><p class="small">الاسم والتليفون والعنوان والكلام اللي تحت بيطلعوا على الفاتورة المطبوعة. نسبة الربح دي بتتحسب بيها أسعار البيع في شاشة «تحديث الأسعار».</p></div>
  <div class="card"><button class="big go" id="cs-save" style="width:100%">حفظ</button></div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
  document.getElementById('cs-save').onclick=async()=>{
   const b=document.getElementById('cs-save'); b.disabled=true; b.textContent='بيحفظ…';
   const val={company_name:document.getElementById('cs-name').value.trim(),
@@ -4509,6 +4615,7 @@ async function companySettings(back){
 }
 
 async function cashBox(back){
+ navEnter('cashBox',()=>cashBox(back));
  const today=cairoDay(new Date());
  const start=new Date(today+'T00:00:00+02:00').toISOString();
  const [{data:invs},{data:pays},{data:recs},{data:exps}]=await Promise.all([
@@ -4549,12 +4656,13 @@ async function cashBox(back){
  <div class="sec"><b>حركة الخزنة النهاردة</b><span class="cph">${fmtDate(new Date())}</span></div>
  <div class="card">${(exps||[]).length?`<h2>مصروفات (${(exps||[]).length})</h2>`+exps.map(e=>`<div class="cxrow"><div class="cxl"><b>${expCatName(e.category)}</b><span class="cph">${esc(e.note||'')}</span></div><div class="cxv out">− ${money(e.amount)}</div></div>`).join(''):'<p class="small">مفيش حركة مصروفات النهاردة.</p>'}</div>
  `);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
 }
 
 const EXPCAT=[['fuel','⛽ بنزين'],['maint','🔧 صيانة'],['transport','🚚 نقل وشحن'],['office','🏢 مكتب'],['salary','💵 مرتبات'],['other','📦 أخرى']];
 function expCatName(k){const f=EXPCAT.find(x=>x[0]===k);return f?f[1]:'📦 أخرى';}
 async function expensesPage(back){ if(!can('expenses.add')){permDeny();return;}
+ navEnter('expensesPage',()=>expensesPage(back));
 
  const {data:rows,error}=await sb.from('pest_expenses').select('*, pest_trucks(name)').order('day',{ascending:false}).order('created_at',{ascending:false}).limit(200);
  const list=rows||[];
@@ -4584,7 +4692,7 @@ async function expensesPage(back){ if(!can('expenses.add')){permDeny();return;}
    ${r.note?`<div class="cph">${esc(r.note)}</div>`:''}
    <div class="cph">${fmtDate(new Date(r.day+'T12:00:00'))}${r.pest_trucks&&r.pest_trucks.name?(' · '+esc(r.pest_trucks.name)):''}${profile.role==='owner'?` · <a href="#" class="exdel" data-id="${r.id}">مسح</a>`:''}</div>
   </div>`).join(''):'<div class="card"><p class="small">مفيش مصروفات مسجلة لسه.</p></div>'}</div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
  document.querySelectorAll('#ex-c button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#ex-c button').forEach(x=>x.classList.toggle('on',x===b));});
  document.getElementById('ex-s').onclick=async()=>{
   const m=document.getElementById('ex-m');
@@ -4608,6 +4716,7 @@ async function expensesPage(back){ if(!can('expenses.add')){permDeny();return;}
 }
 
 async function ownerHome(){
+ navEnter('ownerHome',()=>ownerHome());
  const today=cairoDay(new Date());
  const days=[];for(let i=0;i<7;i++){const d=new Date();d.setDate(d.getDate()-i);days.push(cairoDay(d));}
  let gAlert='',sAlert='';
@@ -4751,6 +4860,7 @@ const nb=+((document.getElementById('bellb')||{}).textContent||0);
 }
 
 async function ownerToday(back){
+ navEnter('ownerToday',()=>ownerToday(back));
  const {data:invs}=await sb.from('pest_invoices').select('*, pest_customers(name), pest_trucks(name)').order('created_at',{ascending:false}).limit(100);
  const today=cairoDay(new Date());
  const list=(invs||[]).filter(i=>cairoDay(new Date(i.created_at))===today);
@@ -4758,10 +4868,11 @@ async function ownerToday(back){
  <div class="card"><h2>فواتير النهاردة (${list.length})</h2>
  ${list.length?`<table><tr><th>رقم</th><th>العميل</th><th>العربية</th><th>القيمة</th><th>المدفوع</th><th>الباقي</th></tr>`+list.map(i=>{const pd=i.payment_type==='cash'?+i.total:+(i.paid_amount||0),rm=+i.total-pd;return `<tr><td>${i.invoice_no}</td><td>${esc(i.pest_customers.name)}</td><td>${esc(i.pest_trucks.name)}</td><td><b>${fmt(i.total)}</b></td><td>${fmt(pd)}<div class="cph">${PAY[i.pay_method]||'كاش'}</div></td><td>${rm>0.001?`<b style="color:#c00">${fmt(rm)}</b>`:'✔'}</td></tr>`}).join('')+`</table>`:'<p class="small">مفيش فواتير النهاردة.</p>'}
  </div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
 }
 
 async function ownerRoster(back){
+ navEnter('ownerRoster',()=>ownerRoster(back));
  const [{data:cs,error:ce},{data:tk}]=await Promise.all([sb.from('pest_customers').select('id,name,phone,area,rep_truck_id').order('name'),sb.from('pest_trucks').select('id,name').eq('active',true).order('name')]);
  const list=cs||[],tks=tk||[];
  const norm=s=>String(s||'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي');
@@ -4773,7 +4884,7 @@ async function ownerRoster(back){
  <div class="stats" style="margin-bottom:12px"><div class="stat"><div class="v">${list.length}</div><div class="l">عميل</div></div><div class="stat"><div class="v">${un}</div><div class="l">من غير عربية</div></div></div>
  <input id="rs-q" placeholder="🔍 ابحث عن عميل..." style="margin-bottom:8px">
  <div id="rs-m"></div><div id="rs-l"></div></div>`);
- document.getElementById('bk').onclick=()=>back?back():ownerHome();
+ document.getElementById('bk').onclick=()=>back?navBack():ownerHome();
  const draw=()=>{const q=norm(document.getElementById('rs-q').value.trim());
   const rows=list.filter(c=>!q||norm(c.name).includes(q)||(c.phone||'').includes(q));
   document.getElementById('rs-l').innerHTML=rows.map(c=>`<div style="display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)"><div style="min-width:0"><b>${esc(c.name)}</b><div class="cph">${esc(c.phone||'')}</div></div><select data-id="${c.id}" style="max-width:46%"><option value="">من غير عربية</option>${tks.map(t=>`<option value="${t.id}"${t.id===c.rep_truck_id?' selected':''}>${esc(t.name)}</option>`).join('')}</select></div>`).join('')||'<p class="small">مفيش عملاء.</p>';
@@ -4788,6 +4899,7 @@ async function ownerRoster(back){
  document.getElementById('rs-q').oninput=draw;draw();
 }
 async function customersPage(back){ if(!(can('customers.view')||can('sale.create'))){permDeny();return;}
+ navEnter('customersPage',()=>customersPage(back));
  const [{data:cs},{data:bals}]=await Promise.all([
   sb.from('pest_customers').select('id,name,phone,area,discount_pct,credit_limit,created_at').order('name'),
   sb.from('pest_v_customer_balance').select('*')]);
@@ -4799,7 +4911,7 @@ async function customersPage(back){ if(!(can('customers.view')||can('sale.create
  <input id="cust-q" placeholder="🔍 ابحث بالاسم أو الموبايل..." style="margin-bottom:10px">
  <div id="cust-l"></div>
  </div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
  const norm=s=>String(s||'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي');
  const draw=()=>{
   const t=norm(document.getElementById('cust-q').value.trim());
@@ -4823,6 +4935,7 @@ async function customersPage(back){ if(!(can('customers.view')||can('sale.create
 }
 
 async function ownerCredit(back){ if(!can('customers.view')){permDeny();return;}
+ navEnter('ownerCredit',()=>ownerCredit(back));
 
  const {data:cb}=await sb.from('pest_v_customer_balance').select('*').gt('balance',0).order('balance',{ascending:false});
  const tot=(cb||[]).reduce((t,c)=>t+ +c.balance,0);
@@ -4847,10 +4960,11 @@ async function ownerCredit(back){ if(!can('customers.view')){permDeny();return;}
  el.querySelectorAll('.crow').forEach(b=>b.onclick=()=>custDetail(cb[+b.dataset.i],back));
  };
  q.oninput=draw; draw();
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
 }
 
 async function custDetail(c,back){
+ navEnter('custDetail',()=>custDetail(c, back));
  const [{data:invs},{data:pys},{data:cns}] =await Promise.all([
  sb.from('pest_invoices').select('*,pest_trucks(name)').eq('customer_id',c.customer_id).order('created_at',{ascending:true}),
  sb.from('pest_payments').select('*').eq('customer_id',c.customer_id).order('created_at',{ascending:true}),
@@ -4938,13 +5052,14 @@ async function custDetail(c,back){
 }
 
 async function ownerReport(back){
+ navEnter('ownerReport',()=>ownerReport(back));
  shell('المالك',`<button class="back" id="bk">→ رجوع</button>
  <div class="card"><h2>تقرير يوم</h2>
  <label>اليوم</label>${dateField('r-d',cairoDay(new Date()),null,false)}
  <button class="big go" id="r-g" style="margin-top:12px">عرض</button>
  <div id="r-o" style="margin-top:12px"></div>
  </div>`);
- document.getElementById('bk').onclick=back;
+ document.getElementById('bk').onclick=navBack;
  document.getElementById('r-g').onclick=async()=>{
  const d=document.getElementById('r-d').value;
  const {data:ds}=await sb.from('pest_v_daily_sales').select('*').eq('day',d);
