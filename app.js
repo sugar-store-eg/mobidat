@@ -4032,18 +4032,18 @@ async function notifsPage(back){
 }
 
 /* ---------------- TRUCKS DASHBOARD ---------------- */
-async function trucksDash(back){
- navEnter('trucksDash',()=>trucksDash(back));
+async function trucksDash(back,pick){
+ navEnter('trucksDash',()=>trucksDash(back,pick));
  const {data:__wo}=await sb.from('pest_writeoffs').select('truck_id,product_id,qty');
  const [{data:tr},{data:pr},{data:lds},{data:sold},{data:rts},{data:pend},{data:ds}]=await Promise.all([
  sb.from('pest_trucks').select('*').eq('active',true).order('name'),
- sb.from('pest_products').select('id,name,unit,price'),
+ sb.from('pest_products').select('id,name,unit,price,pack_qty'),
  sb.from('pest_loads').select('truck_id,product_id,qty'),
  sb.from('pest_invoice_items').select('product_id,qty,unit_price,pest_invoices!inner(truck_id,delivered)').eq('pest_invoices.delivered',true),
  sb.from('pest_returns').select('truck_id,product_id,qty,surplus'),
  sb.from('pest_invoices').select('id,truck_id').eq('delivered',false),
  sb.from('pest_v_daily_sales').select('*').eq('day',cairoDay(new Date()))]);
- const P={},PU={},PP={};(pr||[]).forEach(p=>{P[p.id]=p.name;PU[p.id]=p.unit;PP[p.id]=+p.price||0;});
+ const P={},PU={},PP={},PK={};(pr||[]).forEach(p=>{P[p.id]=p.name;PU[p.id]=p.unit;PP[p.id]=+p.price||0;PK[p.id]=+p.pack_qty||0;});
  const truckList=(tr||[]).slice();
  const dayTot={},pendN={};
  (ds||[]).forEach(r=>{dayTot[r.truck_id]=+r.total||0;});
@@ -4055,13 +4055,26 @@ async function trucksDash(back){
  (sold||[]).forEach(r=>{const iv=r.pest_invoices||{};if(iv.truck_id===t.id){const x=rec(r.product_id);x.sold+=+r.qty||0;x.val+=(+r.qty||0)*(+r.unit_price||0);}});
  (rts||[]).forEach(r=>{if(r.truck_id===t.id){const x=rec(r.product_id);x.ret+=+r.qty||0;x.sur+=(+r.surplus||0);}});
  (__wo||[]).forEach(r=>{if(r.truck_id===t.id)rec(r.product_id).wo=(rec(r.product_id).wo||0)+(+r.qty||0);});
- const items=Object.keys(prod).map(pid=>{const x=prod[pid];return {pid,name:P[pid]||'',unit:PU[pid]||'',loaded:x.loaded,sold:x.sold,ret:x.ret,sur:x.sur||0,wo:x.wo||0,val:x.val,remain:x.loaded-x.sold-x.ret+(x.sur||0)-(x.wo||0)};}).filter(x=>x.name&&(x.loaded>0||x.sold>0||x.ret>0)).sort((a,b)=>a.remain-b.remain);
+ const items=Object.keys(prod).map(pid=>{const x=prod[pid];return {pid,name:P[pid]||'',unit:PU[pid]||'',loaded:x.loaded,sold:x.sold,ret:x.ret,sur:x.sur||0,wo:x.wo||0,val:x.val,remain:x.loaded-x.sold-x.ret+(x.sur||0)-(x.wo||0)};}).filter(x=>x.name&&(x.loaded>0||x.sold>0||x.ret>0)).sort((a,b)=>String(a.name).localeCompare(String(b.name),'ar'));
  const sum=k=>items.reduce((t,x)=>t+(+x[k]||0),0);
  return {t,items,loaded:sum('loaded'),sold:sum('sold'),ret:sum('ret'),sur:sum('sur'),wo:sum('wo'),remain:sum('remain'),val:sum('val'),today:dayTot[t.id]||0,pend:pendN[t.id]||0};
  });
- const bar=x=>{const pct=x.loaded>0?Math.min(100,Math.round(x.sold/x.loaded*100)):0;const cls=x.remain<=0?'out':(x.loaded>0&&x.sold/x.loaded>=0.75?'low':'');return `<div class="prow"><span>${esc(x.name)}</span><span class="q">${fmt(x.sold)} / ${fmt(x.loaded)} ${esc(x.unit)}</span></div><div class="pbar ${cls}"><i style="width:${pct}%"></i></div>`;};
+ const arPl=(n,one,two,few,many)=>{const k=+n;if(k===1)return one;if(k===2)return two;if(k>=3&&k<=10)return few;return many;};
+ const packTxt=(qty,pid)=>{const pk=PK[pid]||0;const q=+qty||0;if(!pk||!(q>0))return '';const c=Math.floor(q/pk),r=Math.round((q-c*pk)*100)/100;const cw=arPl(c,'كرتونة','كرتونتين','كراتين','كرتونة'),uw=arPl(r,'عبوة','عبوتين','عبوات','عبوة');if(!c)return `${fmt(r)} ${uw} (أقل من كرتونة ${fmt(pk)})`;return `${fmt(c)} ${cw}${r?' + '+fmt(r)+' '+uw:''} (الكرتونة ${fmt(pk)})`;};
+ const rowHtml=(x,i)=>{const pk=packTxt(x.remain,x.pid);const val=x.remain*(PP[x.pid]||0);
+ return `<div class="trow" data-i="${i}" style="display:${i>=30?'none':'flex'};justify-content:space-between;align-items:flex-start;gap:10px;padding:11px 2px;border-bottom:1px solid var(--line)">
+ <div style="min-width:0"><b style="display:block">${esc(x.name)}</b>${pk?`<div class="cph">= ${pk}</div>`:''}${x.sold?`<div class="cph">اتباع ${fmt(x.sold)}</div>`:''}</div>
+ <div style="text-align:left;white-space:nowrap"><b>${fmt(x.remain)} ${esc(x.unit||'عبوة')}</b><div class="cph">${money(val)}</div></div>
+ </div>`;};
+ const isRep=profile&&profile.role==='sales';
+ const vis=rows.filter(r=>!isRep||r.t.id===profile.truck_id);
+ if(!vis.length){shell('حركة العربيات',`<button class="back" id="bk">→ رجوع</button><div class="card"><p class="small">مفيش عربيات متسجلة.</p></div>`);document.getElementById('bk').onclick=navBack;return;}
+ const activeId=(pick&&vis.some(r=>r.t.id===pick))?pick:vis[0].t.id;
+ const tabs=vis.length>1?`<div class="tabs" id="ttabs" style="margin-bottom:12px">${vis.map(r=>`<button class="tab${r.t.id===activeId?' sel':''}" data-t="${r.t.id}">🚚 ${esc(r.t.name)}</button>`).join('')}</div>`:'';
  shell('حركة العربيات',`<button class="back" id="bk">→ رجوع</button>
- ${rows.length?rows.map(r=>`<div class="card tcard">
+ ${tabs}
+ ${vis.map(r=>{const shown=r.items.filter(x=>x.remain>0.0001);const extra=shown.length>30;
+ return `<div class="card tcard" data-truck="${r.t.id}" style="${r.t.id===activeId?'':'display:none'}">
  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
  <h2 style="margin:0">🚚 ${esc(r.t.name)}</h2>
  ${r.pend?`<span class="pill">⏳ ${r.pend} مستنية تسليم</span>`:''}
@@ -4073,10 +4086,21 @@ async function trucksDash(back){
  <div class="stat"><div class="v">${fmt(r.remain)}</div><div class="l">متبقي</div></div>
  </div>
  <p class="small" style="margin:0 0 6px">الحساب: اتحمّل ${fmt(r.loaded)} − اتباع ${fmt(r.sold)}${r.ret?' − مرتجع '+fmt(r.ret):''}${r.wo?' − شطب '+fmt(r.wo):''}${r.sur?' + زيادة استلام '+fmt(r.sur):''} = الباقي ${fmt(r.remain)}</p>
- <div class="msg ok" style="font-size:14px;margin:0 0 4px">مبيعات النهاردة: <b>${money(r.today)}</b>${r.ret?' · مرتجع: '+fmt(r.ret):''}${r.val?' · قيمة اللي اتباع: '+money(r.val):''}</div>
- <div class="titems">${r.items.length?r.items.slice(0,30).map(bar).join('')+(r.items.length>30?`<p class="small" style="margin-top:10px">و ${r.items.length-30} صنف تاني.</p>`:''):'<p class="small" style="margin-top:10px">مفيش حركة على العربية دي لسه.</p>'}</div>
- </div>`).join(''):'<div class="card"><p class="small">مفيش عربيات متسجلة.</p></div>'}`);
+ <div class="msg ok" style="font-size:14px;margin:0 0 4px">مبيعات النهاردة: <b>${money(r.today)}</b>${r.val?' · قيمة اللي اتباع: '+money(r.val):''}</div>
+ <div class="small" style="margin:10px 0 2px;font-weight:800">أصناف العربية (${fmt(shown.length)} صنف · ${fmt(r.remain)} عبوة)</div>
+ <div class="titems" id="tl-${r.t.id}">${shown.length?shown.map(rowHtml).join(''):'<p class="small" style="margin-top:10px">مفيش أصناف عليها رصيد في العربية دي.</p>'}</div>
+ ${extra?`<button class="big tmore" data-truck="${r.t.id}" style="margin-top:12px;padding:12px;font-size:15px;justify-content:center">شوف الباقي (${shown.length-30} صنف)</button>`:''}
+ </div>`;}).join('')}`);
  document.getElementById('bk').onclick=navBack;
+ const tb=[...document.querySelectorAll('#ttabs .tab')];
+ tb.forEach(b=>b.onclick=()=>{tb.forEach(x=>x.classList.toggle('sel',x===b));document.querySelectorAll('.tcard').forEach(c=>{c.style.display=c.dataset.truck===b.dataset.t?'':'none';});});
+ document.querySelectorAll('.tmore').forEach(b=>b.onclick=()=>{
+ const box=document.getElementById('tl-'+b.dataset.truck);if(!box)return;
+ const hidden=[...box.querySelectorAll('.trow')].filter(r=>r.style.display==='none');
+ hidden.slice(0,50).forEach(r=>{r.style.display='flex';});
+ const left=[...box.querySelectorAll('.trow')].filter(r=>r.style.display==='none').length;
+ if(left)b.textContent='شوف الباقي ('+left+' صنف)';else b.remove();
+ });
 }
 
 /* ---------------- OWNER ---------------- */
