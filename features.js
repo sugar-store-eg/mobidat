@@ -62,12 +62,11 @@ function putAlert(el){
 }
 /* ---------- 2) حد أدنى للمخزن + قايمة الشراء ---------- */
 async function lowRows(){
- const [{data:ws},{data:ps}]=await Promise.all([
-  sb.from('pest_v_warehouse_stock').select('product_id,name,unit,qty'),
-  sb.from('pest_products').select('id,name,unit,low_stock_at')]);
+ const ps=await prodListCached();
+ const [{data:ws}]=await Promise.all([sb.from('pest_v_warehouse_stock').select('product_id,qty')]);
  const meta={};(ps||[]).forEach(p=>{meta[p.id]=p;});
  return (ws||[]).map(r=>{const p=meta[r.product_id]||{};const set=p.low_stock_at!=null;const th=set?+p.low_stock_at:10;
-  return {pid:r.product_id,name:r.name||p.name,unit:r.unit||p.unit||'',qty:+r.qty||0,th,set,need:Math.ceil(Math.max(th*2-(+r.qty||0),th)*2)/2};})
+  return {pid:r.product_id,name:p.name||'',unit:p.unit||'',qty:+r.qty||0,th,set,need:Math.ceil(Math.max(th*2-(+r.qty||0),th)*2)/2};})
   .filter(r=>r.qty<=r.th).sort((a,b)=>(a.qty-a.th)-(b.qty-b.th));
 }
 async function restockList(back){
