@@ -154,7 +154,7 @@ async function customerStatement(cid,back){
  const [{data:c},{data:inv},{data:pays},{data:cns}]=await Promise.all([
   sb.from('pest_v_customer_balance').select('customer_id,name,phone,area,balance').eq('customer_id',cid).maybeSingle(),
   sb.from('pest_invoices').select('id,invoice_no,total,created_at,payment_type,delivered,canceled,due_date').eq('customer_id',cid).order('created_at',{ascending:true}),
-  sb.from('pest_payments').select('amount,method,created_at').eq('customer_id',cid).order('created_at',{ascending:true}),
+  sb.from('pest_payments').select('amount,method,created_at').eq('customer_id',cid).eq('canceled',false).order('created_at',{ascending:true}),
   sb.from('pest_credit_notes').select('credit_no,total,created_at').eq('customer_id',cid)]);
  if(!c){shell('كشف حساب',`<button class="back" id="bk">→ رجوع</button><div class="card">العميل مش موجود.</div>`);document.getElementById('bk').onclick=back;return;}
  const dd=(await debtData()).find(x=>x.customer_id===cid);
@@ -329,7 +329,7 @@ async function repPerf(back){
  const [pr,iv,py,ld,rt,cn]=await Promise.all([
   sb.from('pest_profiles').select('user_id,display_name,role,truck_id').eq('role','sales'),
   sb.from('pest_invoices').select('id,truck_id,total,paid_amount,payment_type,created_at,created_by').eq('delivered',true).eq('canceled',false).gte('created_at',since).limit(5000),
-  sb.from('pest_payments').select('amount,invoice_id,created_by,created_at').is('invoice_id',null).gte('created_at',since).limit(5000),
+  sb.from('pest_payments').select('amount,invoice_id,created_by,created_at').is('invoice_id',null).gte('created_at',since).eq('canceled',false).limit(5000),
   sb.from('pest_loads').select('truck_id,qty,created_at').gte('created_at',since).limit(10000),
   sb.from('pest_returns').select('truck_id,qty,created_at').gte('created_at',since).limit(10000),
   sb.from('pest_credit_notes').select('invoice_id,total,created_at').gte('created_at',since).limit(2000)]);
