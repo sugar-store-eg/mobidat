@@ -1,5 +1,44 @@
 /* ===== features.js: ميزات إضافية (تُحمّل بعد app.js) ===== */
 (function(){
+const DUE_PREFIX='due:';
+const DUE_DEFAULT_DAYS=30;
+async function dueMap(){const m={};try{const {data}=await sb.from('settings').select('key,value').like('key',DUE_PREFIX+'%');(data||[]).forEach(r=>{m[String(r.key).slice(DUE_PREFIX.length)]=r.value;});}catch(e){}return m;}
+function dueOf(inv,dm){if(!inv)return null;const v=(dm||{})[inv.id]||inv.due_date;if(v)return String(v).slice(0,10);const d=new Date(inv.created_at||Date.now());d.setDate(d.getDate()+DUE_DEFAULT_DAYS);return d.toISOString().slice(0,10);}
+function odDays(due){if(!due)return 0;const d0=new Date(String(due).slice(0,10)+'T00:00:00');if(isNaN(d0))return 0;return Math.floor((Date.now()-d0.getTime())/86400000);}
+async function creditWatch(){
+ try{
+  const [bals,{data:cs}]=await Promise.all([
+   sb.from('pest_v_customer_balance').select('customer_id,name,phone,balance'),
+   sb.from('pest_customers').select('id,name,credit_limit')]);
+  const lim={};(cs||[]).forEach(c=>{lim[c.id]=(c.credit_limit==null?null:+c.credit_limit);});
+  const dm=await dueMap();
+  const {data:invs}=await sb.from('pest_invoices').select('id,customer_id,total,paid_amount,created_at,payment_type,delivered,canceled').eq('delivered',true);
+  const open={};(invs||[]).filter(i=>i.payment_type==='credit'&&!i.canceled).forEach(i=>{(open[i.customer_id]=open[i.customer_id]||[]).push(i);});
+  const over=[],near=[];
+  (bals||[]).forEach(b=>{
+   const bal=+b.balance||0;if(bal<=0.01)return;
+   const L=lim[b.customer_id];
+   if(L!=null&&L>0&&bal>=L*0.8)near.push({name:b.name,balance:bal,lim:L});
+   const rows=open[b.customer_id]||[];if(!rows.length)return;
+   let oldest=null;rows.forEach(i=>{const d=dueOf(i,dm);if(d&&(!oldest||d<oldest))oldest=d;});
+   const od=oldest?odDays(oldest):0;
+   if(od>0)over.push({name:b.name,due:oldest,od:od,rem:rows.reduce((t,i)=>t+((+i.total||0)-(+i.paid_amount||0)),0)});
+  });
+  if(!over.length&&!near.length)return;
+  const hm=document.getElementById('hm');if(!hm)return;
+  const box=document.createElement('div');box.className='card';
+  box.innerHTML='<h2>⚠ تنبيهات الآجل</h2>'
+   +(over.length?('<div class="msg err">'+over.length+' عميل عدّى تاريخ الاستحقاق</div>'+over.slice(0,8).map(o=>'<div class="item" style="text-align:right"><b>'+esc(o.name)+'</b> — متأخر '+o.od+' يوم · متبقي '+money(o.rem)+' <span class="cph">استحقاق '+o.due+'</span></div>').join('')):'')
+   +(near.length?('<div class="msg warn" style="margin-top:8px">'+near.length+' عميل قرب من حد الائتمان</div>'+near.slice(0,8).map(o=>'<div class="item" style="text-align:right"><b>'+esc(o.name)+'</b> — عليه '+money(o.balance)+' من حد '+money(o.lim)+'</div>').join('')):'');
+  hm.insertAdjacentHTML('afterbegin',box.outerHTML);
+  try{
+   const today=new Date().toISOString().slice(0,10);
+   const {data:ex}=await sb.from('pest_notifications').select('id').eq('type','credit_watch').gte('created_at',today+'T00:00:00Z').limit(1);
+   if(!(ex&&ex.length)){const u=await roleUids('owner');await notify(u,'credit_watch','تنبيه الآجل','عدّوا الاستحقاق: '+over.length+' عميل · قربوا من الحد: '+near.length+' عميل',null,null);}
+  }catch(e){}
+ }catch(e){}
+}
+
 const RED='background:var(--card);border:1px solid var(--line);border-inline-start:3px solid var(--red);border-radius:14px;padding:13px 15px;margin-bottom:10px;text-align:right;cursor:pointer';
 function alertCard(id,title,lines,fn){
  const d=document.createElement('div');d.id=id;d.style.cssText=RED;
@@ -120,13 +159,14 @@ async function customerStatement(cid,back){
  (cns||[]).forEach(n=>ev.push({t:n.created_at,l:'إشعار دائن '+n.credit_no,c:+n.total,k:2}));
  ev.sort((a,b)=>new Date(a.t)-new Date(b.t));
  let run=0;const mv=ev.map(e=>{run+=(e.d||0)-(e.c||0);return `<tr><td class="small">${dmy(e.t)}</td><td>${esc(e.l)}</td><td>${e.d?money(e.d):''}</td><td>${e.c?money(e.c):''}</td><td><b>${money(run)}</b></td></tr>`;}).join('');
- const ot=open.length?open.map(o=>`<tr><td>${esc(String(o.inv.invoice_no))}</td><td class="small">${dmy(o.inv.created_at)}</td><td>${money(o.rem)}</td><td>${ageTag(o.age)}</td></tr>`).join(''):'<tr><td colspan="4">مفيش فواتير مفتوحة 👌</td></tr>';
+ const dm=await dueMap();
+ const ot=open.length?open.map(o=>{const du=dueOf(o.inv,dm);const od=odDays(du);return `<tr><td>${esc(String(o.inv.invoice_no))}</td><td class="small">${dmy(o.inv.created_at)}</td><td class="small">${du||''}</td><td>${money(o.rem)}</td><td>${od>0?'<b style="color:var(--redInk)">متأخر '+od+' يوم</b>':ageTag(o.age)}</td></tr>`;}).join(''):'<tr><td colspan="5">مفيش فواتير مفتوحة 👌</td></tr>';
  shell('كشف حساب',`<button class="back" id="bk">→ رجوع</button>
  <div class="card"><h2>${esc(c.name)}</h2>
  <p class="small">${esc(c.area||'')} ${c.phone?'· <a href="tel:'+esc(c.phone)+'">'+esc(c.phone)+'</a>':''}</p>
  <div class="stat" style="margin:8px 0"><div class="v" style="color:${+c.balance>0?'var(--redInk)':'var(--gd)'}">${money(c.balance)}</div><div class="l">المتبقي على العميل</div></div>
  <h2 style="margin-top:10px">الفواتير المفتوحة (الأقدم أول)</h2>
- <table><tr><th>الفاتورة</th><th>التاريخ</th><th>المتبقي</th><th>العمر</th></tr>${ot}</table>
+ <table><tr><th>الفاتورة</th><th>التاريخ</th><th>الاستحقاق</th><th>المتبقي</th><th>الحالة</th></tr>${ot}</table>
  <p class="small" style="margin-top:6px">التسديد بيتحسب على أقدم فاتورة الأول.</p>
  <button class="big go" id="st-c">تحصيل دفعة من ${esc(c.name)}</button>
  <button class="big" id="st-w">إرسال الكشف على واتساب</button>
@@ -221,7 +261,7 @@ const _so=window.storeHome, _oh=window.ownerHome, _sh=window.salesHome, _sn=wind
 window.saleNew=async function(...a){await _sn(...a);expHint();};
 window.storeHome=async function(){await _so();window.__lowBack=window.storeHome;await Promise.all([lowAlert(),expAlert()]);};
 window.ownerHome=async function(){await _oh();window.__lowBack=window.ownerHome;
- await Promise.all([lowAlert(),expAlert(),dueCount()]);};
+ await Promise.all([lowAlert(),expAlert(),dueCount(),creditWatch()]);};
 window.salesHome=async function(){await _sh();window.__lowBack=window.salesHome;
  const [,n]=await Promise.all([expAlert(),dueCount()]);
  addTiles([homeBtn('💰','تحصيل النهاردة','العملاء اللي عليهم فلوس',()=>collectToday(window.salesHome),false,n)]);};
