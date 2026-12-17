@@ -26,12 +26,14 @@ async function creditWatch(){
    if(od>0)over.push({name:b.name,due:oldest,od:od,rem:rows.reduce((t,i)=>t+((+i.total||0)-(+i.paid_amount||0)),0)});
   });
   if(!over.length&&!near.length)return;
+  const __old=document.getElementById('cwatch');if(__old)__old.remove();
   const hm=document.getElementById('hm');if(!hm)return;
-  const box=document.createElement('div');box.className='card';
+  const box=document.createElement('div');box.className='card';box.id='cwatch';
   box.innerHTML='<h2>⚠ تنبيهات الآجل</h2>'
    +(over.length?('<div class="msg err">'+over.length+' عميل عدّى تاريخ الاستحقاق</div>'+over.slice(0,8).map(o=>'<div class="item" style="text-align:right"><b>'+esc(o.name)+'</b> — متأخر '+o.od+' يوم · متبقي '+money(o.rem)+' <span class="cph">استحقاق '+o.due+'</span></div>').join('')):'')
    +(near.length?('<div class="msg warn" style="margin-top:8px">'+near.length+' عميل قرب من حد الائتمان</div>'+near.slice(0,8).map(o=>'<div class="item" style="text-align:right"><b>'+esc(o.name)+'</b> — عليه '+money(o.balance)+' من حد '+money(o.lim)+'</div>').join('')):'');
   hm.insertAdjacentHTML('afterbegin',box.outerHTML);
+  setTimeout(()=>{try{if(!document.getElementById('cwatch')){const h2=document.getElementById('hm');if(h2)h2.insertAdjacentHTML('afterbegin',box.outerHTML);}}catch(e){}},1200);
   try{
    const today=new Date().toISOString().slice(0,10);
    const {data:ex}=await sb.from('pest_notifications').select('id').eq('type','credit_watch').gte('created_at',today+'T00:00:00Z').limit(1);
@@ -361,7 +363,7 @@ async function repPerf(back){
 }
 window.repPerf=repPerf;
 const _oh=window.ownerHome;
-window.ownerHome=async function(){await _oh();try{if(window.__creditWatch)await window.__creditWatch();}catch(e){}};
+window.ownerHome=async function(){await _oh();const run=()=>{try{if(window.__creditWatch)window.__creditWatch();}catch(e){}};run();setTimeout(run,400);setTimeout(run,1400);};
 })();
 
 /* ===== النسخ التلقائية اليومية ===== */
