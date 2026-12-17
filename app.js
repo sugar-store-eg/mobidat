@@ -1403,8 +1403,8 @@ async function saleNew(preset,src){ if(!can('sale.create')){permDeny();return;}
  const othersQty=pid=>{let t=0;items.querySelectorAll('.item').forEach(x=>{if(x!==d&&x.querySelector('.pd').value===pid)t+=+x.querySelector('.q').value||0;});return t;};
  const avail=()=>(HAVE[pd.value]||0)-othersQty(pd.value);
  const updStk=()=>{const av=avail();
- if(av<=0){stkLine.innerHTML='<b style="color:#c00">غير متاح على العربية'+(HAVE[pd.value]?' — كله محجوز في الفاتورة دي':'')+'</b>';stkLine.style.color='#c00';}
- else{stkLine.textContent='المتاح على العربية: '+fmt(av)+' '+((products.find(p=>p.id===pd.value)||{}).unit||'');stkLine.style.color='';}
+ if(av<=0){stkLine.innerHTML='<b style="color:#c00">غير متاح '+(SRC?'على العربية':'في المخزن')+(HAVE[pd.value]?' — كله محجوز في الفاتورة دي':'')+'</b>';stkLine.style.color='#c00';}
+ else{stkLine.textContent='المتاح '+(SRC?'على العربية':'في المخزن')+': '+fmt(av)+' '+((products.find(p=>p.id===pd.value)||{}).unit||'');stkLine.style.color='';}
  return av;};
  const cap=()=>{const av=avail();if(av<0)return;if((+q.value||0)>av&&av>=0){if(av>0)q.value=av;}updStk();};
  const pk=picker(pd,opts,o=>{setBase(effPrice(o.v));updStk();cap();updPack();calc();},'اختار الصنف','product');
@@ -1415,9 +1415,9 @@ async function saleNew(preset,src){ if(!can('sale.create')){permDeny();return;}
  d.querySelector('.del').onclick=()=>{d.remove();calc();};
  items.appendChild(d); updStk(); updPack(); calc(); return true;
  }
- document.getElementById('add-it').onclick=()=>{if(addItem()===false){const f=document.getElementById('fm');if(f)f.innerHTML='<div class="msg ok">كل اللي على العربية اتضاف للفاتورة دي.</div>';}};
+ document.getElementById('add-it').onclick=()=>{if(addItem()===false){const f=document.getElementById('fm');if(f)f.innerHTML='<div class="msg ok">كل اللي '+(SRC?'على العربية':'في المخزن')+' اتضاف للفاتورة دي.</div>';}};
  if(addItem()===false){
- items.innerHTML='<div class="msg ok" style="text-align:center;line-height:1.7">العربية لسه فاضية<br><span class="small">مفيش أي صنف محمّل على العربية دي. كلم المخزن يحمّل العربية الأول.</span></div>';
+ items.innerHTML='<div class="msg ok" style="text-align:center;line-height:1.7">'+(SRC?'العربية لسه فاضية<br><span class="small">مفيش أي صنف محمّل على العربية دي. كلم المخزن يحمّل العربية الأول.</span>':'المخزن مفيهوش رصيد<br><span class="small">مفيش أي صنف عليه رصيد في المخزن.</span>')+'</div>';
  document.getElementById('add-it').style.display='none';
  }
  if(preset&&(preset.orderId||(preset.items&&preset.items.length))){
