@@ -2644,7 +2644,8 @@ async function storeStocks(back){ if(!can('stock.view')){permDeny();return;}
  const canCost=can('cost.view');
  const BUY={};(BC_A||[]).forEach(r=>{BUY[r.product_id]=+r.buy_price||0;});
  const PACK={};(PS_A||[]).forEach(p=>{PACK[p.id]=+p.pack_qty||0;});
- const packLine=(qty,pid)=>{const pk=PACK[pid]||0;const q=+qty||0;if(!pk||!(q>0))return '';const c=Math.floor(q/pk),r=Math.round((q-c*pk)*100)/100;return `= ${fmt(c)} كرتونة${r?` + ${fmt(r)} عبوة`:''} <span style="color:var(--gray)">(الكرتونة ${fmt(pk)})</span>`;};
+ const arPl=(n,one,two,few,many)=>{const k=+n;if(k===1)return one;if(k===2)return two;if(k>=3&&k<=10)return few;return many;};
+ const packLine=(qty,pid)=>{const pk=PACK[pid]||0;const q=+qty||0;if(!pk||!(q>0))return '';const c=Math.floor(q/pk),r=Math.round((q-c*pk)*100)/100;const cw=arPl(c,'كرتونة','كرتونتين','كراتين','كرتونة'),uw=arPl(r,'عبوة','عبوتين','عبوات','عبوة');if(!c)return `= ${fmt(r)} ${uw} <span style="color:var(--gray)">(أقل من كرتونة ${fmt(pk)})</span>`;return `= ${fmt(c)} ${cw}${r?` + ${fmt(r)} ${uw}`:''} <span style="color:var(--gray)">(الكرتونة ${fmt(pk)})</span>`;};
  let SS_ALL=false;
  const today=cairoDay(new Date()),lt={},st={};
  (lds||[]).forEach(r=>{if(cairoDay(new Date(r.created_at))!==today)return;const k=r.truck_id+'|'+r.product_id;lt[k]=(lt[k]||0)+(+r.qty||0);});
