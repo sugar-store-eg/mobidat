@@ -4060,7 +4060,7 @@ async function trucksDash(back,pick){
  return {t,items,loaded:sum('loaded'),sold:sum('sold'),ret:sum('ret'),sur:sum('sur'),wo:sum('wo'),remain:sum('remain'),val:sum('val'),today:dayTot[t.id]||0,pend:pendN[t.id]||0};
  });
  const arPl=(n,one,two,few,many)=>{const k=+n;if(k===1)return one;if(k===2)return two;if(k>=3&&k<=10)return few;return many;};
- const packTxt=(qty,pid)=>{const pk=PK[pid]||0;const q=+qty||0;if(!pk||!(q>0))return '';const c=Math.floor(q/pk),r=Math.round((q-c*pk)*100)/100;const cw=arPl(c,'كرتونة','كرتونتين','كراتين','كرتونة'),uw=arPl(r,'عبوة','عبوتين','عبوات','عبوة');if(!c)return `${fmt(r)} ${uw} (أقل من كرتونة ${fmt(pk)})`;return `${fmt(c)} ${cw}${r?' + '+fmt(r)+' '+uw:''} (الكرتونة ${fmt(pk)})`;};
+ const packTxt=(qty,pid)=>{const pk=PK[pid]||0;const q=+qty||0;if(!pk||!(q>0))return '';const c=Math.floor(q/pk),r=Math.round((q-c*pk)*100)/100;const cw=arPl(c,'كرتونة','كرتونتين','كراتين','كرتونة'),uw=arPl(r,'عبوة','عبوتين','عبوات','عبوة');if(!c)return `أقل من كرتونة (الكرتونة ${fmt(pk)})`;return `${fmt(c)} ${cw}${r?' + '+fmt(r)+' '+uw:''} (الكرتونة ${fmt(pk)})`;};
  const rowHtml=(x,i)=>{const pk=packTxt(x.remain,x.pid);const val=x.remain*(PP[x.pid]||0);
  return `<div class="trow" data-i="${i}" style="display:${i>=30?'none':'flex'};justify-content:space-between;align-items:flex-start;gap:10px;padding:11px 2px;border-bottom:1px solid var(--line)">
  <div style="min-width:0"><b style="display:block">${esc(x.name)}</b>${pk?`<div class="cph">= ${pk}</div>`:''}${x.sold?`<div class="cph">اتباع ${fmt(x.sold)}</div>`:''}</div>
@@ -4069,7 +4069,7 @@ async function trucksDash(back,pick){
  const isRep=profile&&profile.role==='sales';
  const vis=rows.filter(r=>!isRep||r.t.id===profile.truck_id);
  if(!vis.length){shell('حركة العربيات',`<button class="back" id="bk">→ رجوع</button><div class="card"><p class="small">مفيش عربيات متسجلة.</p></div>`);document.getElementById('bk').onclick=navBack;return;}
- const activeId=(pick&&vis.some(r=>r.t.id===pick))?pick:vis[0].t.id;
+ const activeId=(pick&&vis.some(r=>r.t.id===pick))?pick:(vis.slice().sort((a,b)=>b.remain-a.remain)[0]||vis[0]).t.id;
  const tabs=vis.length>1?`<div class="tabs" id="ttabs" style="margin-bottom:12px">${vis.map(r=>`<button class="tab${r.t.id===activeId?' sel':''}" data-t="${r.t.id}">🚚 ${esc(r.t.name)}</button>`).join('')}</div>`:'';
  shell('حركة العربيات',`<button class="back" id="bk">→ رجوع</button>
  ${tabs}
