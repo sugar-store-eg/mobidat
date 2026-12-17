@@ -72,7 +72,7 @@ async function productsCached(){
  const {data}=await sb.from('pest_products').select('id,name,unit,price,pack_qty,card').order('name');
  __PROD=data||[];__PRODat=Date.now();return __PROD;
 }
-function invalidateProducts(){__PROD=null;__PRODat=0;}
+function invalidateProducts(){__PROD=null;__PRODat=0;try{localStorage.removeItem('mobidat_products_v1');}catch(e){}}
 const root=document.getElementById('root');
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fmt=n=>(+n).toLocaleString('en-EG',{maximumFractionDigits:2});
@@ -289,12 +289,21 @@ const ACCOUNTS=[
 ];
 let me=null, profile=null, products=[], trucks=[], customers=[];
 
+const PROD_KEY='mobidat_products_v1';
+function prodCacheGet(){try{const r=localStorage.getItem(PROD_KEY);if(!r)return null;const o=JSON.parse(r);if(!o||!o.d||!o.d.length)return null;if(Date.now()-(o.t||0)>6*3600*1000)return null;return o.d;}catch(e){return null;}}
+function prodCacheSet(d){try{localStorage.setItem(PROD_KEY,JSON.stringify({t:Date.now(),d:d}));}catch(e){}}
+function prodFetch(){return sb.from('pest_products').select('id,name,unit,price,pack_qty,card,active,supplier_id,low_stock_at').eq('active',true).order('name');}
 async function reloadRefs(){
+ const cp=prodCacheGet();
+ const hit=!!(cp&&cp.length);
+ if(hit)products=cp;
  const [{data:pr},{data:tr},{data:cu}]=await Promise.all([
- sb.from('pest_products').select('id,name,unit,price,pack_qty,card,active,supplier_id,low_stock_at').eq('active',true).order('name'),
+ hit?Promise.resolve({data:null}):prodFetch(),
  sb.from('pest_trucks').select('id,name,active').eq('active',true).order('name'),
  sb.from('pest_customers').select('id,name,phone,area,discount_pct,credit_limit,rep_truck_id').order('name')]);
- products=pr||[]; trucks=tr||[]; customers=cu||[];
+ if(pr&&pr.length){products=pr;prodCacheSet(pr);}
+ else if(hit){setTimeout(()=>{try{prodFetch().then(r=>{if(r&&r.data&&r.data.length)prodCacheSet(r.data);});}catch(e){}},2500);}
+ trucks=tr||[]; customers=cu||[];
  if(profile&&profile.role==='sales')customers=customers.filter(c=>c.rep_truck_id&&c.rep_truck_id===profile.truck_id);
 }
 
@@ -2674,7 +2683,7 @@ async function storeStocks(back){ if(!can('stock.view')){permDeny();return;}
  navEnter('storeStocks',()=>storeStocks(back));
 
  const {data:SS}=await sb.rpc('pest_stock_screen');
- const WS_A=SS&&SS.ws,TS_A=SS&&SS.ts,PS_A=SS&&SS.ps,LD_A=SS&&SS.lds,SL_A=SS&&SS.sls,RT_A=SS&&SS.rts,BY_A=SS&&SS.bys,sps=SS&&SS.sps,BC_A=SS&&SS.bcs;
+ const WS_A=SS&&SS.ws,TS_A=SS&&SS.ts,PS_A=(products&&products.length?products:[]),LD_A=SS&&SS.lds,SL_A=SS&&SS.sls,RT_A=SS&&SS.rts,BY_A=SS&&SS.bys,sps=SS&&SS.sps,BC_A=SS&&SS.bcs,TRS_A=(SS&&SS.trs)||[];
  const mainSup=(sps||[]).find(x=>x.is_main);
  let ws=WS_A||[],ts=TS_A||[],ps=PS_A||[],lds=LD_A||[],sls=SL_A||[],rts=RT_A||[],bys=BY_A||[];
  const cardOf={};(PS_A||[]).forEach(p=>{cardOf[p.id]=p.card||'pesticide';});
@@ -2690,12 +2699,11 @@ async function storeStocks(back){ if(!can('stock.view')){permDeny();return;}
  let SS_ALL=false;
  const today=cairoDay(new Date()),lt={},st={};
  (lds||[]).forEach(r=>{if(cairoDay(new Date(r.created_at))!==today)return;const k=r.truck_id+'|'+r.product_id;lt[k]=(lt[k]||0)+(+r.qty||0);});
- (sls||[]).forEach(r=>{const iv=r.pest_invoices||{};if(cairoDay(new Date(iv.created_at))!==today)return;const k=iv.truck_id+'|'+r.product_id;const x=st[k]||(st[k]={q:0,v:0});x.q+=+r.qty||0;x.v+=(+r.qty||0)*(+r.unit_price||0);});
+ (sls||[]).forEach(r=>{if(cairoDay(new Date(r.created_at))!==today)return;const k=r.truck_id+'|'+r.product_id;const x=st[k]||(st[k]={q:0,v:0});x.q+=+r.qty||0;x.v+=(+r.qty||0)*(+r.unit_price||0);});
  const rt={},wh={};
  (rts||[]).forEach(r=>{if(cairoDay(new Date(r.created_at))!==today)return;const k=r.truck_id+'|'+r.product_id;rt[k]=(rt[k]||0)+(+r.qty||0);});
  (ws||[]).forEach(r=>{wh[r.product_id]=+r.qty||0;});
- const seen={},tl=[];
- (ts||[]).forEach(r=>{if(!seen[r.truck_id]){seen[r.truck_id]=1;tl.push({id:r.truck_id,name:r.truck_name});}});
+ const tl=(TRS_A||[]).slice();
  tl.sort((a,b)=>String(a.name).localeCompare(String(b.name),'ar'));
  const tabs=[{id:'M',name:'🏭 '+(mainSup?mainSup.name:'المورد الرئيسي')},{id:'O',name:'📦 موردين تانيين'}].concat(tl.map(t=>({id:t.id,name:'🚚 '+t.name})));
  let cur='M';
