@@ -8,7 +8,7 @@ function odDays(due){if(!due)return 0;const d0=new Date(String(due).slice(0,10)+
 window.__creditWatch=creditWatch;
 async function creditWatch(){
  try{
-  const [bals,{data:cs}]=await Promise.all([
+  const [{data:bals},{data:cs}]=await Promise.all([
    sb.from('pest_v_customer_balance').select('customer_id,name,phone,balance'),
    sb.from('pest_customers').select('id,name,credit_limit')]);
   const lim={};(cs||[]).forEach(c=>{lim[c.id]=(c.credit_limit==null?null:+c.credit_limit);});
