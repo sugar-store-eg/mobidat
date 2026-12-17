@@ -293,6 +293,15 @@ const PROD_KEY='mobidat_products_v1';
 function prodCacheGet(){try{const r=localStorage.getItem(PROD_KEY);if(!r)return null;const o=JSON.parse(r);if(!o||!o.d||!o.d.length)return null;if(Date.now()-(o.t||0)>6*3600*1000)return null;return o.d;}catch(e){return null;}}
 function prodCacheSet(d){try{localStorage.setItem(PROD_KEY,JSON.stringify({t:Date.now(),d:d}));}catch(e){}}
 function prodFetch(){return sb.from('pest_products').select('id,name,unit,price,pack_qty,card,active,supplier_id,low_stock_at').eq('active',true).order('name');}
+async function prodListCached(){
+ if(products&&products.length)return products;
+ const cp=prodCacheGet();
+ if(cp&&cp.length){products=cp;return cp;}
+ const r=await prodFetch();
+ products=(r&&r.data)||[];
+ if(products.length)prodCacheSet(products);
+ return products;
+}
 async function reloadRefs(){
  const cp=prodCacheGet();
  const hit=!!(cp&&cp.length);
