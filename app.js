@@ -1281,11 +1281,13 @@ async function waOrder(back){
  };
 }
 async function saleNew(preset,src){ if(!can('sale.create')){permDeny();return;}
- const SRC=(src&&src.direct)?null:((src&&src.truck_id)?src.truck_id:profile.truck_id);
- const SRCNAME=SRC?(((trucks||[]).find(t=>t.id===SRC)||{}).name||'عربية'):'المخزن الرئيسي';
+ const DIRECT=!!(src&&src.direct);
+ const DIRECT_TRUCK='0bd937b9-f309-42e6-ba1e-e5185046f1bc';
+ const SRC=DIRECT?DIRECT_TRUCK:((src&&src.truck_id)?src.truck_id:profile.truck_id);
+ const SRCNAME=DIRECT?'المخزن الرئيسي':(((trucks||[]).find(t=>t.id===SRC)||{}).name||'عربية');
  navEnter('saleNew',()=>saleNew(preset));
 
- const {data:__stk}=SRC?await sb.from('pest_v_truck_stock').select('product_id,qty').eq('truck_id',SRC):await sb.from('pest_v_warehouse_stock').select('product_id,qty');
+ const {data:__stk}=DIRECT?await sb.from('pest_v_warehouse_stock').select('product_id,qty'):await sb.from('pest_v_truck_stock').select('product_id,qty').eq('truck_id',SRC);
  const HAVE={};(__stk||[]).forEach(r=>{HAVE[r.product_id]=+r.qty||0;});
  const AVAILP=products.filter(p=>(HAVE[p.id]||0)>0.0001);
  shell('المندوب',`<button class="back" id="bk">→ رجوع</button>
@@ -1403,8 +1405,8 @@ async function saleNew(preset,src){ if(!can('sale.create')){permDeny();return;}
  const othersQty=pid=>{let t=0;items.querySelectorAll('.item').forEach(x=>{if(x!==d&&x.querySelector('.pd').value===pid)t+=+x.querySelector('.q').value||0;});return t;};
  const avail=()=>(HAVE[pd.value]||0)-othersQty(pd.value);
  const updStk=()=>{const av=avail();
- if(av<=0){stkLine.innerHTML='<b style="color:#c00">غير متاح '+(SRC?'على العربية':'في المخزن')+(HAVE[pd.value]?' — كله محجوز في الفاتورة دي':'')+'</b>';stkLine.style.color='#c00';}
- else{stkLine.textContent='المتاح '+(SRC?'على العربية':'في المخزن')+': '+fmt(av)+' '+((products.find(p=>p.id===pd.value)||{}).unit||'');stkLine.style.color='';}
+ if(av<=0){stkLine.innerHTML='<b style="color:#c00">غير متاح '+(DIRECT?'في المخزن':'على العربية')+(HAVE[pd.value]?' — كله محجوز في الفاتورة دي':'')+'</b>';stkLine.style.color='#c00';}
+ else{stkLine.textContent='المتاح '+(DIRECT?'في المخزن':'على العربية')+': '+fmt(av)+' '+((products.find(p=>p.id===pd.value)||{}).unit||'');stkLine.style.color='';}
  return av;};
  const cap=()=>{const av=avail();if(av<0)return;if((+q.value||0)>av&&av>=0){if(av>0)q.value=av;}updStk();};
  const pk=picker(pd,opts,o=>{setBase(effPrice(o.v));updStk();cap();updPack();calc();},'اختار الصنف','product');
@@ -1415,7 +1417,7 @@ async function saleNew(preset,src){ if(!can('sale.create')){permDeny();return;}
  d.querySelector('.del').onclick=()=>{d.remove();calc();};
  items.appendChild(d); updStk(); updPack(); calc(); return true;
  }
- document.getElementById('add-it').onclick=()=>{if(addItem()===false){const f=document.getElementById('fm');if(f)f.innerHTML='<div class="msg ok">كل اللي '+(SRC?'على العربية':'في المخزن')+' اتضاف للفاتورة دي.</div>';}};
+ document.getElementById('add-it').onclick=()=>{if(addItem()===false){const f=document.getElementById('fm');if(f)f.innerHTML='<div class="msg ok">كل اللي '+(DIRECT?'في المخزن':'على العربية')+' اتضاف للفاتورة دي.</div>';}};
  if(addItem()===false){
  items.innerHTML='<div class="msg ok" style="text-align:center;line-height:1.7">'+(SRC?'العربية لسه فاضية<br><span class="small">مفيش أي صنف محمّل على العربية دي. كلم المخزن يحمّل العربية الأول.</span>':'المخزن مفيهوش رصيد<br><span class="small">مفيش أي صنف عليه رصيد في المخزن.</span>')+'</div>';
  document.getElementById('add-it').style.display='none';
@@ -1457,12 +1459,12 @@ async function saleNew(preset,src){ if(!can('sale.create')){permDeny();return;}
  }
  }
  document.getElementById('save').disabled=true;
- const {data:stk}=SRC?await sb.from('pest_v_truck_stock').select('product_id,qty').eq('truck_id',SRC):await sb.from('pest_v_warehouse_stock').select('product_id,qty');
+ const {data:stk}=DIRECT?await sb.from('pest_v_warehouse_stock').select('product_id,qty'):await sb.from('pest_v_truck_stock').select('product_id,qty').eq('truck_id',SRC);
  const have={};(stk||[]).forEach(r=>{have[r.product_id]=+r.qty||0;});
  const short=agg.filter(r=>(have[r.product_id]||0)+0.001<r.qty);
  if(short.length){
- const lines=short.map(r=>'• '+((products.find(p=>p.id===r.product_id)||{}).name||'')+': '+(SRC?'على العربية ':'في المخزن ')+fmt(have[r.product_id]||0)+' والمطلوب '+fmt(r.qty));
- document.getElementById('fm').innerHTML='<div class="msg err">مش هينفع البيع، الكمية أكتر من اللي '+(SRC?'على العربية':'في المخزن')+':<br>'+lines.join('<br>')+'<br>'+(SRC?'حمّل العربية من المخزن الأول.':'راجع رصيد المخزن.')+'</div>';
+ const lines=short.map(r=>'• '+((products.find(p=>p.id===r.product_id)||{}).name||'')+': '+(DIRECT?'في المخزن ':'على العربية ')+fmt(have[r.product_id]||0)+' والمطلوب '+fmt(r.qty));
+ document.getElementById('fm').innerHTML='<div class="msg err">مش هينفع البيع، الكمية أكتر من اللي '+(DIRECT?'في المخزن':'على العربية')+':<br>'+lines.join('<br>')+'<br>'+(SRC?'حمّل العربية من المخزن الأول.':'راجع رصيد المخزن.')+'</div>';
  document.getElementById('save').disabled=false;return;
  }
  const prevBal=await custBal(cid);
@@ -1481,7 +1483,7 @@ async function saleNew(preset,src){ if(!can('sale.create')){permDeny();return;}
  try{ if(dev.length)await auditLog('invoice_price',inv.id,{invoice_no:inv.invoice_no,truck:SRC,customer:cid,lines:dev}); }catch(e){}
  try{
  await notify(await roleUids('owner'),'invoice_new','فاتورة جديدة رقم '+inv.invoice_no,(profile.display_name||'مندوب')+' · '+money(total)+(dev.length?' · '+dev.length+' صنف بسعر مختلف عن المتفق':''),inv.id,null);
- if(SRC)await notifyLowStock(SRC,(trucks.find(t=>t.id===SRC)||{}).name,rows.map(r=>r.product_id));
+ if(!DIRECT)await notifyLowStock(SRC,(trucks.find(t=>t.id===SRC)||{}).name,rows.map(r=>r.product_id));
  }catch(e){}
  saleDone(inv.id);
  };
