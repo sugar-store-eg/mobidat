@@ -796,7 +796,7 @@ async function truckCash(truckId,uid,day){
  try{const r=await sb.from('pest_v_daily_sales').select('paid_cash,paid_wallet,paid_instapay').eq('truck_id',truckId).eq('day',day).maybeSingle();if(r.data)v=r.data;}catch(e){}
  const coll={cash:0,wallet:0,instapay:0};
  try{
- const r=await sb.from('pest_payments').select('amount,method,created_at,invoice_id').eq('created_by',uid);
+ const r=await sb.from('pest_payments').select('amount,method,created_at,invoice_id').eq('created_by',uid).eq('canceled',false);
  (r.data||[]).forEach(p=>{
  if(p.invoice_id)return;                       // payments made at sale time are already inside the invoice totals
  if(cairoDay(new Date(p.created_at))!==day)return;
@@ -886,7 +886,7 @@ async function cashReceiveHome(back){
  sb.from('pest_trucks').select('id,name').eq('active',true).order('name'),
  sb.from('pest_closings').select('*').eq('day',day),
  sb.from('pest_cash_receipts').select('*').eq('day',day),
- sb.from('pest_payments').select('amount,method,invoice_id,pest_invoices!inner(truck_id)').gte('created_at',start)]);
+ sb.from('pest_payments').select('amount,method,invoice_id,pest_invoices!inner(truck_id)').gte('created_at',start).eq('canceled',false)]);
  const cm={};(cls||[]).forEach(c=>cm[c.truck_id]=c);
  const pm={};(pays||[]).forEach(p=>{const tk=p.pest_invoices&&p.pest_invoices.truck_id;if(tk)pm[tk]=(pm[tk]||0)+ +p.amount;});
  const rows=(trs||[]).map(t=>{
@@ -912,7 +912,7 @@ async function cashReceive(truckId,back){
  sb.from('pest_trucks').select('id,name'),
  sb.from('pest_closings').select('*').eq('day',day).eq('truck_id',truckId).maybeSingle(),
  sb.from('pest_cash_receipts').select('*').eq('day',day).eq('truck_id',truckId).order('created_at'),
- sb.from('pest_payments').select('amount,method,invoice_id,pest_invoices!inner(truck_id)').gte('created_at',start).eq('pest_invoices.truck_id',truckId)]);
+ sb.from('pest_payments').select('amount,method,invoice_id,pest_invoices!inner(truck_id)').gte('created_at',start).eq('pest_invoices.truck_id',truckId).eq('canceled',false)]);
  const t=(trs||[]).find(x=>x.id===truckId)||{name:'العربية'};
  const collected=(pays||[]).reduce((s,p)=>s+ +p.amount,0);
  const exp=cls?cashExpected(cls):(collected||null);
@@ -982,7 +982,7 @@ async function eodSummary(back,day){
  sb.from('pest_closings').select('truck_id,day').in('day',days)]);
  const [{data:ps},{data:pays},{data:tr}]=await Promise.all([
  sb.from('pest_products').select('id,price'),
- sb.from('pest_payments').select('amount,method,created_at,invoice_id'),
+ sb.from('pest_payments').select('amount,method,created_at,invoice_id').eq('canceled',false),
  sb.from('pest_trucks').select('id').eq('active',true)]);
  const price={};(ps||[]).forEach(p=>price[p.id]=+p.price||0);
  const agg={};
@@ -1153,7 +1153,7 @@ async function salesHome(){
  try{
   const __day=cairoDay(new Date()),__start=new Date(__day+'T00:00:00+02:00').toISOString();
   const [{data:__pays},{data:__recs}]=await Promise.all([
-   sb.from('pest_payments').select('amount,method,invoice_id,pest_invoices!inner(truck_id)').gte('created_at',__start),
+   sb.from('pest_payments').select('amount,method,invoice_id,pest_invoices!inner(truck_id)').gte('created_at',__start).eq('canceled',false),
    sb.from('pest_cash_receipts').select('amount,channel,truck_id').eq('day',__day)]);
   const __tk=profile.truck_id;
   const __coll=(__pays||[]).filter(p=>p.method==='cash'&&p.pest_invoices&&p.pest_invoices.truck_id===__tk).reduce((a,p)=>a+ +p.amount,0);
@@ -3514,12 +3514,19 @@ async function invoiceDetail(invId,back){
  }));
  }
  if(profile.role==='owner'&&inv.delivered&&!inv.canceled)acts.appendChild(homeBtn('🗑','إلغاء وترجيع البضاعة','للمالك بس — البضاعة ترجع للمصدر',async()=>{
- let paid=0;
- try{const {data:ps}=await sb.from('pest_payments').select('amount').eq('invoice_id',inv.id);paid=(ps||[]).reduce((a,x)=>a+(+x.amount||0),0);}catch(e){}
+ let payRows=[];
+ try{const {data:ps}=await sb.from('pest_payments').select('amount,created_at,method').eq('invoice_id',inv.id).eq('canceled',false);payRows=ps||[];}catch(e){}
+ const paid=payRows.reduce((a,x)=>a+(+x.amount||0),0);
+ let closed=false;
+ if(paid>0.001){try{const {data:cl}=await sb.from('pest_closings').select('day').eq('truck_id',inv.truck_id);const days=new Set((cl||[]).map(x=>String(x.day)));closed=payRows.some(p=>days.has(cairoDay(new Date(p.created_at))));}catch(e){}}
  const src=(inv.truck_id==='0bd937b9-f309-42e6-ba1e-e5185046f1bc')?'المخزن':((inv.pest_trucks&&inv.pest_trucks.name)||'العربية');
- const reason=(prompt('هتلغي فاتورة رقم '+inv.invoice_no+' وترجّع البضاعة لـ '+src+'، والفاتورة هتفضل في السجلات كملغية.\n'+(paid>0.001?('عليها تحصيل '+money(paid)+' — التحصيل هيفضل مسجل ومحتاج يتظبط لوحده.\n'):'')+'\nاكتب سبب الإلغاء:')||'').trim();
+ const reason=(prompt('هتلغي فاتورة رقم '+inv.invoice_no+' وترجّع البضاعة لـ '+src+'، والفاتورة هتفضل في السجلات كملغية.\n'+(paid>0.001?('عليها تحصيل '+money(paid)+' — هنسألك بعده لو تحب تلغيه.\n'):'')+'\nاكتب سبب الإلغاء:')||'').trim();
  if(!reason){alert('لازم تكتب سبب الإلغاء.');return;}
- const {data,error}=await sb.rpc('pest_cancel_invoice',{p_invoice:inv.id,p_reason:reason});
+ let cancelPay=false;
+ if(paid>0.001){
+  cancelPay=confirm('الفاتورة عليها تحصيل '+money(paid)+'.\n\n'+(closed?'⚠️ التحصيل ده داخل في تقفيل يوم خلص — لو ألغيته، الخزنة وتقفيل اليوم لازم يتظبطوا.\n\n':'')+'الغِ التحصيل المرتبط كمان؟\n\nموافق = الغِ التحصيل (هيتعلّم ملغي ومش بيتمسح) · إلغاء = سيب التحصيل زي ما هو');
+ }
+ const {data,error}=await sb.rpc('pest_cancel_invoice',{p_invoice:inv.id,p_reason:reason,p_cancel_payments:cancelPay});
  if(error){alert('ما اتلغتش: '+error.message);return;}
  try{const __u=(await roleUids('owner')).concat(await truckRepUids(inv.truck_id));await notify(__u,'invoice_cancel','فاتورة اتلغت واترجعت رقم '+inv.invoice_no,'بقيمة '+money(inv.total)+' · '+reason+' · '+(profile.display_name||''),inv.id,null);}catch(e){}
  invoiceDetail(invId,back);
@@ -4950,7 +4957,7 @@ async function cashBox(back){
  const start=new Date(today+'T00:00:00+02:00').toISOString();
  const [{data:invs},{data:pays},{data:recs},{data:exps}]=await Promise.all([
   sb.from('pest_invoices').select('total,paid_amount,payment_type,pay_method,created_at').gte('created_at',start).eq('delivered',true).eq('canceled',false),
-  sb.from('pest_payments').select('amount,method,created_at').gte('created_at',start),
+  sb.from('pest_payments').select('amount,method,created_at').gte('created_at',start).eq('canceled',false),
   sb.from('pest_cash_receipts').select('amount,channel,day,created_at,truck_id').eq('day',today),
   sb.from('pest_expenses').select('amount,category,note,day').eq('day',today)]);
  const cashOf=i=>{const t=+i.total||0,p=+i.paid_amount||0;return i.payment_type==='cash'?(p>0?p:t):p;};
@@ -5301,7 +5308,7 @@ async function custDetail(c,back){
  navEnter('custDetail',()=>custDetail(c, back));
  const [{data:invs},{data:pys},{data:cns}] =await Promise.all([
  sb.from('pest_invoices').select('*,pest_trucks(name)').eq('customer_id',c.customer_id).order('created_at',{ascending:true}),
- sb.from('pest_payments').select('*').eq('customer_id',c.customer_id).order('created_at',{ascending:true}),
+ sb.from('pest_payments').select('*').eq('customer_id',c.customer_id).eq('canceled',false).order('created_at',{ascending:true}),
  (async()=>{try{return await sb.from('pest_credit_notes').select('*').eq('customer_id',c.customer_id).order('created_at',{ascending:true});}catch(e){return {data:[]};}})()]);
  const ev=[];
  (invs||[]).filter(i=>i.delivered&&!i.canceled).forEach(i=>ev.push({ts:i.created_at,kind:'inv',ref:i,in:(i.payment_type==='credit'?+i.total:0),out:0,cash:(i.payment_type!=='credit')}));
