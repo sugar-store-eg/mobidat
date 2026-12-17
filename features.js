@@ -12,7 +12,7 @@ async function creditWatch(){
    sb.from('pest_customers').select('id,name,credit_limit')]);
   const lim={};(cs||[]).forEach(c=>{lim[c.id]=(c.credit_limit==null?null:+c.credit_limit);});
   const dm=await dueMap();
-  const {data:invs}=await sb.from('pest_invoices').select('id,customer_id,total,paid_amount,created_at,payment_type,delivered,canceled').eq('delivered',true);
+  const {data:invs}=await sb.from('pest_invoices').select('id,customer_id,total,paid_amount,created_at,payment_type,delivered,canceled,due_date').eq('delivered',true);
   const open={};(invs||[]).filter(i=>i.payment_type==='credit'&&!i.canceled).forEach(i=>{(open[i.customer_id]=open[i.customer_id]||[]).push(i);});
   const over=[],near=[];
   (bals||[]).forEach(b=>{
@@ -147,7 +147,7 @@ const dmy=d=>{const q=cairoDay(new Date(d)).split('-');return (+q[2])+' '+(AR_MO
 async function customerStatement(cid,back){
  const [{data:c},{data:inv},{data:pays},{data:cns}]=await Promise.all([
   sb.from('pest_v_customer_balance').select('customer_id,name,phone,area,balance').eq('customer_id',cid).maybeSingle(),
-  sb.from('pest_invoices').select('id,invoice_no,total,created_at,payment_type,delivered,canceled').eq('customer_id',cid).order('created_at',{ascending:true}),
+  sb.from('pest_invoices').select('id,invoice_no,total,created_at,payment_type,delivered,canceled,due_date').eq('customer_id',cid).order('created_at',{ascending:true}),
   sb.from('pest_payments').select('amount,method,created_at').eq('customer_id',cid).order('created_at',{ascending:true}),
   sb.from('pest_credit_notes').select('credit_no,total,created_at').eq('customer_id',cid)]);
  if(!c){shell('كشف حساب',`<button class="back" id="bk">→ رجوع</button><div class="card">العميل مش موجود.</div>`);document.getElementById('bk').onclick=back;return;}
