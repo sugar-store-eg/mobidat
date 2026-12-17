@@ -218,7 +218,7 @@ async function expHint(){
  }catch(e){}
 }
 const _so=window.storeHome, _oh=window.ownerHome, _sh=window.salesHome, _sn=window.saleNew;
-window.saleNew=async function(p){await _sn(p);expHint();};
+window.saleNew=async function(...a){await _sn(...a);expHint();};
 window.storeHome=async function(){await _so();window.__lowBack=window.storeHome;await Promise.all([lowAlert(),expAlert()]);};
 window.ownerHome=async function(){await _oh();window.__lowBack=window.ownerHome;
  await Promise.all([lowAlert(),expAlert(),dueCount()]);};
