@@ -2905,6 +2905,119 @@ async function buyHist(pid,pname,back){
  </div>`);
  document.getElementById('bk').onclick=navBack;
 }
+/* ---------------- PRICES PAGE (tabs + filters + bulk + save all) ---------------- */
+async function pricesPage(back){
+ navEnter('pricesPage',()=>pricesPage(back));
+ if(!can('price.base')){permDeny();return;}
+ const [{data:ps},{data:bc},{data:ws}]=await Promise.all([
+  sb.from('pest_products').select('id,name,card,pack_qty,price').order('name'),
+  sb.from('pest_product_costs').select('product_id,buy_price'),
+  sb.from('pest_v_warehouse_stock').select('product_id,qty')]);
+ const BUY={};(bc||[]).forEach(r=>{BUY[r.product_id]=(r.buy_price==null?null:+r.buy_price);});
+ const WH={};(ws||[]).forEach(r=>{WH[r.product_id]=+r.qty||0;});
+ const list=(ps||[]).map(p=>({id:p.id,name:p.name,card:p.card||'pesticide',pack:+p.pack_qty||0,price:+p.price||0,buy:(BUY[p.id]==null?null:BUY[p.id]),qty:WH[p.id]||0}));
+ const base={};list.forEach(r=>{base[r.id]={price:r.price,buy:r.buy};});
+ const canCost=can('cost.view');
+ let curCard='pesticide',mode='nosell',term='',scope='all';
+ shell('أسعار الأصناف',`<button class="back" id="bk">→ رجوع</button>
+ <div class="card">
+  <div class="tabs" id="ctabs">${CARD_TABS.map((c,i)=>`<button class="tab${i===0?' sel':''}" data-c="${c[0]}">${esc(c[1])}</button>`).join('')}</div>
+  <div class="tabs" id="mtabs" style="margin-top:8px"><button class="tab sel" data-m="nosell">اللي من غير سعر</button><button class="tab" data-m="all">الكل</button></div>
+  <input id="pq" placeholder="🔍 ابحث بالاسم..." style="margin-top:10px" autocomplete="off">
+  <div id="pcnt" class="cph" style="margin-top:8px"></div>
+ </div>
+ <div class="card">
+  <h2>تسعير جماعي</h2>
+  <p class="small" style="margin:-4px 0 8px">سعر البيع الجديد = سعر الشراء + النسبة. المعاينة بتوريك الأرقام قبل أي حفظ، والتطبيق بيغيّر الخانات بس — مفيش حفظ غير بالزرار.</p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+   <label style="flex:1 1 110px"><span class="small">النسبة %</span><input id="bpct" type="number" step="1" inputmode="numeric" value="20"></label>
+   <label style="flex:1 1 130px"><span class="small">تقريب لأقرب</span><select id="bround"><option value="0.5">نص جنيه</option><option value="1">جنيه</option><option value="0">من غير تقريب</option></select></label>
+  </div>
+  <div class="tabs" id="stabs" style="margin-top:10px"><button class="tab sel" data-s="all">كل المعروض</button><button class="tab" data-s="sel">المختار بس</button></div>
+  <div id="bprev" class="small" style="margin-top:10px"></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+   <button class="big" id="bcalc" style="flex:1;padding:12px;font-size:15px;justify-content:center">معاينة</button>
+   <button class="big go" id="bapply" style="flex:1;padding:12px;font-size:15px;justify-content:center" disabled>طبّق على الأسعار</button>
+  </div>
+ </div>
+ <div class="card">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
+   <b style="font-size:15px">الأصناف</b>
+   <button class="mini" id="selall" style="padding:6px 10px;border-radius:10px">تحديد كل المعروض</button>
+  </div>
+  <div id="plist"></div>
+ </div>
+ <div style="position:sticky;bottom:8px;margin-top:10px;background:var(--card);border:1.5px solid var(--line);border-radius:16px;padding:10px">
+  <button class="big go" id="saveall" style="width:100%;justify-content:center" disabled>احفظ كل الأسعار</button>
+  <div id="smsg" class="cph" style="margin-top:6px;text-align:center">مفيش حفظ تلقائي — التغييرات بتتحفظ بس لما تدوس الزرار.</div>
+ </div>`);
+ document.getElementById('bk').onclick=navBack;
+ const host=document.getElementById('plist');
+ const cntEl=document.getElementById('pcnt');
+ const saveBtn=document.getElementById('saveall');
+ const smsg=document.getElementById('smsg');
+ const prevEl=document.getElementById('bprev');
+ const applyBtn=document.getElementById('bapply');
+ const rowEl=id=>host.querySelector('.prow2[data-id="'+id+'"]');
+ const visible=()=>{const t=term.trim();return list.filter(r=>r.card===curCard&&(mode==='all'||!(r.price>0))&&(!t||r.name.includes(t)));};
+ const rowHtml=r=>`<div class="prow2" data-id="${r.id}" style="display:flex;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)">
+ <input type="checkbox" class="psel" data-id="${r.id}" style="width:20px;height:20px;flex:0 0 20px">
+ <div style="flex:1;min-width:0"><b style="display:block;font-size:15px">${esc(r.name)}</b><div class="cph">${r.pack?'الكرتونة '+fmt(r.pack)+' · ':''}الرصيد ${fmt(r.qty)} عبوة</div></div>
+ ${canCost?`<div style="flex:0 0 74px;text-align:center"><span class="small">شراء</span><input class="ib" data-id="${r.id}" type="number" min="0" step="0.25" inputmode="decimal" value="${r.buy!=null?r.buy:''}" placeholder="—" style="width:100%;padding:8px 4px"></div>`:''}
+ <div style="flex:0 0 84px;text-align:center"><span class="small">بيع</span><input class="is" data-id="${r.id}" type="number" min="0" step="0.5" inputmode="decimal" value="${r.price>0?r.price:''}" placeholder="—" style="width:100%;padding:8px 4px"></div>
+ <div style="flex:0 0 68px;text-align:left"><span class="small">القيمة</span><b class="pv">0</b></div>
+ </div>`;
+ const valOf=r=>{const el=rowEl(r.id);const i=el&&el.querySelector('.is');const s=(i&&i.value!=='')?+i.value:0;return r.qty*s;};
+ const paint=()=>{host.querySelectorAll('.prow2').forEach(el=>{const r=list.find(x=>x.id===el.dataset.id);if(!r)return;const pv=el.querySelector('.pv');if(pv)pv.textContent=fmt(valOf(r));});};
+ const changed=()=>{const out=[];host.querySelectorAll('.prow2').forEach(el=>{const id=el.dataset.id,r=list.find(x=>x.id===id),b=base[id];if(!r||!b)return;const sEl=el.querySelector('.is'),bEl=el.querySelector('.ib');const s=(sEl&&sEl.value!=='')?+sEl.value:0;const bu=(bEl&&bEl.value!=='')?+bEl.value:null;const sellCh=Math.abs(s-b.price)>0.001;const buyCh=!!(bEl&&bu!=null&&(b.buy==null||Math.abs(bu-b.buy)>0.001));if(sellCh||buyCh)out.push({id,name:r.name,sell:s,buy:bu,sellCh,buyCh,old:{price:b.price,buy:b.buy}});});return out;};
+ const updSave=()=>{const n=changed().length;saveBtn.disabled=!n;saveBtn.textContent=n?`احفظ كل الأسعار (${n} صنف)`:'احفظ كل الأسعار';};
+ const draw=()=>{
+  const rows=visible();
+  host.innerHTML=rows.length?rows.map(rowHtml).join(''):'<p class="small" style="text-align:center;padding:14px">مفيش أصناف بالفلتر ده.</p>';
+  const noPrice=list.filter(r=>r.card===curCard&&!(r.price>0)).length;
+  cntEl.textContent=`${CARD_TABS.find(c=>c[0]===curCard)?CARD_TABS.find(c=>c[0]===curCard)[1]:''}: ${fmt(rows.length)} صنف معروض · ${fmt(noPrice)} من غير سعر بيع`;
+  host.querySelectorAll('.is,.ib').forEach(i=>{i.oninput=()=>{paint();updSave();prevEl.textContent='';applyBtn.disabled=true;};});
+  paint();updSave();prevEl.textContent='';applyBtn.disabled=true;
+ };
+ document.querySelectorAll('#ctabs .tab').forEach(b=>b.onclick=()=>{curCard=b.dataset.c;document.querySelectorAll('#ctabs .tab').forEach(x=>x.classList.toggle('sel',x===b));draw();});
+ document.querySelectorAll('#mtabs .tab').forEach(b=>b.onclick=()=>{mode=b.dataset.m;document.querySelectorAll('#mtabs .tab').forEach(x=>x.classList.toggle('sel',x===b));draw();});
+ document.querySelectorAll('#stabs .tab').forEach(b=>b.onclick=()=>{scope=b.dataset.s;document.querySelectorAll('#stabs .tab').forEach(x=>x.classList.toggle('sel',x===b));prevEl.textContent='';applyBtn.disabled=true;});
+ document.getElementById('pq').oninput=e=>{term=e.target.value;draw();};
+ document.getElementById('selall').onclick=()=>{const boxes=[...host.querySelectorAll('.psel')];const on=boxes.some(b=>!b.checked);boxes.forEach(b=>{b.checked=on;});document.getElementById('selall').textContent=on?'إلغاء التحديد':'تحديد كل المعروض';};
+ let plan=null;
+ const calcNew=b=>{const pct=+document.getElementById('bpct').value||0;const rnd=+document.getElementById('bround').value;if(!(b>0))return null;let v=b*(1+pct/100);if(rnd>0)v=Math.round(v/rnd)*rnd;return Math.round(v*100)/100;};
+ document.getElementById('bcalc').onclick=()=>{
+  const rows=(scope==='sel')?visible().filter(r=>{const el=rowEl(r.id);const c=el&&el.querySelector('.psel');return !!(c&&c.checked);}):visible();
+  let n=0,before=0,after=0,noBuy=0;const items=[];
+  rows.forEach(r=>{const el=rowEl(r.id);const i=el&&el.querySelector('.is');const cur=(i&&i.value!=='')?+i.value:0;const nv=calcNew(r.buy);if(nv==null){noBuy++;return;}if(Math.abs(nv-cur)>0.001){n++;before+=r.qty*cur;after+=r.qty*nv;items.push({id:r.id,nv});}});
+  plan={items,n};
+  prevEl.innerHTML=`هيتغير <b>${fmt(n)}</b> صنف · القيمة قبل <b>${money(before)}</b> · بعد <b>${money(after)}</b>${noBuy?' · '+fmt(noBuy)+' صنف من غير سعر شراء':''}`;
+  applyBtn.disabled=!n;
+ };
+ applyBtn.onclick=()=>{
+  if(!plan||!plan.n)return;
+  plan.items.forEach(it=>{const el=rowEl(it.id);const i=el&&el.querySelector('.is');if(i)i.value=it.nv;});
+  paint();updSave();
+  smsg.innerHTML='<span style="color:var(--accInk)">اتغيرت الأسعار في الجدول — لسه ما اتحفظتش. دوس «احفظ كل الأسعار».</span>';
+  prevEl.innerHTML+=' <b>· اتطبقت على الجدول</b>';
+  applyBtn.disabled=true;plan=null;
+ };
+ saveBtn.onclick=async()=>{
+  const ch=changed();if(!ch.length)return;
+  saveBtn.disabled=true;saveBtn.textContent='بيحفظ…';
+  const now=new Date().toISOString();
+  const ups=ch.filter(c=>c.sellCh).map(c=>({id:c.id,price:c.sell,price_manual:true,price_changed_at:now}));
+  if(ups.length){const {error}=await sb.from('pest_products').upsert(ups,{onConflict:'id'});if(error){smsg.innerHTML='<span style="color:var(--redInk)">ما اتحفظش: '+esc(error.message)+'</span>';updSave();return;}}
+  const buys=ch.filter(c=>c.buyCh).map(c=>({product_id:c.id,buy_price:c.buy,updated_at:now}));
+  if(buys.length){const {error}=await sb.from('pest_product_costs').upsert(buys,{onConflict:'product_id'});if(error){smsg.innerHTML='<span style="color:var(--redInk)">أسعار الشراء ما اتحفظتش: '+esc(error.message)+'</span>';updSave();return;}}
+  try{await sb.from('pest_audit_log').insert(ch.map(c=>({action:'price_change',actor:(me&&me.id)||null,actor_name:(profile&&profile.display_name)||'',details:{product_id:c.id,product:c.name,old_price:c.old.price,new_price:c.sellCh?c.sell:c.old.price,old_buy:c.old.buy,new_buy:c.buyCh?c.buy:c.old.buy,from:'prices'}})));}catch(e){}
+  ch.forEach(c=>{base[c.id]={price:c.sellCh?c.sell:base[c.id].price,buy:c.buyCh?c.buy:base[c.id].buy};const r=list.find(x=>x.id===c.id);if(r){if(c.sellCh)r.price=c.sell;if(c.buyCh)r.buy=c.buy;}});
+  smsg.innerHTML=`<span style="color:var(--gd)">اتحفظ ${fmt(ch.length)} صنف ✓</span>`;
+  if(mode==='nosell')draw();else{updSave();}
+ };
+ draw();
+}
+
 async function addProd(back){
  navEnter('addProd',()=>addProd(back));
  const [{data},{data:__bi},{data:__bc}]=await Promise.all([sb.from('pest_products').select('*').order('name'),sb.from('pest_purchase_items').select('product_id,unit_cost,line_no,pest_purchase_invoices!inner(created_at,pest_suppliers(name))'),sb.from('pest_product_costs').select('product_id,buy_price')]);
@@ -2913,6 +3026,7 @@ async function addProd(back){
  const lastTxt=pid=>{const x=LASTB[pid];return x?('آخر شراء <b>'+fmt(x.c)+'</b> ج.م · '+esc(x.sup)+' · '+esc(fmtDate(x.d))):'لسه ماتشراش';};
  shell('المخزن',`<button class="back" id="bk">→ رجوع</button>
  ${profile.role==='owner'?`<div class="card"><h2>سعر صنف</h2>
+ <button class="big go" id="sp-all" style="margin-bottom:10px;padding:12px;font-size:15px;justify-content:center">💰 شاشة الأسعار (كل الأصناف مرة واحدة)</button>
  <label>الصنف (اختار من القايمة)</label><input type="hidden" id="sp-pid"><div id="sp-host"></div>
  <div id="sp-info" class="small" style="margin:8px 0"></div>
  <label>سعر البيع</label><input id="sp-pr" type="number" min="0" step="0.5" inputmode="decimal">
@@ -2968,6 +3082,7 @@ async function addProd(back){
  });
  const __nm=s=>String(s||'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي');
  document.querySelectorAll('.bh').forEach(b=>b.onclick=()=>{const p=(data||[]).find(x=>x.id===b.dataset.id);buyHist(p.id,p.name,()=>addProd(back));});
+ {const __spa=document.getElementById('sp-all');if(__spa)__spa.onclick=()=>pricesPage(()=>addProd(back));}
  document.getElementById('pr-q').oninput=e=>{const t=__nm(e.target.value.trim());document.querySelectorAll('.prw').forEach(r=>{r.style.display=(!t||__nm(r.dataset.n).includes(t))?'':'none';});};
  if(profile.role==='owner'){
  const sph=document.getElementById('sp-pid');
@@ -4943,6 +5058,7 @@ async function ownerHome(){
   {ic:'📊',label:'الأرصدة',fn:()=>storeStocks(ownerHome)},
   {ic:'📉',label:'نواقص المخزن',fn:()=>lowStock(ownerHome)},
   {ic:'⏳',label:'صلاحية قريبة',fn:()=>expirySoon(ownerHome)},
+  {ic:'💰',label:'أسعار الأصناف',fn:()=>pricesPage(ownerHome)},
   {ic:'🆕',label:'صنف جديد',fn:()=>openNewProduct({from:'owner',onSaved:()=>{}})},
   {ic:'📥',label:'استيراد أصناف من ملف',fn:()=>importProducts(ownerHome)}]);
  sect('فلوس');
@@ -4954,7 +5070,7 @@ async function ownerHome(){
   {ic:'⏰',label:'عملاء متأخرين',fn:()=>overdueCustomers(ownerHome)},
   {ic:'🧾',label:'المصروفات',fn:()=>expensesPage(ownerHome)}],true);
  gbtn('🏷️','الأسعار','أسعار الأصناف وأسعار العملاء',[
-  {ic:'💰',label:'أسعار الأصناف',fn:()=>addProd(ownerHome)},
+  {ic:'💰',label:'أسعار الأصناف',fn:()=>pricesPage(ownerHome)},
   {ic:'💲',label:'أسعار العملاء',fn:()=>custPrices(ownerHome)},
   {ic:'🔄',label:'تحديث الأسعار',fn:()=>priceUpdate(ownerHome)}]);
  hm.appendChild(homeBtn('🏭','الموردين','فواتير المشتريات والدفعات وكشف الحساب',()=>suppliersPage(ownerHome),true));
