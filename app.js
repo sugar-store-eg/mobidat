@@ -1319,7 +1319,10 @@ async function saleNew(preset,src){ if(!can('sale.create')){permDeny();return;}
  </div>
  <div class="sale-items">
  <label style="margin-top:14px">الأصناف</label>
- <div id="items"></div>
+ <div id="items">
+ <div class="isec"><div class="isech" style="display:flex;justify-content:space-between;align-items:center;background:var(--gl);border-radius:12px;padding:9px 12px;margin-bottom:8px;font-weight:800"><span>🧪 مبيدات</span><span id="sum-pest" style="font-size:14px">0 ج.م</span></div><div id="items-pest"></div></div>
+ <div class="isec"><div class="isech" style="display:flex;justify-content:space-between;align-items:center;background:var(--gl);border-radius:12px;padding:9px 12px;margin:14px 0 8px;font-weight:800"><span>🌱 مخصبات</span><span id="sum-fert" style="font-size:14px">0 ج.م</span></div><div id="items-fert"></div></div>
+ </div>
  <button class="big" id="add-it" style="padding:12px;font-size:15px;justify-content:center">+ صنف تاني</button>
  </div>
  <div class="sale-pay">
@@ -1359,8 +1362,12 @@ async function saleNew(preset,src){ if(!can('sale.create')){permDeny();return;}
  if(r>0){el.style.display='block';el.textContent='الباقي آجل على العميل: '+money(r);}else el.style.display='none';
  }
  function calc(){
- let t=0;
- items.querySelectorAll('.item').forEach(d=>{t+=(+d.querySelector('.q').value||0)*(+d.querySelector('.pr').value||0);});
+ let t=0,sp=0,sf=0;
+ items.querySelectorAll('.item').forEach(d=>{const v=(+d.querySelector('.q').value||0)*(+d.querySelector('.pr').value||0);t+=v;
+  if(d.closest('#items-fert'))sf+=v;else sp+=v;});
+ const ep=document.getElementById('sum-pest'),ef=document.getElementById('sum-fert');
+ if(ep)ep.textContent=money(sp);
+ if(ef)ef.textContent=money(sf);
  document.getElementById('f-total').textContent='الإجمالي: '+money(t);
  if(!paidIn.dataset.t)paidIn.value=t||'';
  showRemain();
@@ -1379,6 +1386,8 @@ async function saleNew(preset,src){ if(!can('sale.create')){permDeny();return;}
  host.innerHTML='<div class="msg ok">اتحمل الطلب ✔ كمّل الفاتورة عادي.</div>';
  };
  }
+ const secOf=pid=>{const p=products.find(x=>x.id===pid)||{};return (p.card==='fertilizer')?'items-fert':'items-pest';};
+ const place=d=>{const host=document.getElementById(secOf(d.querySelector('.pd').value))||items;if(d.parentNode!==host)host.appendChild(d);};
  function addItem(pid,pqty){
  const usedQ=id=>{let t=0;items.querySelectorAll('.item').forEach(x=>{if(x.querySelector('.pd').value===id)t+=(+x.querySelector('.q').value||0);});return t;};
  if(pid&&!(((HAVE[pid]||0)-usedQ(pid))>0.0001))return false;
@@ -1428,13 +1437,13 @@ async function saleNew(preset,src){ if(!can('sale.create')){permDeny();return;}
  else{stkLine.textContent='المتاح '+(DIRECT?'في المخزن':'على العربية')+': '+fmt(av)+' '+((products.find(p=>p.id===pd.value)||{}).unit||'');stkLine.style.color='';}
  return av;};
  const cap=()=>{const av=avail();if(av<0)return;if((+q.value||0)>av&&av>=0){if(av>0)q.value=av;}updStk();};
- const pk=picker(pd,opts,o=>{setBase(effPrice(o.v));updStk();cap();updPack();calc();},'اختار الصنف','product');
+ const pk=picker(pd,opts,o=>{setBase(effPrice(o.v));place(d);updStk();cap();updPack();calc();},'اختار الصنف','product');
  d.querySelector('.pk-host').appendChild(pk); pk.refresh();
  d.querySelector('.mn').onclick=()=>{q.value=Math.max(1,(+q.value||1)-1);updStk();updPack();calc();};
  d.querySelector('.pl').onclick=()=>{const av=avail();let nv=(+q.value||0)+1;if(av>0&&nv>av)nv=Math.floor(av);q.value=Math.max(1,nv);updStk();updPack();calc();};
  q.oninput=()=>{cap();updPack();calc();};
  d.querySelector('.del').onclick=()=>{d.remove();calc();};
- items.appendChild(d); updStk(); updPack(); calc(); return true;
+ place(d); updStk(); updPack(); calc(); return true;
  }
  document.getElementById('add-it').onclick=()=>{if(addItem()===false){const f=document.getElementById('fm');if(f)f.innerHTML='<div class="msg ok">كل اللي '+(DIRECT?'في المخزن':'على العربية')+' اتضاف للفاتورة دي.</div>';}};
  if(addItem()===false){
@@ -1638,12 +1647,21 @@ async function shareInvoice(inv,its){
  };
 }
 function renderPrint(inv,its){
- const rows=its.map((it,i)=>`<tr><td>${i+1}</td><td>${esc(it.pest_products.name)}</td><td>${fmt(it.qty)} ${esc(it.pest_products.unit)}</td><td>${fmt(it.unit_price)}</td><td>${fmt(it.qty*it.unit_price)}</td></tr>`).join('');
+ const isF=it=>((it.pest_products&&it.pest_products.card)==='fertilizer');
+ let n=0,sp=0,sf=0;
+ const line=it=>{n++;const v=(+it.qty||0)*(+it.unit_price||0);if(isF(it))sf+=v;else sp+=v;
+  return `<tr><td>${n}</td><td>${esc(it.pest_products.name)}</td><td>${fmt(it.qty)} ${esc(it.pest_products.unit)}</td><td>${fmt(it.unit_price)}</td><td>${fmt(v)}</td></tr>`;};
+ const head=`<tr><th>م</th><th>الصنف</th><th>الكمية</th><th>السعر</th><th>القيمة</th></tr>`;
+ const secHead=t=>`<tr><td colspan="5" style="background:#0b0b0b;color:#e8c458;font-weight:800;text-align:right">${t}</td></tr>`;
+ const secSum=(t,v)=>`<tr><td colspan="4" style="font-weight:800;text-align:right">مجموع ${t}</td><td style="font-weight:800">${fmt(v)}</td></tr>`;
+ const pIt=its.filter(x=>!isF(x)),fIt=its.filter(isF);
+ const rows=(pIt.length?secHead('🧪 مبيدات')+pIt.map(line).join('')+secSum('المبيدات',sp):'')
+  +(fIt.length?secHead('🌱 مخصبات')+fIt.map(line).join('')+secSum('المخصبات',sf):'');
  document.getElementById('print-root').innerHTML=`
  <div class="ph2"><div><div class="cname">${COMPANY}</div><div class="csub">فاتورة مبيعات</div></div><div class="invno">فاتورة رقم ${inv.invoice_no}</div></div>
  <p style="font-size:12px;color:var(--ink)">التاريخ: ${fmtDT(inv.created_at)} &nbsp;·&nbsp; ${esc((inv.pest_trucks&&inv.pest_trucks.name)||'-')} &nbsp;·&nbsp; الدفع: ${PAY[inv.pay_method]||'كاش'}</p>
  <p style="font-size:13px;margin-top:6px">العميل: <b>${esc(inv.pest_customers.name)}</b>${inv.pest_customers.phone?' &nbsp;·&nbsp; '+esc(inv.pest_customers.phone):''}${inv.pest_customers.area?' &nbsp;·&nbsp; '+esc(inv.pest_customers.area):''}</p>
- <table style="margin-top:10px"><tr><th>م</th><th>الصنف</th><th>الكمية</th><th>السعر</th><th>القيمة</th></tr>${rows}</table>
+ <table style="margin-top:10px">${head}${rows}</table>
  <div class="tot"><span>الإجمالي</span><span>${money(inv.total)}</span></div>
  ${inv.payment_type==='credit'?`<p style="font-size:13px;margin-top:6px">اتدفع: ${money(inv.paid_amount)} (${PAY[inv.pay_method]||'كاش'}) &nbsp;·&nbsp; <b>الباقي آجل: ${money(inv.total-inv.paid_amount)}</b></p>`:''}
  ${(inv.prev_balance!==null&&inv.prev_balance!==undefined)?(()=>{const pn=inv.payment_type==='cash'?+inv.total:+(inv.paid_amount||0);const nb=+inv.prev_balance+ +inv.total-pn;return `<div style="margin-top:10px;border-top:1px dashed #888;padding-top:6px;font-size:13px">
@@ -1658,7 +1676,7 @@ function renderPrint(inv,its){
 async function saleDone(invId,back){
  navEnter('saleDone',()=>saleDone(invId, back));
  const {data:inv}=await sb.from('pest_invoices').select('*, pest_customers(name,phone,area), pest_trucks(name)').eq('id',invId).single();
- const {data:its}=await sb.from('pest_invoice_items').select('*, pest_products(name,unit,pack_qty)').eq('invoice_id',invId);
+ const {data:its}=await sb.from('pest_invoice_items').select('*, pest_products(name,unit,pack_qty,card)').eq('invoice_id',invId);
  let __cm={};
  if(profile.role==='owner'&&its&&its.length){const {data:__cs}=await sb.from('pest_invoice_item_costs').select('item_id,cost_price').in('item_id',its.map(i=>i.id));(__cs||[]).forEach(c=>{__cm[c.item_id]=+c.cost_price||0;});}
  renderPrint(inv,its);
@@ -1773,7 +1791,7 @@ async function myToday(back){
  ${list.length?`<table><tr><th>رقم</th><th>العميل</th><th>القيمة</th><th>المدفوع</th><th>الباقي</th><th></th></tr>`+list.map((i,ix)=>{const pd=i.payment_type==='cash'?+i.total:+(i.paid_amount||0),rm=+i.total-pd;return `<tr><td>${i.invoice_no}${i.canceled?'<div class="cph" style="color:var(--redInk);font-weight:800">❌ ملغية</div>':''}</td><td>${esc(i.pest_customers.name)}</td><td><b>${fmt(i.total)}</b></td><td>${fmt(pd)}<div class="cph">${PAY[i.pay_method]||'كاش'}</div></td><td>${rm>0.001?`<b style="color:#c00">${fmt(rm)}</b>`:'✔'}</td><td style="white-space:nowrap"><button class="wab" data-i="${ix}" title="ابعت واتساب" style="font-size:18px;background:none;border:0;cursor:pointer">📲</button><button class="opn2" data-i="${ix}" style="font-size:13px">فتح</button></td></tr>`}).join('')+`</table>`:'<p class="small">لسه مفيش فواتير.</p>'}
  </div>`);
  document.getElementById('bk').onclick=navBack;
- document.querySelectorAll('.wab').forEach(b=>b.onclick=async()=>{const i=list[+b.dataset.i];const {data:its}=await sb.from('pest_invoice_items').select('*, pest_products(name,unit,pack_qty)').eq('invoice_id',i.id);shareInvoice(i,its);});
+ document.querySelectorAll('.wab').forEach(b=>b.onclick=async()=>{const i=list[+b.dataset.i];const {data:its}=await sb.from('pest_invoice_items').select('*, pest_products(name,unit,pack_qty,card)').eq('invoice_id',i.id);shareInvoice(i,its);});
  document.querySelectorAll('.opn2').forEach(b=>b.onclick=()=>{const i=list[+b.dataset.i];invoiceDetail(i.id,()=>myToday(back));});
 }
 
@@ -1833,7 +1851,7 @@ async function ordersPage(back){ if(!can('orders.view')){permDeny();return;}
  document.querySelectorAll('.d-inv').forEach(b=>b.onclick=async()=>{
  const o=doneList[+b.dataset.i];
  const {data:inv}=await sb.from('pest_invoices').select('*, pest_customers(name,phone,area), pest_trucks(name)').eq('id',o.invoice_id).single();
- const {data:its}=await sb.from('pest_invoice_items').select('*, pest_products(name,unit,pack_qty)').eq('invoice_id',o.invoice_id);
+ const {data:its}=await sb.from('pest_invoice_items').select('*, pest_products(name,unit,pack_qty,card)').eq('invoice_id',o.invoice_id);
  shareInvoice(inv,its||[]);
  });
 }
@@ -3237,7 +3255,7 @@ async function invoicesDay(day,invs,back){
  document.querySelectorAll('.pdfb').forEach(b=>b.onclick=async()=>{
  const i=invs[+b.dataset.i];
  const {data:inv}=await sb.from('pest_invoices').select('*, pest_customers(name,phone,area), pest_trucks(name)').eq('id',i.id).single();
- const {data:its}=await sb.from('pest_invoice_items').select('*, pest_products(name,unit,pack_qty)').eq('invoice_id',i.id);
+ const {data:its}=await sb.from('pest_invoice_items').select('*, pest_products(name,unit,pack_qty,card)').eq('invoice_id',i.id);
  shareInvoice(inv,its||[]);
  });
  document.querySelectorAll('.opn').forEach(b=>b.onclick=()=>{const i=invs[+b.dataset.i];invoiceDetail(i.id,()=>invoicesDay(day,invs,back));});
@@ -3450,7 +3468,7 @@ async function invoiceDetail(invId,back){
  navEnter('invoiceDetail',()=>invoiceDetail(invId, back));
  const {data:inv}=await sb.from('pest_invoices').select('*, pest_customers(name,phone,area), pest_trucks(name)').eq('id',invId).single();
  if(!inv){alert('الفاتورة مش موجودة.');return;}
- const {data:its}=await sb.from('pest_invoice_items').select('*, pest_products(name,unit,pack_qty)').eq('invoice_id',invId);
+ const {data:its}=await sb.from('pest_invoice_items').select('*, pest_products(name,unit,pack_qty,card)').eq('invoice_id',invId);
  let crs=[];
  if(profile.role==='owner'){const {data:c}=await sb.from('pest_credit_notes').select('*').eq('invoice_id',invId).order('created_at');crs=c||[];}
  const pd=inv.payment_type==='cash'?+inv.total:+(inv.paid_amount||0), rm=+inv.total-pd;
