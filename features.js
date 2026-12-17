@@ -32,12 +32,16 @@ async function creditWatch(){
   box.innerHTML='<h2>⚠ تنبيهات الآجل</h2>'
    +(over.length?('<div class="msg err">'+over.length+' عميل عدّى تاريخ الاستحقاق</div>'+over.slice(0,8).map(o=>'<div class="item" style="text-align:right"><b>'+esc(o.name)+'</b> — متأخر '+o.od+' يوم · متبقي '+money(o.rem)+' <span class="cph">استحقاق '+o.due+'</span></div>').join('')):'')
    +(near.length?('<div class="msg warn" style="margin-top:8px">'+near.length+' عميل قرب من حد الائتمان</div>'+near.slice(0,8).map(o=>'<div class="item" style="text-align:right"><b>'+esc(o.name)+'</b> — عليه '+money(o.balance)+' من حد '+money(o.lim)+'</div>').join('')):'');
-  hm.insertAdjacentHTML('afterbegin',box.outerHTML);
-  setTimeout(()=>{try{if(!document.getElementById('cwatch')){const h2=document.getElementById('hm');if(h2)h2.insertAdjacentHTML('afterbegin',box.outerHTML);}}catch(e){}},1200);
+  putAlert(box);
+  setTimeout(()=>{try{if(!document.getElementById('cwatch'))putAlert(box);}catch(e){}},1500);
   try{
    const today=new Date().toISOString().slice(0,10);
    const {data:ex}=await sb.from('pest_notifications').select('id').eq('type','credit_watch').gte('created_at',today+'T00:00:00Z').limit(1);
-   if(!(ex&&ex.length)){const u=await roleUids('owner');await notify(u,'credit_watch','تنبيه الآجل','عدّوا الاستحقاق: '+over.length+' عميل · قربوا من الحد: '+near.length+' عميل',null,null);}
+   if(!(ex&&ex.length)){
+    const {data:pr}=await sb.from('pest_profiles').select('user_id').eq('role','owner');
+    const rows=(pr||[]).map(x=>({user_id:x.user_id,type:'credit_watch',title:'تنبيه الآجل',body:'عدّوا الاستحقاق: '+over.length+' عميل · قربوا من الحد: '+near.length+' عميل'}));
+    if(rows.length)await sb.from('pest_notifications').insert(rows);
+   }
   }catch(e){}
  }catch(e){}
 }
