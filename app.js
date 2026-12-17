@@ -1280,14 +1280,16 @@ async function waOrder(back){
   render();
  };
 }
-async function saleNew(preset){ if(!can('sale.create')){permDeny();return;}
+async function saleNew(preset,src){ if(!can('sale.create')){permDeny();return;}
+ const SRC=(src&&src.direct)?null:((src&&src.truck_id)?src.truck_id:profile.truck_id);
+ const SRCNAME=SRC?(((trucks||[]).find(t=>t.id===SRC)||{}).name||'عربية'):'المخزن الرئيسي';
  navEnter('saleNew',()=>saleNew(preset));
 
- const {data:__stk}=await sb.from('pest_v_truck_stock').select('product_id,qty').eq('truck_id',profile.truck_id);
+ const {data:__stk}=SRC?await sb.from('pest_v_truck_stock').select('product_id,qty').eq('truck_id',SRC):await sb.from('pest_v_warehouse_stock').select('product_id,qty');
  const HAVE={};(__stk||[]).forEach(r=>{HAVE[r.product_id]=+r.qty||0;});
  const AVAILP=products.filter(p=>(HAVE[p.id]||0)>0.0001);
  shell('المندوب',`<button class="back" id="bk">→ رجوع</button>
- <div class="card"><h2>فاتورة بيع</h2>
+ <div class="card"><h2>فاتورة بيع</h2><div class="small" style="margin:-4px 0 8px">مصدر البضاعة: <b>${esc(SRCNAME)}</b></div>
  <div class="sale-cols">
  <div class="sale-cust">
  <label>العميل</label>
@@ -1312,7 +1314,7 @@ async function saleNew(preset){ if(!can('sale.create')){permDeny();return;}
  </div>
  </div>
  </div>`);
- document.getElementById('bk').onclick=salesHome;
+ document.getElementById('bk').onclick=()=>{ if(profile.role==='owner'||profile.role==='storekeeper')navBack(); else salesHome(); };
  const items=document.getElementById('items');
  const copts=customers.map(c=>({v:c.id,label:c.name,sub:c.phone||''}));
  const custHidden=document.getElementById('f-cust');
@@ -1455,16 +1457,16 @@ async function saleNew(preset){ if(!can('sale.create')){permDeny();return;}
  }
  }
  document.getElementById('save').disabled=true;
- const {data:stk}=await sb.from('pest_v_truck_stock').select('product_id,qty').eq('truck_id',profile.truck_id);
+ const {data:stk}=SRC?await sb.from('pest_v_truck_stock').select('product_id,qty').eq('truck_id',SRC):await sb.from('pest_v_warehouse_stock').select('product_id,qty');
  const have={};(stk||[]).forEach(r=>{have[r.product_id]=+r.qty||0;});
  const short=agg.filter(r=>(have[r.product_id]||0)+0.001<r.qty);
  if(short.length){
- const lines=short.map(r=>'• '+((products.find(p=>p.id===r.product_id)||{}).name||'')+': على العربية '+fmt(have[r.product_id]||0)+' والمطلوب '+fmt(r.qty));
- document.getElementById('fm').innerHTML='<div class="msg err">مش هينفع البيع، الكمية أكتر من اللي على العربية:<br>'+lines.join('<br>')+'<br>حمّل العربية من المخزن الأول.</div>';
+ const lines=short.map(r=>'• '+((products.find(p=>p.id===r.product_id)||{}).name||'')+': '+(SRC?'على العربية ':'في المخزن ')+fmt(have[r.product_id]||0)+' والمطلوب '+fmt(r.qty));
+ document.getElementById('fm').innerHTML='<div class="msg err">مش هينفع البيع، الكمية أكتر من اللي '+(SRC?'على العربية':'في المخزن')+':<br>'+lines.join('<br>')+'<br>'+(SRC?'حمّل العربية من المخزن الأول.':'راجع رصيد المخزن.')+'</div>';
  document.getElementById('save').disabled=false;return;
  }
  const prevBal=await custBal(cid);
- const {data:inv,error:e1}=await sb.from('pest_invoices').insert({truck_id:profile.truck_id,customer_id:cid,payment_type:ptype,pay_method:pmethod,paid_amount:paid,total,created_by:me.id,delivered:false,prev_balance:prevBal}).select().single();
+ const {data:inv,error:e1}=await sb.from('pest_invoices').insert({truck_id:SRC,customer_id:cid,payment_type:ptype,pay_method:pmethod,paid_amount:paid,total,created_by:me.id,delivered:false,prev_balance:prevBal}).select().single();
  if(e1){document.getElementById('fm').innerHTML='<div class="msg err">الفاتورة ما اتسجلتش: '+esc(e1.message)+'</div>';document.getElementById('save').disabled=false;return;}
  const {data:__its2,error:e2}=await sb.from('pest_invoice_items').insert(rows.map(r=>({...r,invoice_id:inv.id}))).select('id,product_id,qty');
  if(!e2&&__its2){try{for(const __i of __its2){const {data:__c}=await sb.rpc('pest_batch_sell',{p_truck:inv.truck_id,p_product:__i.product_id,p_qty:__i.qty,p_ref:__i.id,p_by:me.id});}}catch(e){}}
@@ -1476,10 +1478,10 @@ async function saleNew(preset){ if(!can('sale.create')){permDeny();return;}
  if(e2){document.getElementById('fm').innerHTML='<div class="msg err">اتسجلت بدون أصناف، كلم الإدارة.</div>';return;}
  if(window.__ord){await sb.from('pest_orders').update({status:'done',invoice_id:inv.id}).eq('id',window.__ord);window.__ord=null;}
  const dev=rows.filter(r=>Math.abs(r.unit_price-effPrice(r.product_id))>0.001).map(r=>({product:(products.find(x=>x.id===r.product_id)||{}).name||'',base:effPrice(r.product_id),sold:r.unit_price,qty:r.qty}));
- try{ if(dev.length)await auditLog('invoice_price',inv.id,{invoice_no:inv.invoice_no,truck:profile.truck_id,customer:cid,lines:dev}); }catch(e){}
+ try{ if(dev.length)await auditLog('invoice_price',inv.id,{invoice_no:inv.invoice_no,truck:SRC,customer:cid,lines:dev}); }catch(e){}
  try{
  await notify(await roleUids('owner'),'invoice_new','فاتورة جديدة رقم '+inv.invoice_no,(profile.display_name||'مندوب')+' · '+money(total)+(dev.length?' · '+dev.length+' صنف بسعر مختلف عن المتفق':''),inv.id,null);
- await notifyLowStock(profile.truck_id,(trucks.find(t=>t.id===profile.truck_id)||{}).name,rows.map(r=>r.product_id));
+ if(SRC)await notifyLowStock(SRC,(trucks.find(t=>t.id===SRC)||{}).name,rows.map(r=>r.product_id));
  }catch(e){}
  saleDone(inv.id);
  };
@@ -4128,6 +4130,17 @@ async function notifsPage(back){
 }
 
 /* ---------------- TRUCKS DASHBOARD ---------------- */
+function sellPickTruck(back){
+ navEnter('sellPickTruck',()=>sellPickTruck(back));
+ const list=(trucks||[]).filter(t=>t.active);
+ shell('بيع من عربية',`<button class="back" id="bk">→ رجوع</button>
+ <div class="card"><h2>هتبيع من أنهي عربية؟</h2>
+ <p class="small">الكمية هتتخصم من رصيد العربية زي ما المندوب بيعمل بالظبط.</p>
+ ${list.length?list.map(t=>`<button class="big go" data-t="${t.id}" style="width:100%;justify-content:center;margin-top:10px;padding:14px;font-size:16px">🚚 ${esc(t.name)}</button>`).join(''):'<p class="small">مفيش عربيات متسجلة.</p>'}
+ </div>`);
+ document.getElementById('bk').onclick=navBack;
+ document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>saleNew(null,{truck_id:b.dataset.t}));
+}
 async function trucksDash(back,pick){
  navEnter('trucksDash',()=>trucksDash(back,pick));
  const {data:__wo}=await sb.from('pest_writeoffs').select('truck_id,product_id,qty');
@@ -4183,6 +4196,7 @@ async function trucksDash(back,pick){
  </div>
  <p class="small" style="margin:0 0 6px">الحساب: اتحمّل ${fmt(r.loaded)} − اتباع ${fmt(r.sold)}${r.ret?' − مرتجع '+fmt(r.ret):''}${r.wo?' − شطب '+fmt(r.wo):''}${r.sur?' + زيادة استلام '+fmt(r.sur):''} = الباقي ${fmt(r.remain)}</p>
  <div class="msg ok" style="font-size:14px;margin:0 0 4px">مبيعات النهاردة: <b>${money(r.today)}</b>${r.val?' · قيمة اللي اتباع: '+money(r.val):''}</div>
+ ${(profile.role!=='sales')?`<button class="big go sellbtn" data-sell="${r.t.id}" style="width:100%;justify-content:center;margin:6px 0 4px;padding:12px;font-size:15px">🧾 فاتورة بيع من ${esc(r.t.name)}</button>`:''}
  <div class="small" style="margin:10px 0 2px;font-weight:800">أصناف العربية (${fmt(shown.length)} صنف · ${fmt(r.remain)} عبوة)</div>
  <div class="titems" id="tl-${r.t.id}">${shown.length?shown.map(rowHtml).join(''):'<p class="small" style="margin-top:10px">مفيش أصناف عليها رصيد في العربية دي.</p>'}</div>
  ${extra?`<button class="big tmore" data-truck="${r.t.id}" style="margin-top:12px;padding:12px;font-size:15px;justify-content:center">شوف الباقي (${shown.length-30} صنف)</button>`:''}
@@ -4190,6 +4204,7 @@ async function trucksDash(back,pick){
  document.getElementById('bk').onclick=navBack;
  const tb=[...document.querySelectorAll('#ttabs .tab')];
  tb.forEach(b=>b.onclick=()=>{tb.forEach(x=>x.classList.toggle('sel',x===b));document.querySelectorAll('.tcard').forEach(c=>{c.style.display=c.dataset.truck===b.dataset.t?'':'none';});});
+ document.querySelectorAll('.sellbtn').forEach(b=>b.onclick=()=>saleNew(null,{truck_id:b.dataset.sell}));
  document.querySelectorAll('.tmore').forEach(b=>b.onclick=()=>{
  const box=document.getElementById('tl-'+b.dataset.truck);if(!box)return;
  const hidden=[...box.querySelectorAll('.trow')].filter(r=>r.style.display==='none');
@@ -5029,6 +5044,8 @@ async function ownerHome(){
  hm.appendChild(homeBtn('📋','الأوردرات','طلبات العملاء وتحويلها لفواتير',()=>ordersPage(ownerHome),true));
  hm.appendChild(homeBtn('👥','العملاء','قايمة العملاء وإضافة عميل جديد',()=>customersPage(ownerHome),true));
  gbtn('🚚','العربيات','الحركة والتقفيل والمرتجعات والطلبات',[
+  {ic:'💵',label:'بيع مباشر من المخزن',fn:()=>saleNew(null,{direct:true})},
+  {ic:'🧾',label:'بيع من عربية',fn:()=>sellPickTruck(ownerHome)},
   {ic:'🚚',label:'حركة العربيات',fn:()=>trucksDash(ownerHome)},
   {ic:'🧾',label:'تقفيل العربيات',fn:()=>ownerClosings(ownerHome)},
   {ic:'↩️',label:'المرتجع المتوقع',fn:()=>expectedReturns(ownerHome)},
