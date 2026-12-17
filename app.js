@@ -2668,7 +2668,7 @@ async function storeStocks(back){ if(!can('stock.view')){permDeny();return;}
  ${canCost?`<div class="stat"><div class="v" id="st-vb">0</div><div class="l" id="st-vb-l">القيمة (شراء)</div></div>`:''}
  </div>
  <div id="ss-m"></div>
- ${canCost?`<p class="small" id="ss-hint" style="margin:-4px 0 10px">✍️ <b>الحفظ تلقائي:</b> أول ما تخرج من الخانة السعر بيتحفظ لوحده، وهتظهر علامة ✓ جنب اسم الصنف. مش محتاج تدوس أي زرار.</p>`:''}
+ ${canCost?`<p class="small" id="ss-hint" style="margin:-4px 0 10px">✍️ <b>غيّر سعر الشراء أو سعر البيع ودوس «💾 حفظ الأسعار» جنب الصنف.</b> ولو خرجت من الخانة من غير ما تدوس، السعر بيتحفظ لوحده برضه، وهتظهر علامة ✓ جنب اسم الصنف.</p>`:''}
  <div id="ss-t"></div>
  </div>`);
  const norm=s=>String(s||'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي');
@@ -2677,7 +2677,7 @@ async function storeStocks(back){ if(!can('stock.view')){permDeny();return;}
  const mark=(rw,txt)=>{const b=rw.querySelector('.okb');if(!b)return;const d=new Date();const hh=String(d.getHours()).padStart(2,'0'),mm=String(d.getMinutes()).padStart(2,'0');b.textContent=txt+' '+hh+':'+mm;b.style.display='inline-block';};
  const recalc=()=>{
  let n=0,q=0,vs=0,vb=0;
- document.querySelectorAll('#ss-t .srow').forEach(rw=>{const pid=rw.dataset.id,qty=+(rw.dataset.qty||0);n++;q+=qty;const sp=price[pid]||0,bp=BUY[pid]||0;vs+=qty*sp;vb+=qty*bp;const a=rw.querySelector('.vS'),b=rw.querySelector('.vB');if(a)a.textContent=fmt(qty*sp);if(b)b.textContent=bp>0?fmt(qty*bp):'—';});
+ document.querySelectorAll('#ss-t .srow').forEach(rw=>{const pid=rw.dataset.id,qty=+(rw.dataset.qty||0);n++;q+=qty;const sp=price[pid]||0,bp=BUY[pid]||0;vs+=qty*sp;vb+=qty*bp;const a=rw.querySelector('.vS'),b=rw.querySelector('.vB');if(a)a.textContent=fmt(qty*sp);if(b)b.textContent=fmt(qty*bp);});
  const set=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=fmt(v);};
  set('st-n',n);set('st-q',q);set('st-v',vs);set('st-vb',vb);
  };
@@ -2717,22 +2717,36 @@ const t=norm(q.value.trim());
  const rowHtml=r=>{
  const qty=+r.qty||0;
  const sp=price[r.product_id]||0,bp=BUY[r.product_id];
- const spTxt=fmt(qty*sp),bpTxt=(bp==null||bp===0)?'—':fmt(qty*bp);
+ const spTxt=fmt(qty*sp),bpTxt=fmt(qty*(bp||0));
  if(!canCost)return `<div class="srow" data-id="${r.product_id}" data-qty="${qty}"><div class="snm"><b>${esc(r.name)}<span class="okb" style="display:none"></span></b><span class="cph">الرصيد: ${fmt(qty)} ${esc(r.unit||'عبوة')}</span></div><div class="svals"><span>القيمة (بيع) <b class="vS">${spTxt}</b></span></div></div>`;
  return `<div class="srow" data-id="${r.product_id}" data-qty="${qty}">
  <div class="snm"><b>${esc(r.name)}<span class="okb" style="display:none"></span></b><span class="cph">الرصيد: ${fmt(qty)} ${esc(r.unit||'عبوة')}</span></div>
  <div class="sin">
- <label><span class="small">سعر الشراء</span><input class="bp" type="number" min="0" step="0.25" inputmode="decimal" value="${bp==null?'':bp}" placeholder="—"></label>
- <label><span class="small">سعر البيع</span><input class="pp" type="number" min="0" step="0.5" inputmode="decimal" value="${sp?sp:''}" placeholder="—"></label>
+ <label><span class="small">سعر الشراء</span><input class="bp" type="number" min="0" step="0.25" inputmode="decimal" value="${bp==null?0:bp}" placeholder="0"></label>
+ <label><span class="small">سعر البيع</span><input class="pp" type="number" min="0" step="0.5" inputmode="decimal" value="${sp==null?0:sp}" placeholder="0"></label>
  </div>
+ <div class="ssv"><button type="button" class="svbtn">💾 حفظ الأسعار</button></div>
  <div class="svals"><span>القيمة (بيع) <b class="vS">${spTxt}</b></span><span>القيمة (شراء) <b class="vB">${bpTxt}</b></span></div>
  </div>`;
  };
+ const saveRow=async(rw)=>{
+ const btn=rw.querySelector('.svbtn');
+ if(btn){btn.disabled=true;btn.textContent='بيحفظ…';}
+ await savePrice(rw,'buy');
+ await savePrice(rw,'sell');
+ if(btn){btn.disabled=false;btn.textContent='💾 حفظ الأسعار';btn.classList.remove('dirty');}
+ recalc();
+ say('اتحفظ ✓');
+ };
  const wire=()=>{
  document.querySelectorAll('#ss-t .srow').forEach(rw=>{
- const bpI=rw.querySelector('input.bp'),ppI=rw.querySelector('input.pp');
+ const bpI=rw.querySelector('input.bp'),ppI=rw.querySelector('input.pp'),svB=rw.querySelector('.svbtn');
+ const dirty=()=>{if(svB)svB.classList.add('dirty');};
+ if(bpI)bpI.oninput=()=>{dirty();};
+ if(ppI)ppI.oninput=()=>{dirty();};
  if(bpI)bpI.onchange=()=>savePrice(rw,'buy');
  if(ppI)ppI.onchange=()=>savePrice(rw,'sell');
+ if(svB)svB.onclick=()=>saveRow(rw);
  });
  recalc();
  };
