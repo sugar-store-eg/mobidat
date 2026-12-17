@@ -1397,13 +1397,29 @@ async function saleNew(preset,src){ if(!can('sale.create')){permDeny();return;}
  d.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
  <input type="hidden" class="pd"><div class="pk-host" style="flex:1"></div>
  <button class="del">مسح ✕</button></div>
- <div class="qty" style="margin-top:10px"><button type="button" class="mn">−</button><input class="q" type="number" min="1" step="1" value="1" inputmode="decimal"><button type="button" class="pl">+</button></div>
+ <div class="qty" style="margin-top:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+ <label class="ct-l" style="display:none;align-items:center;gap:6px"><span class="small">كراتين</span><input class="ct" type="number" min="0" step="1" value="0" inputmode="numeric" style="width:74px;text-align:center"></label>
+ <span class="ct-eq small" style="display:none;font-weight:700"></span>
+ <span class="small" style="font-weight:700">عبوات</span>
+ <button type="button" class="mn">−</button><input class="un" type="number" min="0" step="1" value="1" inputmode="numeric"><button type="button" class="pl">+</button>
+</div>
+<div class="qtline small" style="margin-top:6px;font-weight:800">الإجمالي: <b class="qtot">1</b> عبوة</div>
+<input class="q" type="hidden" value="1">
  <div class="prl" style="display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap">
  <span class="small">السعر (تقدر تغيّره)</span>
  <input class="prv" type="number" min="0" step="0.25" inputmode="decimal" style="width:96px;text-align:center">
  <span class="small bhint"></span></div>
  <input class="pr" type="hidden">`;
  const pd=d.querySelector('.pd'), q=d.querySelector('.q'), pr=d.querySelector('.pr');
+ const ct=d.querySelector('.ct'), un=d.querySelector('.un'), qtot=d.querySelector('.qtot'), ctEq=d.querySelector('.ct-eq'), ctL=d.querySelector('.ct-l');
+ const packOf=()=>{const p=products.find(x=>x.id===pd.value)||{};return +p.pack_qty||0;};
+ const unitOf=()=>{const p=products.find(x=>x.id===pd.value)||{};return p.unit||'عبوة';};
+ const sync=()=>{const n=packOf();const c=Math.max(0,Math.floor(+ct.value||0)), u=Math.max(0,+un.value||0);
+  const tot=c*n+u; q.value=tot; qtot.textContent=fmt(tot);
+  if(n>0){ctL.style.display='inline-flex';ctEq.style.display='inline';ctEq.textContent='× '+fmt(n)+' = '+fmt(c*n)+' '+unitOf();}
+  else{ctL.style.display='none';ctEq.style.display='none';}
+  return tot;};
+ d.__sync=sync;
  const prv=d.querySelector('.prv'), bhint=d.querySelector('.bhint');
  const markBase=()=>{const b=+d.dataset.base||0,v=+prv.value||0,cat=+((products.find(x=>x.id===pd.value)||{}).price||0);
   const bits=['الأساس '+fmt(cat)];
@@ -1420,30 +1436,32 @@ async function saleNew(preset,src){ if(!can('sale.create')){permDeny();return;}
  const opts=freeOpts;
  if(pid){pd.value=pid;setBase(effPrice(pid));}
  else if(opts.length){pd.value=opts[0].v;setBase(effPrice(opts[0].v));}
- if(pqty)q.value=pqty;
+ if(pqty){un.value=pqty;q.value=pqty;}
  const stkLine=document.createElement('div'); stkLine.className='cph'; stkLine.style.marginTop='6px';
  d.appendChild(stkLine);
  const packLine=document.createElement('div'); packLine.className='cph pk-pack'; packLine.style.marginTop='4px';
  d.appendChild(packLine);
- const updPack=()=>{const p=products.find(x=>x.id===pd.value)||{};const n=+p.pack_qty||0;
+ const updPack=()=>{const n=packOf();
   if(!n){packLine.textContent='';return;}
-  const qv=+q.value||0;
-  const carts=qv/n; const wholeC=qv>0&&Math.abs(carts-Math.round(carts))<0.001;
-  packLine.textContent='الكرتونة = '+fmt(n)+' '+((p.unit)||'عبوة')+(wholeC?(' · الكمية = '+fmt(Math.round(carts))+' كرتونة'):'');};
+  packLine.textContent='الكرتونة = '+fmt(n)+' '+unitOf();};
  const othersQty=pid=>{let t=0;items.querySelectorAll('.item').forEach(x=>{if(x!==d&&x.querySelector('.pd').value===pid)t+=+x.querySelector('.q').value||0;});return t;};
  const avail=()=>(HAVE[pd.value]||0)-othersQty(pd.value);
  const updStk=()=>{const av=avail();
  if(av<=0){stkLine.innerHTML='<b style="color:#c00">غير متاح '+(DIRECT?'في المخزن':'على العربية')+(HAVE[pd.value]?' — كله محجوز في الفاتورة دي':'')+'</b>';stkLine.style.color='#c00';}
  else{stkLine.textContent='المتاح '+(DIRECT?'في المخزن':'على العربية')+': '+fmt(av)+' '+((products.find(p=>p.id===pd.value)||{}).unit||'');stkLine.style.color='';}
  return av;};
- const cap=()=>{const av=avail();if(av<0)return;if((+q.value||0)>av&&av>=0){if(av>0)q.value=av;}updStk();};
- const pk=picker(pd,opts,o=>{setBase(effPrice(o.v));place(d);updStk();cap();updPack();calc();},'اختار الصنف','product');
+ const cap=()=>{const av=avail();if(av<0){updStk();return;}
+  const n=packOf();let c=Math.max(0,Math.floor(+ct.value||0)), u=Math.max(0,+un.value||0);
+  if(c*n+u>av){ if(u>=av){u=Math.floor(av);c=0;} else {c=n>0?Math.floor((av-u)/n):0;} }
+  ct.value=c; un.value=u; sync(); updStk();};
+ const pk=picker(pd,opts,o=>{setBase(effPrice(o.v));un.value=Math.max(0,+un.value||0);ct.value=0;sync();place(d);updStk();cap();updPack();calc();},'اختار الصنف','product');
  d.querySelector('.pk-host').appendChild(pk); pk.refresh();
- d.querySelector('.mn').onclick=()=>{q.value=Math.max(1,(+q.value||1)-1);updStk();updPack();calc();};
- d.querySelector('.pl').onclick=()=>{const av=avail();let nv=(+q.value||0)+1;if(av>0&&nv>av)nv=Math.floor(av);q.value=Math.max(1,nv);updStk();updPack();calc();};
- q.oninput=()=>{cap();updPack();calc();};
+ d.querySelector('.mn').onclick=()=>{un.value=Math.max(0,(+un.value||0)-1);sync();updStk();updPack();calc();};
+ d.querySelector('.pl').onclick=()=>{un.value=Math.max(0,+un.value||0)+1;cap();updPack();calc();};
+ un.oninput=()=>{sync();cap();updPack();calc();};
+ ct.oninput=()=>{sync();cap();updPack();calc();};
  d.querySelector('.del').onclick=()=>{d.remove();calc();};
- place(d); updStk(); updPack(); calc(); return true;
+ sync(); place(d); updStk(); updPack(); calc(); return true;
  }
  document.getElementById('add-it').onclick=()=>{if(addItem()===false){const f=document.getElementById('fm');if(f)f.innerHTML='<div class="msg ok">كل اللي '+(DIRECT?'في المخزن':'على العربية')+' اتضاف للفاتورة دي.</div>';}};
  if(addItem()===false){
