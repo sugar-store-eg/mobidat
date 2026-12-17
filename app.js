@@ -1485,7 +1485,8 @@ async function saleNew(preset,src){ if(!can('sale.create')){permDeny();return;}
  document.getElementById('save').disabled=false;return;
  }
  const prevBal=await custBal(cid);
- const {data:inv,error:e1}=await sb.from('pest_invoices').insert({truck_id:SRC,customer_id:cid,payment_type:ptype,pay_method:pmethod,paid_amount:paid,total,created_by:me.id,delivered:false,prev_balance:prevBal}).select().single();
+ const __duev=(()=>{try{const __d=document.getElementById('f-due');return (ptype==='credit'&&__d&&__d.value)?__d.value:null;}catch(e){return null;}})();
+ const {data:inv,error:e1}=await sb.from('pest_invoices').insert({truck_id:SRC,customer_id:cid,payment_type:ptype,pay_method:pmethod,paid_amount:paid,total,created_by:me.id,delivered:false,prev_balance:prevBal,due_date:__duev}).select().single();
  if(e1){document.getElementById('fm').innerHTML='<div class="msg err">الفاتورة ما اتسجلتش: '+esc(e1.message)+'</div>';document.getElementById('save').disabled=false;return;}
  const {data:__its2,error:e2}=await sb.from('pest_invoice_items').insert(rows.map(r=>({...r,invoice_id:inv.id}))).select('id,product_id,qty');
  if(!e2&&__its2){try{for(const __i of __its2){const {data:__c}=await sb.rpc('pest_batch_sell',{p_truck:inv.truck_id,p_product:__i.product_id,p_qty:__i.qty,p_ref:__i.id,p_by:me.id});}}catch(e){}}
@@ -1494,7 +1495,6 @@ async function saleNew(preset,src){ if(!can('sale.create')){permDeny();return;}
  if(edlv){document.getElementById('save').disabled=false;document.getElementById('fm').innerHTML='<div class="msg err">الفاتورة اتسجلت معلقة، التسليم ما اتسجلش: '+esc(edlv.message)+'</div>';return;}
  if(ptype==='credit'&&paid>0)await sb.from('pest_payments').insert({customer_id:cid,amount:paid,method:pmethod,created_by:me.id,invoice_id:inv.id});
  if(window.__creditOverride){const __o=window.__creditOverride;window.__creditOverride=null;try{await auditLog('credit_override',inv.id,{customer:cid,customer_name:((customers||[]).find(c=>c.id===cid)||{}).name||'',limit:__o.lim,balance_before:__o.bal,extra:__o.extra,after:__o.after,invoice_no:inv.invoice_no,by:(profile.display_name||'')});}catch(e){}}
- try{const __d=document.getElementById('f-due');if(__d&&__d.value&&ptype==='credit'){await sb.from('settings').upsert({key:'due:'+inv.id,value:__d.value,note:'تاريخ استحقاق فاتورة'},{onConflict:'key'});}}catch(e){}
  document.getElementById('save').disabled=false;
  if(e2){document.getElementById('fm').innerHTML='<div class="msg err">اتسجلت بدون أصناف، كلم الإدارة.</div>';return;}
  if(window.__ord){await sb.from('pest_orders').update({status:'done',invoice_id:inv.id}).eq('id',window.__ord);window.__ord=null;}
