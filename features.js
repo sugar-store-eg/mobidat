@@ -5,6 +5,7 @@ const DUE_DEFAULT_DAYS=30;
 async function dueMap(){const m={};try{const {data}=await sb.from('settings').select('key,value').like('key',DUE_PREFIX+'%');(data||[]).forEach(r=>{m[String(r.key).slice(DUE_PREFIX.length)]=r.value;});}catch(e){}return m;}
 function dueOf(inv,dm){if(!inv)return null;const v=(dm||{})[inv.id]||inv.due_date;if(v)return String(v).slice(0,10);const d=new Date(inv.created_at||Date.now());d.setDate(d.getDate()+DUE_DEFAULT_DAYS);return d.toISOString().slice(0,10);}
 function odDays(due){if(!due)return 0;const d0=new Date(String(due).slice(0,10)+'T00:00:00');if(isNaN(d0))return 0;return Math.floor((Date.now()-d0.getTime())/86400000);}
+window.__creditWatch=creditWatch;
 async function creditWatch(){
  try{
   const [bals,{data:cs}]=await Promise.all([
@@ -360,7 +361,7 @@ async function repPerf(back){
 }
 window.repPerf=repPerf;
 const _oh=window.ownerHome;
-window.ownerHome=async function(){await _oh();};
+window.ownerHome=async function(){await _oh();try{if(window.__creditWatch)await window.__creditWatch();}catch(e){}};
 })();
 
 /* ===== النسخ التلقائية اليومية ===== */
