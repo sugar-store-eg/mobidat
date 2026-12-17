@@ -2905,7 +2905,7 @@ async function buyHist(pid,pname,back){
  </div>`);
  document.getElementById('bk').onclick=navBack;
 }
-/* ---------------- PRICES PAGE (tabs + filters + bulk + save all) ---------------- */
+/* ---------------- PRICES PAGE (tabs + filter + save all) ---------------- */
 async function pricesPage(back){
  navEnter('pricesPage',()=>pricesPage(back));
  if(!can('price.base')){permDeny();return;}
@@ -2918,7 +2918,7 @@ async function pricesPage(back){
  const list=(ps||[]).map(p=>({id:p.id,name:p.name,card:p.card||'pesticide',pack:+p.pack_qty||0,price:+p.price||0,buy:(BUY[p.id]==null?null:BUY[p.id]),qty:WH[p.id]||0}));
  const base={};list.forEach(r=>{base[r.id]={price:r.price,buy:r.buy};});
  const canCost=can('cost.view');
- let curCard='pesticide',mode='nosell',term='',scope='all';
+ let curCard='pesticide',mode='nosell',term='';
  shell('أسعار الأصناف',`<button class="back" id="bk">→ رجوع</button>
  <div class="card">
   <div class="tabs" id="ctabs">${CARD_TABS.map((c,i)=>`<button class="tab${i===0?' sel':''}" data-c="${c[0]}">${esc(c[1])}</button>`).join('')}</div>
@@ -2927,41 +2927,20 @@ async function pricesPage(back){
   <div id="pcnt" class="cph" style="margin-top:8px"></div>
  </div>
  <div class="card">
-  <h2>تسعير جماعي</h2>
-  <p class="small" style="margin:-4px 0 8px">سعر البيع الجديد = سعر الشراء + النسبة. المعاينة بتوريك الأرقام قبل أي حفظ، والتطبيق بيغيّر الخانات بس — مفيش حفظ غير بالزرار.</p>
-  <div style="display:flex;gap:8px;flex-wrap:wrap">
-   <label style="flex:1 1 110px"><span class="small">النسبة %</span><input id="bpct" type="number" step="1" inputmode="numeric" value="20"></label>
-   <label style="flex:1 1 130px"><span class="small">تقريب لأقرب</span><select id="bround"><option value="0.5">نص جنيه</option><option value="1">جنيه</option><option value="0">من غير تقريب</option></select></label>
-  </div>
-  <div class="tabs" id="stabs" style="margin-top:10px"><button class="tab sel" data-s="all">كل المعروض</button><button class="tab" data-s="sel">المختار بس</button></div>
-  <div id="bprev" class="small" style="margin-top:10px"></div>
-  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
-   <button class="big" id="bcalc" style="flex:1;padding:12px;font-size:15px;justify-content:center">معاينة</button>
-   <button class="big go" id="bapply" style="flex:1;padding:12px;font-size:15px;justify-content:center" disabled>طبّق على الأسعار</button>
-  </div>
- </div>
- <div class="card">
-  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
-   <b style="font-size:15px">الأصناف</b>
-   <button class="mini" id="selall" style="padding:6px 10px;border-radius:10px">تحديد كل المعروض</button>
-  </div>
   <div id="plist"></div>
  </div>
  <div style="position:sticky;bottom:8px;margin-top:10px;background:var(--card);border:1.5px solid var(--line);border-radius:16px;padding:10px">
   <button class="big go" id="saveall" style="width:100%;justify-content:center" disabled>احفظ كل الأسعار</button>
-  <div id="smsg" class="cph" style="margin-top:6px;text-align:center">مفيش حفظ تلقائي — التغييرات بتتحفظ بس لما تدوس الزرار.</div>
+  <div id="smsg" class="cph" style="margin-top:6px;text-align:center">مفيش حفظ تلقائي — أي سعر بتغيّره بيتحفظ بس لما تدوس الزرار.</div>
  </div>`);
  document.getElementById('bk').onclick=navBack;
  const host=document.getElementById('plist');
  const cntEl=document.getElementById('pcnt');
  const saveBtn=document.getElementById('saveall');
  const smsg=document.getElementById('smsg');
- const prevEl=document.getElementById('bprev');
- const applyBtn=document.getElementById('bapply');
  const rowEl=id=>host.querySelector('.prow2[data-id="'+id+'"]');
  const visible=()=>{const t=term.trim();return list.filter(r=>r.card===curCard&&(mode==='all'||!(r.price>0))&&(!t||r.name.includes(t)));};
  const rowHtml=r=>`<div class="prow2" data-id="${r.id}" style="display:flex;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)">
- <input type="checkbox" class="psel" data-id="${r.id}" style="width:20px;height:20px;flex:0 0 20px">
  <div style="flex:1;min-width:0"><b style="display:block;font-size:15px">${esc(r.name)}</b><div class="cph">${r.pack?'الكرتونة '+fmt(r.pack)+' · ':''}الرصيد ${fmt(r.qty)} عبوة</div></div>
  ${canCost?`<div style="flex:0 0 74px;text-align:center"><span class="small">شراء</span><input class="ib" data-id="${r.id}" type="number" min="0" step="0.25" inputmode="decimal" value="${r.buy!=null?r.buy:''}" placeholder="—" style="width:100%;padding:8px 4px"></div>`:''}
  <div style="flex:0 0 84px;text-align:center"><span class="small">بيع</span><input class="is" data-id="${r.id}" type="number" min="0" step="0.5" inputmode="decimal" value="${r.price>0?r.price:''}" placeholder="—" style="width:100%;padding:8px 4px"></div>
@@ -2975,33 +2954,14 @@ async function pricesPage(back){
   const rows=visible();
   host.innerHTML=rows.length?rows.map(rowHtml).join(''):'<p class="small" style="text-align:center;padding:14px">مفيش أصناف بالفلتر ده.</p>';
   const noPrice=list.filter(r=>r.card===curCard&&!(r.price>0)).length;
-  cntEl.textContent=`${CARD_TABS.find(c=>c[0]===curCard)?CARD_TABS.find(c=>c[0]===curCard)[1]:''}: ${fmt(rows.length)} صنف معروض · ${fmt(noPrice)} من غير سعر بيع`;
-  host.querySelectorAll('.is,.ib').forEach(i=>{i.oninput=()=>{paint();updSave();prevEl.textContent='';applyBtn.disabled=true;};});
-  paint();updSave();prevEl.textContent='';applyBtn.disabled=true;
+  const cname=(CARD_TABS.find(c=>c[0]===curCard)||['',''])[1];
+  cntEl.textContent=`${cname}: ${fmt(rows.length)} صنف معروض · ${fmt(noPrice)} من غير سعر بيع`;
+  host.querySelectorAll('.is,.ib').forEach(i=>{i.oninput=()=>{paint();updSave();};});
+  paint();updSave();
  };
  document.querySelectorAll('#ctabs .tab').forEach(b=>b.onclick=()=>{curCard=b.dataset.c;document.querySelectorAll('#ctabs .tab').forEach(x=>x.classList.toggle('sel',x===b));draw();});
  document.querySelectorAll('#mtabs .tab').forEach(b=>b.onclick=()=>{mode=b.dataset.m;document.querySelectorAll('#mtabs .tab').forEach(x=>x.classList.toggle('sel',x===b));draw();});
- document.querySelectorAll('#stabs .tab').forEach(b=>b.onclick=()=>{scope=b.dataset.s;document.querySelectorAll('#stabs .tab').forEach(x=>x.classList.toggle('sel',x===b));prevEl.textContent='';applyBtn.disabled=true;});
  document.getElementById('pq').oninput=e=>{term=e.target.value;draw();};
- document.getElementById('selall').onclick=()=>{const boxes=[...host.querySelectorAll('.psel')];const on=boxes.some(b=>!b.checked);boxes.forEach(b=>{b.checked=on;});document.getElementById('selall').textContent=on?'إلغاء التحديد':'تحديد كل المعروض';};
- let plan=null;
- const calcNew=b=>{const pct=+document.getElementById('bpct').value||0;const rnd=+document.getElementById('bround').value;if(!(b>0))return null;let v=b*(1+pct/100);if(rnd>0)v=Math.round(v/rnd)*rnd;return Math.round(v*100)/100;};
- document.getElementById('bcalc').onclick=()=>{
-  const rows=(scope==='sel')?visible().filter(r=>{const el=rowEl(r.id);const c=el&&el.querySelector('.psel');return !!(c&&c.checked);}):visible();
-  let n=0,before=0,after=0,noBuy=0;const items=[];
-  rows.forEach(r=>{const el=rowEl(r.id);const i=el&&el.querySelector('.is');const cur=(i&&i.value!=='')?+i.value:0;const nv=calcNew(r.buy);if(nv==null){noBuy++;return;}if(Math.abs(nv-cur)>0.001){n++;before+=r.qty*cur;after+=r.qty*nv;items.push({id:r.id,nv});}});
-  plan={items,n};
-  prevEl.innerHTML=`هيتغير <b>${fmt(n)}</b> صنف · القيمة قبل <b>${money(before)}</b> · بعد <b>${money(after)}</b>${noBuy?' · '+fmt(noBuy)+' صنف من غير سعر شراء':''}`;
-  applyBtn.disabled=!n;
- };
- applyBtn.onclick=()=>{
-  if(!plan||!plan.n)return;
-  plan.items.forEach(it=>{const el=rowEl(it.id);const i=el&&el.querySelector('.is');if(i)i.value=it.nv;});
-  paint();updSave();
-  smsg.innerHTML='<span style="color:var(--accInk)">اتغيرت الأسعار في الجدول — لسه ما اتحفظتش. دوس «احفظ كل الأسعار».</span>';
-  prevEl.innerHTML+=' <b>· اتطبقت على الجدول</b>';
-  applyBtn.disabled=true;plan=null;
- };
  saveBtn.onclick=async()=>{
   const ch=changed();if(!ch.length)return;
   saveBtn.disabled=true;saveBtn.textContent='بيحفظ…';
