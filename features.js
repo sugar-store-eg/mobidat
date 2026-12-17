@@ -126,7 +126,7 @@ const AGE_LATE=30, AGE_SOON=21;
 async function debtData(){
  const [{data:bal},{data:inv},{data:trs}]=await Promise.all([
   sb.from('pest_v_customer_balance').select('customer_id,name,phone,area,balance').gt('balance',0),
-  sb.from('pest_invoices').select('id,invoice_no,truck_id,customer_id,total,created_at').eq('payment_type','credit').eq('delivered',true).eq('canceled',false).order('created_at',{ascending:true}),
+  sb.from('pest_invoices').select('id,invoice_no,truck_id,customer_id,total,created_at,due_date').eq('payment_type','credit').eq('delivered',true).eq('canceled',false).order('created_at',{ascending:true}),
   sb.from('pest_trucks').select('id,name')]);
  const tn={};(trs||[]).forEach(t=>{tn[t.id]=t.name;});
  const today=cairoDay(new Date()), now=new Date(today+'T00:00:00Z').getTime();
