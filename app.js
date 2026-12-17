@@ -1311,6 +1311,7 @@ async function saleNew(preset,src){ if(!can('sale.create')){permDeny();return;}
  <input id="f-paid" type="number" min="0" step="0.5" inputmode="decimal" placeholder="0">
  <div class="msg ok" id="f-total" style="font-size:20px">الإجمالي: 0 ج.م</div>
  <div class="msg err" id="f-remain" style="display:none"></div>
+ <div id="f-due-wrap"><label>تاريخ الاستحقاق (للفاتورة الآجلة)</label><input id="f-due" type="date" value="${(()=>{const d=new Date();d.setDate(d.getDate()+30);return d.toISOString().slice(0,10);})()}"></div>
  <div id="fm"></div>
  <button class="big go" id="save">احفظ الفاتورة</button>
  </div>
@@ -1447,14 +1448,30 @@ async function saleNew(preset,src){ if(!can('sale.create')){permDeny();return;}
  if(paid>total){document.getElementById('fm').innerHTML='<div class="msg err">المدفوع أكتر من الإجمالي.</div>';return;}
  const pmethod=document.querySelector('.pays .sel').dataset.v;
  const ptype=paid>=total?'cash':'credit';
+ if(profile.role==='owner'){
+  try{
+   const pids=[...new Set(rows.map(r=>r.product_id))];
+   const {data:cs}=await sb.from('pest_product_costs').select('product_id,buy_price,avg_cost').in('product_id',pids);
+   const cm={};(cs||[]).forEach(c=>{cm[c.product_id]=(c.avg_cost!=null&&+c.avg_cost>0)?+c.avg_cost:((c.buy_price!=null&&+c.buy_price>0)?+c.buy_price:null);});
+   const low=rows.filter(r=>cm[r.product_id]!=null&&(+r.unit_price)<cm[r.product_id]-0.001);
+   if(low.length){
+    const txt=low.map(r=>'• '+((products.find(p=>p.id===r.product_id)||{}).name||'')+': البيع '+fmt(r.unit_price)+' والتكلفة '+fmt(cm[r.product_id])).join('\n');
+    if(!confirm('تنبيه: سعر البيع أقل من التكلفة في '+low.length+' صنف:\n'+txt+'\n\nأحفظ الفاتورة كده؟')){document.getElementById('fm').innerHTML='<div class="msg err">الفاتورة ما اتحفظتش — سعر البيع أقل من التكلفة.</div>';return;}
+   }
+  }catch(e){}
+ }
  if(ptype==='credit'){
  const {data:crow}=await sb.from('pest_customers').select('credit_limit').eq('id',cid).maybeSingle();
  const lim=(crow&&crow.credit_limit!=null)?+crow.credit_limit:null;
  if(lim!==null){
  const bal=await custBal(cid), extra=total-paid, after=bal+extra;
  if(after>lim+0.001){
- document.getElementById('fm').innerHTML='<div class="msg err">العميل ده وصل حد الائتمان ('+money(lim)+'). عليه دلوقتي '+money(bal)+'، والفاتورة هتزوده '+money(extra)+'. لازم المالك يرفع الحد، أو تقبض كاش أكتر.</div>';
+ if(profile.role!=='owner'){
+ document.getElementById('fm').innerHTML='<div class="msg err">العميل ده وصل حد الائتمان ('+money(lim)+'). عليه دلوقتي '+money(bal)+'، والفاتورة هتزوده '+money(extra)+'. لازم المالك يعدّي الحد، أو تقبض كاش أكتر.</div>';
  return;
+ }
+ if(!confirm('العميل عدّى حد الائتمان ('+money(lim)+').\nعليه دلوقتي '+money(bal)+' والفاتورة هتزوده '+money(extra)+' فيبقى '+money(after)+'.\n\nتعدّي الحد وتحفظ الفاتورة؟ (هيتسجل في السجل إن المالك عدّى)')){document.getElementById('fm').innerHTML='<div class="msg err">الفاتورة ما اتحفظتش — العميل عدّى حد الائتمان.</div>';return;}
+ window.__creditOverride={lim:lim,bal:bal,extra:extra,after:after};
  }
  }
  }
@@ -1476,6 +1493,8 @@ async function saleNew(preset,src){ if(!can('sale.create')){permDeny();return;}
  const {error:edlv}=await sb.from('pest_invoices').update({delivered:true}).eq('id',inv.id);
  if(edlv){document.getElementById('save').disabled=false;document.getElementById('fm').innerHTML='<div class="msg err">الفاتورة اتسجلت معلقة، التسليم ما اتسجلش: '+esc(edlv.message)+'</div>';return;}
  if(ptype==='credit'&&paid>0)await sb.from('pest_payments').insert({customer_id:cid,amount:paid,method:pmethod,created_by:me.id,invoice_id:inv.id});
+ if(window.__creditOverride){const __o=window.__creditOverride;window.__creditOverride=null;try{await auditLog('credit_override',inv.id,{customer:cid,customer_name:((customers||[]).find(c=>c.id===cid)||{}).name||'',limit:__o.lim,balance_before:__o.bal,extra:__o.extra,after:__o.after,invoice_no:inv.invoice_no,by:(profile.display_name||'')});}catch(e){}}
+ try{const __d=document.getElementById('f-due');if(__d&&__d.value&&ptype==='credit'){await sb.from('settings').upsert({key:'due:'+inv.id,value:__d.value,note:'تاريخ استحقاق فاتورة'},{onConflict:'key'});}}catch(e){}
  document.getElementById('save').disabled=false;
  if(e2){document.getElementById('fm').innerHTML='<div class="msg err">اتسجلت بدون أصناف، كلم الإدارة.</div>';return;}
  if(window.__ord){await sb.from('pest_orders').update({status:'done',invoice_id:inv.id}).eq('id',window.__ord);window.__ord=null;}
@@ -1661,6 +1680,7 @@ async function collect(back){ if(!can('collect.payment')){permDeny();return;}
  <select id="c-c">${(bals||[]).map(c=>`<option value="${c.customer_id}">${esc(c.name)} — متبقي ${fmt(c.balance)}</option>`).join('')}</select>
  <label>الفلوس اللي قبضتها</label>
  <input id="c-a" type="number" min="0" step="0.5" inputmode="decimal" placeholder="المبلغ">
+ ${profile.role==='owner'?'<label style="display:flex;align-items:center;gap:8px;font-weight:700;margin-top:6px"><input type="checkbox" id="c-adv" style="width:20px;height:20px"> دفعة مقدمة (أكبر من المستحق)</label>':''}
  <label>طريقة الدفع</label>
  <div class="pays" id="c-pays"><button class="sel" data-v="cash">💵 كاش</button><button data-v="wallet">📱 محفظة</button><button data-v="instapay">🏦 انستاباي</button></div>
  <div id="cm"></div>
@@ -1671,7 +1691,17 @@ async function collect(back){ if(!can('collect.payment')){permDeny();return;}
  document.getElementById('c-s').onclick=async()=>{
  const amt=+document.getElementById('c-a').value||0;
  if(amt<=0){document.getElementById('cm').innerHTML='<div class="msg err">اكتب المبلغ.</div>';return;}
- const {error}=await sb.from('pest_payments').insert({customer_id:document.getElementById('c-c').value,amount:amt,method:document.querySelector('#c-pays .sel').dataset.v,created_by:me.id});
+ const __cid0=document.getElementById('c-c').value;
+ const __row0=(bals||[]).find(x=>x.customer_id===__cid0)||{};
+ const __due=+((__row0.balance)||0);
+ const __advEl=document.getElementById('c-adv');
+ const __adv=!!(__advEl&&__advEl.checked);
+ if(amt>__due+0.001&&!__adv){
+  document.getElementById('cm').innerHTML='<div class="msg err">المبلغ أكبر من المستحق على العميل ('+money(__due)+'). عدّل المبلغ'+(profile.role==='owner'?'، أو علّم «دفعة مقدمة» لو العميل بيدفع زيادة على حسابه.':'')+'.</div>';
+  return;
+ }
+ if(__adv){try{await auditLog('advance_payment',null,{customer:__cid0,customer_name:(__row0.name||''),amount:amt,balance:__due,by:(profile.display_name||'')});}catch(e){}}
+ const {error}=await sb.from('pest_payments').insert({customer_id:__cid0,amount:amt,method:document.querySelector('#c-pays .sel').dataset.v,created_by:me.id,note:__adv?'advance':null});
  document.getElementById('cm').innerHTML=error?'<div class="msg err">ما اتسجلش: '+esc(error.message)+'</div>':'<div class="msg ok">اتسجل تحصيل '+money(amt)+' ✅<div style="margin-top:8px"><button id="rcpt" style="background:var(--card);color:var(--g);border:1.5px solid var(--g);border-radius:12px;padding:10px 14px;font-family:inherit;font-size:15px;font-weight:800;cursor:pointer">🧾 إيصال تحصيل</button></div></div>';
  if(!error){document.getElementById('rcpt').onclick=async()=>{
  const cid=document.getElementById('c-c').value;
@@ -2955,7 +2985,7 @@ async function pricesPage(back){
  const visible=()=>{const t=term.trim();return list.filter(r=>r.card===curCard&&(mode==='all'||!(r.price>0))&&(!t||r.name.includes(t)));};
  const rowHtml=r=>{const d=dOf(r.id);const val=r.qty*(d.sell||0);
   return `<div class="prow2" data-id="${r.id}" style="display:flex;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)">
- <div style="flex:1;min-width:0"><b style="display:block;font-size:15px">${esc(r.name)}</b><div class="cph">${r.pack?'الكرتونة '+fmt(r.pack)+' · ':''}الرصيد ${fmt(r.qty)} عبوة</div></div>
+ <div style="flex:1;min-width:0"><b style="display:block;font-size:15px">${esc(r.name)}${(canCost&&d.buy>0&&d.sell>0&&d.sell<d.buy)?' <span style="color:var(--redInk);font-size:11px;font-weight:800">⚠ أقل من التكلفة</span>':''}</b><div class="cph">${r.pack?'الكرتونة '+fmt(r.pack)+' · ':''}الرصيد ${fmt(r.qty)} عبوة</div></div>
  ${canCost?`<div style="flex:0 0 74px;text-align:center"><span class="small">شراء</span><input class="ib" data-id="${r.id}" type="number" min="0" step="0.25" inputmode="decimal" value="${d.buy!=null?d.buy:''}" placeholder="—" style="width:100%;padding:8px 4px"></div>`:''}
  <div style="flex:0 0 84px;text-align:center"><span class="small">بيع</span><input class="is" data-id="${r.id}" type="number" min="0" step="0.5" inputmode="decimal" value="${d.sell>0?d.sell:''}" placeholder="—" style="width:100%;padding:8px 4px"></div>
  <div style="flex:0 0 68px;text-align:left"><span class="small">القيمة</span><b class="pv">${fmt(val)}</b></div>
@@ -2974,7 +3004,8 @@ async function pricesPage(back){
   host.querySelectorAll('.prow2').forEach(wireRow);
   const noPrice=list.filter(r=>r.card===curCard&&!(r.price>0)).length;
   const cname=(CARD_TABS.find(c=>c[0]===curCard)||['',''])[1];
-  cntEl.textContent=`${cname}: ${fmt(rows.length)} صنف · معروض ${fmt(slice.length)} · ${fmt(noPrice)} من غير سعر بيع`;
+  const lowCnt=list.filter(r=>r.card===curCard&&r.buy>0&&r.price>0&&r.price<r.buy).length;
+  cntEl.textContent=`${cname}: ${fmt(rows.length)} صنف · معروض ${fmt(slice.length)} · ${fmt(noPrice)} من غير سعر بيع`+(lowCnt?` · ⚠ ${fmt(lowCnt)} سعر أقل من التكلفة`:'');
   updSave();
  };
  document.querySelectorAll('#ctabs .tab').forEach(b=>b.onclick=()=>{curCard=b.dataset.c;document.querySelectorAll('#ctabs .tab').forEach(x=>x.classList.toggle('sel',x===b));shown=PAGE;draw();});
