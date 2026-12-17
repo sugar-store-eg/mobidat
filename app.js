@@ -2966,8 +2966,13 @@ async function pricesPage(back){
   const ch=changed();if(!ch.length)return;
   saveBtn.disabled=true;saveBtn.textContent='بيحفظ…';
   const now=new Date().toISOString();
-  const ups=ch.filter(c=>c.sellCh).map(c=>({id:c.id,price:c.sell,price_manual:true,price_changed_at:now}));
-  if(ups.length){const {error}=await sb.from('pest_products').upsert(ups,{onConflict:'id'});if(error){smsg.innerHTML='<span style="color:var(--redInk)">ما اتحفظش: '+esc(error.message)+'</span>';updSave();return;}}
+  const sellCh=ch.filter(c=>c.sellCh);let err=null;
+  for(let i=0;i<sellCh.length;i+=8){
+   const batch=sellCh.slice(i,i+8);
+   const res=await Promise.all(batch.map(c=>sb.from('pest_products').update({price:c.sell,price_manual:true,price_changed_at:now}).eq('id',c.id)));
+   const bad=res.find(r=>r&&r.error);if(bad){err=bad.error;break;}
+  }
+  if(err){smsg.innerHTML='<span style="color:var(--redInk)">ما اتحفظش: '+esc(err.message)+'</span>';updSave();return;}
   const buys=ch.filter(c=>c.buyCh).map(c=>({product_id:c.id,buy_price:c.buy,updated_at:now}));
   if(buys.length){const {error}=await sb.from('pest_product_costs').upsert(buys,{onConflict:'product_id'});if(error){smsg.innerHTML='<span style="color:var(--redInk)">أسعار الشراء ما اتحفظتش: '+esc(error.message)+'</span>';updSave();return;}}
   try{await sb.from('pest_audit_log').insert(ch.map(c=>({action:'price_change',actor:(me&&me.id)||null,actor_name:(profile&&profile.display_name)||'',details:{product_id:c.id,product:c.name,old_price:c.old.price,new_price:c.sellCh?c.sell:c.old.price,old_buy:c.old.buy,new_buy:c.buyCh?c.buy:c.old.buy,from:'prices'}})));}catch(e){}
