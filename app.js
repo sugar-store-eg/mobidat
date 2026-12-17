@@ -3513,6 +3513,17 @@ async function invoiceDetail(invId,back){
  invoiceDetail(invId,back);
  }));
  }
+ if(profile.role==='owner'&&inv.delivered&&!inv.canceled)acts.appendChild(homeBtn('🗑','إلغاء وترجيع البضاعة','للمالك بس — البضاعة ترجع للمصدر',async()=>{
+ let paid=0;
+ try{const {data:ps}=await sb.from('pest_payments').select('amount').eq('invoice_id',inv.id);paid=(ps||[]).reduce((a,x)=>a+(+x.amount||0),0);}catch(e){}
+ const src=(inv.truck_id==='0bd937b9-f309-42e6-ba1e-e5185046f1bc')?'المخزن':((inv.pest_trucks&&inv.pest_trucks.name)||'العربية');
+ const reason=(prompt('هتلغي فاتورة رقم '+inv.invoice_no+' وترجّع البضاعة لـ '+src+'، والفاتورة هتفضل في السجلات كملغية.\n'+(paid>0.001?('عليها تحصيل '+money(paid)+' — التحصيل هيفضل مسجل ومحتاج يتظبط لوحده.\n'):'')+'\nاكتب سبب الإلغاء:')||'').trim();
+ if(!reason){alert('لازم تكتب سبب الإلغاء.');return;}
+ const {data,error}=await sb.rpc('pest_cancel_invoice',{p_invoice:inv.id,p_reason:reason});
+ if(error){alert('ما اتلغتش: '+error.message);return;}
+ try{const __u=(await roleUids('owner')).concat(await truckRepUids(inv.truck_id));await notify(__u,'invoice_cancel','فاتورة اتلغت واترجعت رقم '+inv.invoice_no,'بقيمة '+money(inv.total)+' · '+reason+' · '+(profile.display_name||''),inv.id,null);}catch(e){}
+ invoiceDetail(invId,back);
+ }));
  if(canCredit)acts.appendChild(homeBtn('↩️','إشعار دائن / مرتجع','تصحيح بعد التسليم برقم مسلسل',()=>creditNew(inv,its||[],()=>invoiceDetail(invId,back))));
 }
 
