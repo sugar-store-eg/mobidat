@@ -1306,7 +1306,18 @@ async function saleNew(preset,src){ if(!can('sale.create')){permDeny();return;}
  const NEEDSRC=!DIRECT&&!SRC;
  navEnter('saleNew',()=>saleNew(preset));
 
- const {data:__stk}=DIRECT?await sb.from('pest_v_warehouse_stock').select('product_id,qty'):await sb.from('pest_v_truck_stock').select('product_id,qty').eq('truck_id',SRC);
+ const {data:__stk}=DIRECT?await sb.from('pest_v_warehouse_stock').select('product_id,qty'):(SRC?await sb.from('pest_v_truck_stock').select('product_id,qty').eq('truck_id',SRC):{data:[]});
+ const SRCTOT={}; let WHTOT=null;
+ if(NEEDSRC){
+  try{
+   const whs=await sb.from('pest_v_warehouse_stock').select('qty');
+   WHTOT=(whs.data||[]).reduce((a,r)=>a+(+r.qty||0),0);
+   for(const t of (trucks||[]).filter(x=>x.active!==false&&x.id!==DIRECT_TRUCK)){
+    const r=await sb.from('pest_v_truck_stock').select('qty').eq('truck_id',t.id);
+    SRCTOT[t.id]=(r.data||[]).reduce((a,x)=>a+(+x.qty||0),0);
+   }
+  }catch(e){}
+ }
  const HAVE={};(__stk||[]).forEach(r=>{HAVE[r.product_id]=+r.qty||0;});
  const AVAILP=products.filter(p=>(HAVE[p.id]||0)>0.0001);
  shell('المندوب',`<button class="back" id="bk">→ رجوع</button>
@@ -1315,8 +1326,8 @@ async function saleNew(preset,src){ if(!can('sale.create')){permDeny();return;}
   <div style="font-weight:800;margin-bottom:4px">هتبيع منين؟</div>
   <div class="small" style="margin-bottom:8px">اختار العربية اللي هتبيع منها، أو بيع مباشر من المخزن.</div>
   <div style="display:flex;flex-wrap:wrap;gap:8px">
-   ${(trucks||[]).filter(t=>t.active!==false&&t.id!==DIRECT_TRUCK).map(t=>`<button type="button" class="big" data-src="${t.id}" style="flex:1;min-width:150px;justify-content:center">🚚 ${esc(t.name)}</button>`).join('')}
-   <button type="button" class="big go" data-src="direct" style="flex:1;min-width:150px;justify-content:center">🏬 بيع مباشر من المخزن</button>
+   ${(trucks||[]).filter(t=>t.active!==false&&t.id!==DIRECT_TRUCK).map(t=>`<button type="button" class="big" data-src="${t.id}" style="flex:1;min-width:150px;justify-content:center;flex-direction:column;gap:2px"><span>🚚 ${esc(t.name)}</span><span class="small" style="font-weight:700">${SRCTOT[t.id]!=null?fmt(SRCTOT[t.id])+' عبوة':'—'}</span></button>`).join('')}
+   <button type="button" class="big go" data-src="direct" style="flex:1;min-width:150px;justify-content:center;flex-direction:column;gap:2px"><span>🏬 المخزن الرئيسي</span><span class="small" style="font-weight:700">${WHTOT!=null?fmt(WHTOT)+' عبوة':'—'}</span></button>
   </div></div>`:''}
  <div class="sale-cols">
  <div class="sale-cust">
@@ -1557,7 +1568,7 @@ async function saleNew(preset,src){ if(!can('sale.create')){permDeny();return;}
  if(e2){document.getElementById('fm').innerHTML='<div class="msg err">اتسجلت بدون أصناف، كلم الإدارة.</div>';return;}
  if(window.__ord){await sb.from('pest_orders').update({status:'done',invoice_id:inv.id}).eq('id',window.__ord);window.__ord=null;}
  const dev=rows.filter(r=>Math.abs(r.unit_price-effPrice(r.product_id))>0.001).map(r=>({product:(products.find(x=>x.id===r.product_id)||{}).name||'',base:effPrice(r.product_id),sold:r.unit_price,qty:r.qty}));
- try{ if(dev.length)await auditLog('invoice_price',inv.id,{invoice_no:inv.invoice_no,truck:SRC,customer:cid,lines:dev}); }catch(e){}
+ try{ if(dev.length)await auditLog('invoice_price',inv.id,{invoice_no:inv.invoice_no,truck:SRC,truck_name:SRCNAME,customer:cid,lines:dev}); }catch(e){}
  try{
  await notify(await roleUids('owner'),'invoice_new','فاتورة جديدة رقم '+inv.invoice_no,(profile.display_name||'مندوب')+' · '+money(total)+(dev.length?' · '+dev.length+' صنف بسعر مختلف عن المتفق':''),inv.id,null);
  if(!DIRECT)await notifyLowStock(SRC,(trucks.find(t=>t.id===SRC)||{}).name,rows.map(r=>r.product_id));
