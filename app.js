@@ -3542,7 +3542,15 @@ async function invoiceDetail(invId,back){
  <h2>فاتورة رقم ${inv.invoice_no} ${badge}</h2>
  <p class="small">${esc(inv.pest_customers?inv.pest_customers.name:'')} · ${esc(inv.pest_trucks?inv.pest_trucks.name:'')} · ${fmtDT(inv.created_at)}</p>
  <table><tr><th>الصنف</th><th>الكمية</th><th>السعر</th><th>القيمة</th></tr>
- ${(its||[]).map(x=>`<tr><td>${esc(x.pest_products?x.pest_products.name:'')}</td><td>${fmt(x.qty)} ${esc(x.pest_products?x.pest_products.unit:'')}</td><td>${fmt(x.unit_price)}</td><td><b>${fmt(x.qty*x.unit_price)}</b></td></tr>`).join('')}
+ ${(()=>{const isF=x=>((x.pest_products&&x.pest_products.card)==='fertilizer');
+  const line=x=>`<tr><td>${esc(x.pest_products?x.pest_products.name:'')}</td><td>${fmt(x.qty)} ${esc(x.pest_products?x.pest_products.unit:'')}</td><td>${fmt(x.unit_price)}</td><td><b>${fmt(x.qty*x.unit_price)}</b></td></tr>`;
+  const sumOf=a=>a.reduce((t,x)=>t+(+x.qty||0)*(+x.unit_price||0),0);
+  const pIt=(its||[]).filter(x=>!isF(x)), fIt=(its||[]).filter(isF);
+  const sec=t=>`<tr><td colspan="4" style="background:var(--gl);font-weight:800">${t}</td></tr>`;
+  const sub=(t,v)=>`<tr><td colspan="3" style="font-weight:800">مجموع ${t}</td><td style="font-weight:800">${fmt(v)}</td></tr>`;
+  return (pIt.length?sec('🧪 مبيدات')+pIt.map(line).join('')+sub('المبيدات',sumOf(pIt)):'')
+   +(fIt.length?sec('🌱 مخصبات')+fIt.map(line).join('')+sub('المخصبات',sumOf(fIt)):'');
+ })()}
  </table>
  <p style="font-weight:800;margin-top:8px">الإجمالي: ${money(inv.total)} · اتدفع: ${money(pd)} (${PAY[inv.pay_method]||'كاش'})${rm>0.001?' · الباقي: <b style="color:#c00">'+money(rm)+'</b>':''}</p>
  ${cred>0?`<p class="small" style="color:var(--redInk);font-weight:700">↩️ إشعارات دائن عليها: ${money(cred)} (${crs.map(c=>'رقم '+c.credit_no).join('، ')})</p>`:''}
