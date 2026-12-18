@@ -1303,13 +1303,21 @@ async function saleNew(preset,src){ if(!can('sale.create')){permDeny();return;}
  const DIRECT_TRUCK='0bd937b9-f309-42e6-ba1e-e5185046f1bc';
  const SRC=DIRECT?DIRECT_TRUCK:((src&&src.truck_id)?src.truck_id:profile.truck_id);
  const SRCNAME=DIRECT?'المخزن الرئيسي':(((trucks||[]).find(t=>t.id===SRC)||{}).name||'عربية');
+ const NEEDSRC=!DIRECT&&!SRC;
  navEnter('saleNew',()=>saleNew(preset));
 
  const {data:__stk}=DIRECT?await sb.from('pest_v_warehouse_stock').select('product_id,qty'):await sb.from('pest_v_truck_stock').select('product_id,qty').eq('truck_id',SRC);
  const HAVE={};(__stk||[]).forEach(r=>{HAVE[r.product_id]=+r.qty||0;});
  const AVAILP=products.filter(p=>(HAVE[p.id]||0)>0.0001);
  shell('المندوب',`<button class="back" id="bk">→ رجوع</button>
- <div class="card"><h2>فاتورة بيع</h2><div class="small" style="margin:-4px 0 8px">مصدر البضاعة: <b>${esc(SRCNAME)}</b></div>
+ <div class="card"><h2>فاتورة بيع</h2><div class="small" style="margin:-4px 0 8px">مصدر البضاعة: <b>${NEEDSRC?'لسه مختارش':esc(SRCNAME)}</b></div>
+ ${NEEDSRC?`<div style="border:1.5px dashed var(--line,#d8dee9);border-radius:14px;padding:12px;margin-bottom:12px">
+  <div style="font-weight:800;margin-bottom:4px">هتبيع منين؟</div>
+  <div class="small" style="margin-bottom:8px">اختار العربية اللي هتبيع منها، أو بيع مباشر من المخزن.</div>
+  <div style="display:flex;flex-wrap:wrap;gap:8px">
+   ${(trucks||[]).filter(t=>t.active!==false&&t.id!==DIRECT_TRUCK).map(t=>`<button type="button" class="big" data-src="${t.id}" style="flex:1;min-width:150px;justify-content:center">🚚 ${esc(t.name)}</button>`).join('')}
+   <button type="button" class="big go" data-src="direct" style="flex:1;min-width:150px;justify-content:center">🏬 بيع مباشر من المخزن</button>
+  </div></div>`:''}
  <div class="sale-cols">
  <div class="sale-cust">
  <label>العميل</label>
@@ -1339,6 +1347,7 @@ async function saleNew(preset,src){ if(!can('sale.create')){permDeny();return;}
  </div>
  </div>`);
  document.getElementById('bk').onclick=()=>{ if(profile.role==='owner'||profile.role==='storekeeper')navBack(); else salesHome(); };
+ document.querySelectorAll('[data-src]').forEach(b=>b.onclick=()=>{const v=b.dataset.src;if(v==='direct')saleNew(null,{direct:true});else saleNew(null,{truck_id:v});});
  const items=document.getElementById('items');
  const copts=customers.map(c=>({v:c.id,label:c.name,sub:c.phone||''}));
  const custHidden=document.getElementById('f-cust');
@@ -1469,7 +1478,7 @@ async function saleNew(preset,src){ if(!can('sale.create')){permDeny();return;}
  }
  document.getElementById('add-it').onclick=()=>{if(addItem()===false){const f=document.getElementById('fm');if(f)f.innerHTML='<div class="msg ok">كل اللي '+(DIRECT?'في المخزن':'على العربية')+' اتضاف للفاتورة دي.</div>';}};
  if(addItem()===false){
- items.innerHTML='<div class="msg ok" style="text-align:center;line-height:1.7">'+(SRC?'العربية لسه فاضية<br><span class="small">مفيش أي صنف محمّل على العربية دي. كلم المخزن يحمّل العربية الأول.</span>':'المخزن مفيهوش رصيد<br><span class="small">مفيش أي صنف عليه رصيد في المخزن.</span>')+'</div>';
+ items.innerHTML='<div class="msg ok" style="text-align:center;line-height:1.7">'+(NEEDSRC?'اختار العربية أو المخزن من فوق الأول.':(DIRECT?'المخزن مفيهوش رصيد<br><span class="small">مفيش أي صنف عليه رصيد في المخزن.</span>':'مفيش أصناف متحمّلة على العربية دي<br><span class="small">مفيش أي صنف محمّل على العربية دي. كلم المخزن يحمّل العربية الأول.</span>'))+'</div>';
  document.getElementById('add-it').style.display='none';
  }
  if(preset&&(preset.orderId||(preset.items&&preset.items.length))){
