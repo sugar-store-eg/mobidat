@@ -1450,14 +1450,18 @@ async function saleNew(preset,src){ if(!can('sale.create')){permDeny();return;}
  if(av<=0){stkLine.innerHTML='<b style="color:#c00">غير متاح '+(DIRECT?'في المخزن':'على العربية')+(HAVE[pd.value]?' — كله محجوز في الفاتورة دي':'')+'</b>';stkLine.style.color='#c00';}
  else{stkLine.textContent='المتاح '+(DIRECT?'في المخزن':'على العربية')+': '+fmt(av)+' '+((products.find(p=>p.id===pd.value)||{}).unit||'');stkLine.style.color='';}
  return av;};
- const cap=()=>{const av=avail();if(av<0){updStk();return;}
-  const n=packOf();let c=Math.max(0,Math.floor(+ct.value||0)), u=Math.max(0,+un.value||0);
-  if(c*n+u>av){ if(u>=av){u=Math.floor(av);c=0;} else {c=n>0?Math.floor((av-u)/n):0;} }
-  ct.value=c; un.value=u; sync(); updStk();};
+ const cap=()=>{const av=avail();const tot=+q.value||0;
+  if(av>=0&&tot>av+0.0001){
+   const n=packOf(),c=Math.max(0,Math.floor(+ct.value||0)),u=Math.max(0,+un.value||0);
+   const maxC=n>0?Math.floor(av/n):0, maxU=n>0?(av-maxC*n):av;
+   stkLine.innerHTML='<b style="color:#c00">طلبت '+fmt(tot)+' '+(DIRECT?'· المتاح في المخزن ':'· المتاح على العربية ')+fmt(av)+' — ناقص '+fmt(tot-av)+'</b>'+(n>0?'<div style="color:#c00">أقصى حاجة: '+fmt(maxC)+' كرتونة'+(maxU>0?' + '+fmt(maxU)+' عبوة':'')+'</div>':'');
+   stkLine.style.color='#c00';
+  } else { updStk(); }
+  return av;};
  const pk=picker(pd,opts,o=>{setBase(effPrice(o.v));un.value=Math.max(0,+un.value||0);ct.value=0;sync();place(d);updStk();cap();updPack();calc();},'اختار الصنف','product');
  d.querySelector('.pk-host').appendChild(pk); pk.refresh();
- d.querySelector('.mn').onclick=()=>{un.value=Math.max(0,(+un.value||0)-1);sync();updStk();updPack();calc();};
- d.querySelector('.pl').onclick=()=>{un.value=Math.max(0,+un.value||0)+1;cap();updPack();calc();};
+ d.querySelector('.mn').onclick=()=>{un.value=Math.max(0,(+un.value||0)-1);sync();cap();updPack();calc();};
+ d.querySelector('.pl').onclick=()=>{un.value=Math.max(0,+un.value||0)+1;sync();cap();updPack();calc();};
  un.oninput=()=>{sync();cap();updPack();calc();};
  ct.oninput=()=>{sync();cap();updPack();calc();};
  d.querySelector('.del').onclick=()=>{d.remove();calc();};
@@ -1525,7 +1529,7 @@ async function saleNew(preset,src){ if(!can('sale.create')){permDeny();return;}
  const have={};(stk||[]).forEach(r=>{have[r.product_id]=+r.qty||0;});
  const short=agg.filter(r=>(have[r.product_id]||0)+0.001<r.qty);
  if(short.length){
- const lines=short.map(r=>'• '+((products.find(p=>p.id===r.product_id)||{}).name||'')+': '+(DIRECT?'في المخزن ':'على العربية ')+fmt(have[r.product_id]||0)+' والمطلوب '+fmt(r.qty));
+ const lines=short.map(r=>{const nm=((products.find(p=>p.id===r.product_id)||{}).name||'');const av=fmt(have[r.product_id]||0);const pk=+((products.find(p=>p.id===r.product_id)||{}).pack_qty)||0;return '• '+nm+': طلبت '+fmt(r.qty)+' · '+(DIRECT?'المتاح في المخزن ':'المتاح على العربية ')+av+' — ناقص '+fmt(r.qty-(have[r.product_id]||0))+(pk>0?' (الكرتونة = '+fmt(pk)+')':'');});
  document.getElementById('fm').innerHTML='<div class="msg err">مش هينفع البيع، الكمية أكتر من اللي '+(DIRECT?'في المخزن':'على العربية')+':<br>'+lines.join('<br>')+'<br>'+(SRC?'حمّل العربية من المخزن الأول.':'راجع رصيد المخزن.')+'</div>';
  document.getElementById('save').disabled=false;return;
  }
