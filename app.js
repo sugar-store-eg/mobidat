@@ -1433,8 +1433,14 @@ async function saleNew(preset,src){ if(!can('sale.create')){permDeny();return;}
   const f=document.getElementById('fm');if(f)f.innerHTML='<div class="msg ok">'+msg+'</div>';};
  const addFromGrid=pid=>{
   const pname=((PMAP.get(pid)||{}).name)||'الصنف';
-  const ex=[...items.querySelectorAll('.item')].find(d=>d.querySelector('.pd').value===pid);
+  const all=[...items.querySelectorAll('.item')];
+  const ex=all.find(d=>d.querySelector('.pd').value===pid&&(+d.querySelector('.q').value||0)>0);
   if(ex){const u=ex.querySelector('.un');u.value=Math.max(0,+u.value||0)+1;u.dispatchEvent(new Event('input',{bubbles:true}));flashItem(ex,'اتضاف ✓ '+esc(pname));return;}
+  const empties=all.filter(d=>(+d.querySelector('.q').value||0)===0);
+  if(all.length===1&&empties.length===1){
+   const d=empties[0],wr=d.querySelector('.pk-host .pkrow');
+   if(wr&&wr.addOption){wr.addOption({v:pid,label:pname,sub:'متاح '+fmt(HAVE[pid]||0)});const u=d.querySelector('.un');u.value=1;u.dispatchEvent(new Event('input',{bubbles:true}));flashItem(d,'اتضاف ✓ '+esc(pname));return;}
+  }
   const made=addItem(pid);
   if(made===false){const f=document.getElementById('fm');if(f)f.innerHTML='<div class="msg ok">الصنف ده كله في الفاتورة خلاص.</div>';}
   else flashItem(made,'اتضاف ✓ '+esc(pname));
@@ -1489,6 +1495,7 @@ async function saleNew(preset,src){ if(!can('sale.create')){permDeny();return;}
  if(pid){pd.value=pid;setBase(effPrice(pid));}
  else if(opts.length){pd.value=opts[0].v;setBase(effPrice(opts[0].v));}
  if(pqty){un.value=pqty;q.value=pqty;}
+ else if(pid){un.value=1;}
  const stkLine=document.createElement('div'); stkLine.className='cph'; stkLine.style.marginTop='6px';
  d.appendChild(stkLine);
  const packLine=document.createElement('div'); packLine.className='cph pk-pack'; packLine.style.marginTop='4px';
