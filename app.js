@@ -1339,8 +1339,8 @@ async function saleNew(preset,src){ if(!can('sale.create')){permDeny();return;}
  <div class="sale-items">
  <label style="margin-top:14px">الأصناف</label>
  <div id="items">
- <div class="isec"><div class="isech" style="display:flex;justify-content:space-between;align-items:center;background:var(--gl);border-radius:12px;padding:9px 12px;margin-bottom:8px;font-weight:800"><span>🧪 مبيدات</span><span id="sum-pest" style="font-size:14px">0 ج.م</span></div><div id="items-pest"></div></div>
- <div class="isec"><div class="isech" style="display:flex;justify-content:space-between;align-items:center;background:var(--gl);border-radius:12px;padding:9px 12px;margin:14px 0 8px;font-weight:800"><span>🌱 مخصبات</span><span id="sum-fert" style="font-size:14px">0 ج.م</span></div><div id="items-fert"></div></div>
+ <div class="isec"><div class="isech" style="display:flex;justify-content:space-between;align-items:center;background:var(--gl);border-radius:12px;padding:9px 12px;margin-bottom:8px;font-weight:800"><span>🧪 مبيدات</span><span id="sum-pest" style="font-size:14px">0 ج.م</span></div><div class="pgrid" id="pick-pest"></div><div id="items-pest"></div></div>
+ <div class="isec"><div class="isech" style="display:flex;justify-content:space-between;align-items:center;background:var(--gl);border-radius:12px;padding:9px 12px;margin:14px 0 8px;font-weight:800"><span>🌱 مخصبات</span><span id="sum-fert" style="font-size:14px">0 ج.م</span></div><div class="pgrid" id="pick-fert"></div><div id="items-fert"></div></div>
  </div>
  <button class="big" id="add-it" style="padding:12px;font-size:15px;justify-content:center">+ صنف تاني</button>
  </div>
@@ -1359,6 +1359,7 @@ async function saleNew(preset,src){ if(!can('sale.create')){permDeny();return;}
  </div>`);
  document.getElementById('bk').onclick=()=>{ if(profile.role==='owner'||profile.role==='storekeeper')navBack(); else salesHome(); };
  document.querySelectorAll('[data-src]').forEach(b=>b.onclick=()=>{const v=b.dataset.src;if(v==='direct')saleNew(null,{direct:true});else saleNew(null,{truck_id:v});});
+ ['pick-pest','pick-fert'].forEach(id=>{const h=document.getElementById(id);if(h)h.onclick=e=>{const b=e.target.closest('[data-pid]');if(b)addFromGrid(b.dataset.pid);};});
  const items=document.getElementById('items');
  const copts=customers.map(c=>({v:c.id,label:c.name,sub:c.phone||''}));
  const custHidden=document.getElementById('f-cust');
@@ -1407,6 +1408,24 @@ async function saleNew(preset,src){ if(!can('sale.create')){permDeny();return;}
  };
  }
  const secOf=pid=>{const p=products.find(x=>x.id===pid)||{};return (p.card==='fertilizer')?'items-fert':'items-pest';};
+ const usedAll=id=>{let t=0;items.querySelectorAll('.item').forEach(x=>{if(x.querySelector('.pd').value===id)t+=(+x.querySelector('.q').value||0);});return t;};
+ if(!document.getElementById('pgrid-css')){const st=document.createElement('style');st.id='pgrid-css';st.textContent='.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(102px,1fr));gap:8px;max-height:235px;overflow:auto;padding:4px 2px 10px}.pico{display:flex;flex-direction:column;align-items:center;gap:4px;border:1.5px solid #e2e8f0;background:#fff;border-radius:14px;padding:8px 6px;font-family:inherit;cursor:pointer}.pico:active{background:#eef7f5}.pico-i{width:34px;height:34px;border-radius:50%;background:#e8f4f1;color:#0b4a45;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:16px}.pico-n{font-size:11.5px;font-weight:700;text-align:center;line-height:1.25;max-height:29px;overflow:hidden}.pico-q{font-size:11px;color:#0a7a4a;font-weight:800}';document.head.appendChild(st);}
+ const drawPicks=()=>{
+  const mk=(hostId,list)=>{
+   const host=document.getElementById(hostId); if(!host)return;
+   if(!list.length){host.innerHTML='<div class="small" style="padding:6px 2px">مفيش أصناف متاحة هنا.</div>';return;}
+   host.innerHTML=list.map(p=>{const av=(HAVE[p.id]||0)-usedAll(p.id);
+    return `<button type="button" class="pico" data-pid="${p.id}"><span class="pico-i">${esc(String(p.name||'؟').trim().slice(0,1))}</span><span class="pico-n">${esc(p.name)}</span><span class="pico-q">${fmt(av>0?av:0)}</span></button>`;}).join('');
+  };
+  const live=AVAILP.filter(p=>(HAVE[p.id]||0)-usedAll(p.id)>0.0001);
+  mk('pick-pest',live.filter(p=>p.card!=='fertilizer'));
+  mk('pick-fert',live.filter(p=>p.card==='fertilizer'));
+ };
+ const addFromGrid=pid=>{
+  const ex=[...items.querySelectorAll('.item')].find(d=>d.querySelector('.pd').value===pid);
+  if(ex){const u=ex.querySelector('.un');u.value=Math.max(0,+u.value||0)+1;u.dispatchEvent(new Event('input',{bubbles:true}));try{ex.scrollIntoView({block:'nearest'});}catch(e){}return;}
+  if(addItem(pid)===false){const f=document.getElementById('fm');if(f)f.innerHTML='<div class="msg ok">الصنف ده كله في الفاتورة خلاص.</div>';}
+ };
  const place=d=>{const host=document.getElementById(secOf(d.querySelector('.pd').value))||items;if(d.parentNode!==host)host.appendChild(d);};
  function addItem(pid,pqty){
  const usedQ=id=>{let t=0;items.querySelectorAll('.item').forEach(x=>{if(x.querySelector('.pd').value===id)t+=(+x.querySelector('.q').value||0);});return t;};
@@ -1418,13 +1437,13 @@ async function saleNew(preset,src){ if(!can('sale.create')){permDeny();return;}
  <input type="hidden" class="pd"><div class="pk-host" style="flex:1"></div>
  <button class="del">مسح ✕</button></div>
  <div class="qty" style="margin-top:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center">
- <label class="ct-l" style="display:none;align-items:center;gap:6px"><span class="small">كراتين</span><input class="ct" type="number" min="0" step="1" value="0" inputmode="numeric" style="width:74px;text-align:center"></label>
+ <label class="ct-l" style="display:none;align-items:center;gap:6px"><span class="small">كراتين</span><input class="ct" type="number" min="0" step="1" placeholder="0" inputmode="numeric" style="width:74px;text-align:center"></label>
  <span class="ct-eq small" style="display:none;font-weight:700"></span>
  <span class="small" style="font-weight:700">عبوات</span>
- <button type="button" class="mn">−</button><input class="un" type="number" min="0" step="1" value="1" inputmode="numeric"><button type="button" class="pl">+</button>
+ <button type="button" class="mn">−</button><input class="un" type="number" min="0" step="1" placeholder="0" inputmode="numeric"><button type="button" class="pl">+</button>
 </div>
-<div class="qtline small" style="margin-top:6px;font-weight:800">الإجمالي: <b class="qtot">1</b> عبوة</div>
-<input class="q" type="hidden" value="1">
+<div class="qtline small" style="margin-top:6px;font-weight:800">الإجمالي: <b class="qtot">0</b> عبوة</div>
+<input class="q" type="hidden" value="0">
  <div class="prl" style="display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap">
  <span class="small">السعر (تقدر تغيّره)</span>
  <input class="prv" type="number" min="0" step="0.25" inputmode="decimal" style="width:96px;text-align:center">
@@ -1448,7 +1467,7 @@ async function saleNew(preset,src){ if(!can('sale.create')){permDeny();return;}
   if(v<b-0.001){bits.push('أقل');bhint.style.color='#c00';}
   else if(v>b+0.001){bits.push('أعلى');bhint.style.color='#0a7a4a';}
   bhint.textContent=bits.join(' · ');};
- const setBase=v=>{d.dataset.base=v;pr.value=v;prv.value=v;markBase();};
+ const setBase=v=>{d.dataset.base=v;pr.value=v;prv.value=(+v>0?v:'');markBase();};
  d.__setBase=setBase;
  const CANEDIT=CANPRICE||profile.role==='owner';
  if(!CANEDIT){prv.readOnly=true;prv.style.background='#eef2f7';prv.style.color='#334';prv.title='السعر محدد من المالك';}
@@ -1484,8 +1503,8 @@ async function saleNew(preset,src){ if(!can('sale.create')){permDeny();return;}
  d.querySelector('.pl').onclick=()=>{un.value=Math.max(0,+un.value||0)+1;sync();cap();updPack();calc();};
  un.oninput=()=>{sync();cap();updPack();calc();};
  ct.oninput=()=>{sync();cap();updPack();calc();};
- d.querySelector('.del').onclick=()=>{d.remove();calc();};
- sync(); place(d); updStk(); updPack(); calc(); return true;
+ d.querySelector('.del').onclick=()=>{d.remove();calc();drawPicks();};
+ sync(); sync(); place(d); updStk(); updPack(); calc(); drawPicks(); return true;
  }
  document.getElementById('add-it').onclick=()=>{if(addItem()===false){const f=document.getElementById('fm');if(f)f.innerHTML='<div class="msg ok">كل اللي '+(DIRECT?'في المخزن':'على العربية')+' اتضاف للفاتورة دي.</div>';}};
  if(addItem()===false){
@@ -1522,10 +1541,10 @@ async function saleNew(preset,src){ if(!can('sale.create')){permDeny();return;}
    const pids=[...new Set(rows.map(r=>r.product_id))];
    const {data:cs}=await sb.from('pest_product_costs').select('product_id,buy_price,avg_cost').in('product_id',pids);
    const cm={};(cs||[]).forEach(c=>{cm[c.product_id]=(c.avg_cost!=null&&+c.avg_cost>0)?+c.avg_cost:((c.buy_price!=null&&+c.buy_price>0)?+c.buy_price:null);});
-   const low=rows.filter(r=>cm[r.product_id]!=null&&(+r.unit_price)<cm[r.product_id]-0.001);
+   const low=rows.filter(r=>cm[r.product_id]!=null&&(+r.unit_price)>0.001&&(+r.unit_price)<cm[r.product_id]-0.001);
    if(low.length){
-    const txt=low.map(r=>'• '+((products.find(p=>p.id===r.product_id)||{}).name||'')+': البيع '+fmt(r.unit_price)+' والتكلفة '+fmt(cm[r.product_id])).join('\n');
-    if(!confirm('تنبيه: سعر البيع أقل من التكلفة في '+low.length+' صنف:\n'+txt+'\n\nأحفظ الفاتورة كده؟')){document.getElementById('fm').innerHTML='<div class="msg err">الفاتورة ما اتحفظتش — سعر البيع أقل من التكلفة.</div>';return;}
+    const txt=low.map(r=>'• '+((products.find(p=>p.id===r.product_id)||{}).name||'')+': البيع '+fmt(r.unit_price)+' والتكلفة '+fmt(cm[r.product_id])).join('<br>');
+    document.getElementById('fm').innerHTML='<div class="msg err">مش هينفع تحفظ — سعر البيع أقل من التكلفة:<br>'+txt+'</div>';return;
    }
   }catch(e){}
  }
