@@ -1512,12 +1512,12 @@ async function saleNew(preset,src){ if(!can('sale.create')){permDeny();return;}
   return av;};
  const pk=picker(pd,opts,o=>{setBase(effPrice(o.v));un.value=Math.max(0,+un.value||0);ct.value=0;sync();place(d);updStk();cap();updPack();calc();},'اختار الصنف','product');
  d.querySelector('.pk-host').appendChild(pk); pk.refresh();
- d.querySelector('.mn').onclick=()=>{un.value=Math.max(0,(+un.value||0)-1);sync();cap();updPack();calc();};
- d.querySelector('.pl').onclick=()=>{un.value=Math.max(0,+un.value||0)+1;sync();cap();updPack();calc();};
- un.oninput=()=>{sync();cap();updPack();calc();};
- ct.oninput=()=>{sync();cap();updPack();calc();};
+ d.querySelector('.mn').onclick=()=>{un.value=Math.max(0,(+un.value||0)-1);sync();cap();updPack();calc();refreshPicks();};
+ d.querySelector('.pl').onclick=()=>{un.value=Math.max(0,+un.value||0)+1;sync();cap();updPack();calc();refreshPicks();};
+ un.oninput=()=>{sync();cap();updPack();calc();refreshPicks();};
+ ct.oninput=()=>{sync();cap();updPack();calc();refreshPicks();};
  d.querySelector('.del').onclick=()=>{d.remove();calc();drawPicks();};
- sync(); sync(); place(d); updStk(); updPack(); calc(); refreshPicks(); return d;
+ sync(); sync(); place(d); updStk(); updPack(); calc(); drawPicks(); return d;
  }
  document.getElementById('add-it').onclick=()=>{if(addItem()===false){const f=document.getElementById('fm');if(f)f.innerHTML='<div class="msg ok">كل اللي '+(DIRECT?'في المخزن':'على العربية')+' اتضاف للفاتورة دي.</div>';}};
  if(addItem()===false){
