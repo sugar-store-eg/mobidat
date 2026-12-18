@@ -1531,6 +1531,11 @@ async function saleNew(preset,src){ if(!can('sale.create')){permDeny();return;}
  const rows=rawRows, agg=Object.values(merged);
  if(!rows.length||rows.some(r=>r.qty<=0)){document.getElementById('fm').innerHTML='<div class="msg err">راجع الكميات.</div>';return;}
  const total=rows.reduce((t,r)=>t+r.qty*r.unit_price,0);
+ if(total<=0.001){
+  if(profile.role!=='owner'){document.getElementById('fm').innerHTML='<div class="msg err">الأسعار مش متحددة — كلّم المالك يحدد سعر البيع الأول. مش هينفع تحفظ فاتورة بإجمالي صفر.</div>';return;}
+  if(!confirm('الإجمالي 0 ج.م — البضاعة هتخرج من غير فلوس.\n\nمتأكد إنك عايز تحفظ الفاتورة كده؟')){document.getElementById('fm').innerHTML='<div class="msg err">الفاتورة ما اتحفظتش (الإجمالي صفر).</div>';return;}
+  window.__zeroSale=true;
+ }
  let paid=+document.getElementById('f-paid').value||0;
  if(paid<0)paid=0;
  if(paid>total){document.getElementById('fm').innerHTML='<div class="msg err">المدفوع أكتر من الإجمالي.</div>';return;}
@@ -1588,6 +1593,7 @@ async function saleNew(preset,src){ if(!can('sale.create')){permDeny();return;}
  if(window.__ord){await sb.from('pest_orders').update({status:'done',invoice_id:inv.id}).eq('id',window.__ord);window.__ord=null;}
  const dev=rows.filter(r=>Math.abs(r.unit_price-effPrice(r.product_id))>0.001).map(r=>({product:(products.find(x=>x.id===r.product_id)||{}).name||'',base:effPrice(r.product_id),sold:r.unit_price,qty:r.qty}));
  try{ if(dev.length)await auditLog('invoice_price',inv.id,{invoice_no:inv.invoice_no,truck:SRC,truck_name:SRCNAME,customer:cid,lines:dev}); }catch(e){}
+ if(window.__zeroSale){window.__zeroSale=null;try{await auditLog('zero_price_sale',inv.id,{invoice_no:inv.invoice_no,truck:SRC,truck_name:SRCNAME,total:total,items:rows.map(r=>({product:((products.find(p=>p.id===r.product_id)||{}).name||''),qty:r.qty,price:r.unit_price}))});}catch(e){}}
  try{
  await notify(await roleUids('owner'),'invoice_new','فاتورة جديدة رقم '+inv.invoice_no,(profile.display_name||'مندوب')+' · '+money(total)+(dev.length?' · '+dev.length+' صنف بسعر مختلف عن المتفق':''),inv.id,null);
  if(!DIRECT)await notifyLowStock(SRC,(trucks.find(t=>t.id===SRC)||{}).name,rows.map(r=>r.product_id));
