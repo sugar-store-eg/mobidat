@@ -80,6 +80,10 @@ const money=n=>fmt(n)+' ج.م';
 /* v207: صفر عبوة بدل 0 في كل مكان قراءة للكمية */
 const qtyW=(q,u)=>{const n=+q||0;const un=String(u||'').trim()||'عبوة';return n?fmt(n)+' '+un:'صفر '+un;};
 const qtyS=q=>{const n=+q||0;return n?fmt(n):'صفر';};
+/* v210: أصناف مطلوبة في حمولة ومش موجودة في المخزن */
+const UNAVAIL_NAMES=['تورمالين 1كجم','سوبر هيومات 10لتر','سوبر هيومات 5لتر','هيوميك الحسام 1كجم'];
+const isUnavail=(name,qty)=>(+qty||0)<=0.0001&&UNAVAIL_NAMES.indexOf(String(name||'').trim())>-1;
+const unavailTag='<b style="color:var(--redInk)">غير متاح بالمخزن</b>';
 const PAY={cash:'كاش',wallet:'محفظة',instapay:'انستاباي'};
 const cairoDay=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
 const AR_MONTHS=['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
@@ -2545,7 +2549,7 @@ async function moveStock(kind,back,fixedTruck){ if(kind==='win'&&!can('stock.in'
  if(kind==='load'&&ft&&profile&&profile.role==='storekeeper'){const __h=document.createElement('div');__h.className='card';__h.id='ld-list';(document.querySelector('.wrap')||document.body).appendChild(__h);renderLoadedList(__h,ft.id,ft.name);}
  const q=document.getElementById('m-q');
  const mpHidden=document.getElementById('m-p');
- const mopts=products.map(p=>({v:p.id,label:p.name}));
+ const mopts=products.map(p=>({v:p.id,label:p.name,sub:(kind==='load'&&isUnavail(p.name,(avail[p.id]||{}).qty))?'غير متاح بالمخزن':''}));
  if(mopts.length)mpHidden.value=mopts[0].v;
  const pkBtn=picker(mpHidden,mopts,()=>showA(),'اختار الصنف','product');
  document.getElementById('m-p-host').appendChild(pkBtn);
@@ -2578,7 +2582,9 @@ async function moveStock(kind,back,fixedTruck){ if(kind==='win'&&!can('stock.in'
  if(kind==='win'){el.textContent='';nt.textContent='';eb.style.display='none';return;}
  const r=kind==='load'?avail[document.getElementById('m-p').value]:avail[document.getElementById('m-t').value+'|'+document.getElementById('m-p').value];
  if(kind==='load'){
- el.textContent=r?'المتاح في المخزن حسب السيستم: '+qtyW(r.qty,r.unit):'';
+ const __p=products.find(p=>p.id===document.getElementById('m-p').value)||{};
+ if(isUnavail(__p.name,r?r.qty:0)){el.innerHTML='<b style="color:var(--redInk)">غير متاح بالمخزن</b> — المتاح في المخزن حسب السيستم: '+qtyW(r?r.qty:0,r&&r.unit);}
+ else el.textContent=r?'المتاح في المخزن حسب السيستم: '+qtyW(r.qty,r.unit):'';
  nt.textContent='';eb.style.display='none';showSug();
  } else {
  el.textContent=r?'المتوقع على العربية حسب حسابات السيستم: '+qtyW(r.qty,r.unit):'مفيش كمية متوقعة من الصنف ده على العربية حسب السيستم';
@@ -2905,9 +2911,9 @@ const t=norm(q.value.trim());
  const qty=+r.qty||0;
  const sp=price[r.product_id]||0,bp=BUY[r.product_id];
  const spTxt=fmt(qty*sp),bpTxt=fmt(qty*(bp||0));
- if(!canCost)return `<div class="srow" data-id="${r.product_id}" data-qty="${qty}"><div class="snm"><b>${esc(r.name)}<span class="okb" style="display:none"></span></b><span class="cph">الرصيد: ${qtyW(qty,r.unit)}</span>${packLine(qty,r.product_id)?`<span class="cph">${packLine(qty,r.product_id)}</span>`:''}</div><div class="svals"><span>القيمة (بيع) <b class="vS">${spTxt}</b></span></div></div>`;
+ if(!canCost)return `<div class="srow" data-id="${r.product_id}" data-qty="${qty}"><div class="snm"><b>${esc(r.name)}<span class="okb" style="display:none"></span></b><span class="cph">الرصيد: ${qtyW(qty,r.unit)}${isUnavail(r.name,qty)?' · '+unavailTag:''}</span>${packLine(qty,r.product_id)?`<span class="cph">${packLine(qty,r.product_id)}</span>`:''}</div><div class="svals"><span>القيمة (بيع) <b class="vS">${spTxt}</b></span></div></div>`;
  return `<div class="srow" data-id="${r.product_id}" data-qty="${qty}">
- <div class="snm"><b>${esc(r.name)}<span class="okb" style="display:none"></span></b><span class="cph">الرصيد: ${qtyW(qty,r.unit)}</span>${packLine(qty,r.product_id)?`<span class="cph">${packLine(qty,r.product_id)}</span>`:''}</div>
+ <div class="snm"><b>${esc(r.name)}<span class="okb" style="display:none"></span></b><span class="cph">الرصيد: ${qtyW(qty,r.unit)}${isUnavail(r.name,qty)?' · '+unavailTag:''}</span>${packLine(qty,r.product_id)?`<span class="cph">${packLine(qty,r.product_id)}</span>`:''}</div>
  <div class="sin">
  <label><span class="small">سعر الشراء</span><input class="bp" type="number" min="0" step="0.25" inputmode="decimal" value="${bp==null?0:bp}" placeholder="0"></label>
  <label><span class="small">سعر البيع</span><input class="pp" type="number" min="0" step="0.5" inputmode="decimal" value="${sp==null?0:sp}" placeholder="0"></label>
