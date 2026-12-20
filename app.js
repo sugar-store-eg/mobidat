@@ -979,7 +979,7 @@ async function eodSummary(back,day){
  day=day||today;
  const [{data:ds7},{data:cb},{data:ts},{data:ws},{data:cl}]=await Promise.all([
  sb.from('pest_v_daily_sales').select('*').in('day',days),
- sb.from('pest_v_customer_balance').select('*').gt('balance',0),
+ sb.from('pest_v_customer_balance').select('*'),
  sb.from('pest_v_truck_stock').select('qty,product_id'),
  sb.from('pest_v_warehouse_stock').select('qty,product_id'),
  sb.from('pest_closings').select('truck_id,day').in('day',days)]);
@@ -5192,7 +5192,8 @@ async function ownerHome(){
  (ds||[]).forEach(r=>{const a=agg[r.day];if(!a)return;a.total+=+r.total||0;a.invs+=+r.invoices||0;a.credit+=+r.credit_total||0;a.pc+=+(r.paid_cash||0);a.pw+=+(r.paid_wallet||0);a.pi+=+(r.paid_instapay||0);});
  const T=agg[today]||{total:0,invs:0,credit:0,pc:0,pw:0,pi:0}, Y=agg[days[1]]||{total:0};
  const coll=(T.pc||0)+(T.pw||0)+(T.pi||0);
- const debt=(H&&+H.debt)||0;
+ const {data:__cb}=await sb.from('pest_v_customer_balance').select('balance');
+ const debt=(__cb||[]).reduce((t,c)=>t+ +c.balance,0);
  const mx=Math.max(...days.map(d=>agg[d].total),1);
  const bars=[...days].reverse().map(d=>{const v=agg[d].total;const h=Math.max(5,Math.round(v/mx*96));return `<div class="bcol"><div class="bv">${v?fmt(Math.round(v)):''}</div><i style="height:${h}px"${d===today?' class="on"':''}></i><span>${d.slice(8,10)}</span></div>`;}).join('');
  const anySale=days.some(d=>agg[d].total>0);
