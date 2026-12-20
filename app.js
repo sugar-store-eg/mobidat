@@ -5558,22 +5558,26 @@ async function ownerCredit(back){ if(!can('customers.view')){permDeny();return;}
 
 async function custDetail(c,back){
  navEnter('custDetail',()=>custDetail(c, back));
- const [{data:invs},{data:pys},{data:cns}] =await Promise.all([
+ const [{data:invs},{data:pys},{data:cns},{data:ops}] =await Promise.all([
  sb.from('pest_invoices').select('*,pest_trucks(name)').eq('customer_id',c.customer_id).order('created_at',{ascending:true}),
  sb.from('pest_payments').select('*').eq('customer_id',c.customer_id).eq('canceled',false).order('created_at',{ascending:true}),
- (async()=>{try{return await sb.from('pest_credit_notes').select('*').eq('customer_id',c.customer_id).order('created_at',{ascending:true});}catch(e){return {data:[]};}})()]);
+ (async()=>{try{return await sb.from('pest_credit_notes').select('*').eq('customer_id',c.customer_id).order('created_at',{ascending:true});}catch(e){return {data:[]};}})(),
+ (async()=>{try{return await sb.from('pest_customer_openings').select('amount,created_at,note').eq('customer_id',c.customer_id).order('created_at',{ascending:true});}catch(e){return {data:[]};}})()]);
  const ev=[];
  (invs||[]).filter(i=>i.delivered&&!i.canceled).forEach(i=>ev.push({ts:i.created_at,kind:'inv',ref:i,in:(i.payment_type==='credit'?+i.total:0),out:0,cash:(i.payment_type!=='credit')}));
  (pys||[]).forEach(p=>ev.push({ts:p.created_at,kind:'pay',ref:p,in:0,out:+p.amount}));
  (cns||[]).forEach(n=>ev.push({ts:n.created_at,kind:'cn',ref:n,in:0,out:+n.total}));
+ (ops||[]).forEach(o=>ev.push({ts:o.created_at,kind:'open',ref:o,in:+o.amount||0,out:0}));
  ev.sort((a,b)=>new Date(a.ts)-new Date(b.ts));
  let run=0; const lines=ev.map(e=>{run+=e.in-e.out;return {ts:e.ts,kind:e.kind,ref:e.ref,in:e.in,out:e.out,run:run,cash:!!e.cash};});
  const lastBal=lines.length?lines[lines.length-1].run:0;
- const totalCredit=lines.reduce((s,e)=>s+(e.kind==='inv'?e.in:0),0);
+ const openSum=(ops||[]).reduce((s,o)=>s+(+o.amount||0),0);
+ const totalCredit=lines.reduce((s,e)=>s+((e.kind==='inv'||e.kind==='open')?e.in:0),0);
  const totalPaid=lines.reduce((s,e)=>s+((e.kind==='pay'||e.kind==='cn')?e.out:0),0);
  const payPct=totalCredit>0?Math.min(100,Math.round(totalPaid/totalCredit*100)):0;
  const trs=lines.map(e=>{
  if(e.kind==='inv')return `<tr><td>فاتورة #${e.ref.invoice_no}<div class="cph">${PAY[e.ref.pay_method]||'كاش'}${e.cash?' · مدفوعة كاش':' + آجل'}</div></td><td class="small">${cairoDay(new Date(e.ts))}</td><td>${e.cash?'<span class="small">مدفوعة</span>':'<b>'+fmt(e.in)+'</b>'}</td><td style="color:var(--red)"><b>${fmt(e.run)}</b></td></tr>`;
+ if(e.kind==='open')return `<tr><td>رصيد افتتاحي<div class="cph">${esc(e.ref.note||'')}</div></td><td class="small">${cairoDay(new Date(e.ts))}</td><td><b>${fmt(e.in)}</b></td><td style="color:var(--red)"><b>${fmt(e.run)}</b></td></tr>`;
  if(e.kind==='pay')return `<tr><td>تحصيل ✔<div class="cph">${PAY[e.ref.method]||'كاش'}</div></td><td class="small">${cairoDay(new Date(e.ts))}</td><td style="color:var(--gd)"><b>− ${fmt(e.out)}</b></td><td style="color:var(--red)"><b>${fmt(e.run)}</b></td></tr>`;
  return `<tr><td>إشعار دائن #${e.ref.credit_no||''}<div class="cph">${esc(e.ref.reason||'')}</div></td><td class="small">${cairoDay(new Date(e.ts))}</td><td style="color:var(--gd)"><b>− ${fmt(e.out)}</b></td><td style="color:var(--red)"><b>${fmt(e.run)}</b></td></tr>`;
  }).join('');
@@ -5629,6 +5633,7 @@ async function custDetail(c,back){
  const body=lines.map(e=>{
  const dd=cairoDay(new Date(e.ts));
  if(e.kind==='inv')return `<tr><td>فاتورة #${e.ref.invoice_no}${e.cash?' (كاش)':''}</td><td>${dd}</td><td>${e.cash?'مدفوعة':fmt(e.in)}</td><td>${fmt(e.run)}</td></tr>`;
+ if(e.kind==='open')return `<tr><td>رصيد افتتاحي ${esc(e.ref.note||'')}</td><td>${dd}</td><td>${fmt(e.in)}</td><td>${fmt(e.run)}</td></tr>`;
  if(e.kind==='pay')return `<tr><td>تحصيل (${PAY[e.ref.method]||'كاش'})</td><td>${dd}</td><td>− ${fmt(e.out)}</td><td>${fmt(e.run)}</td></tr>`;
  return `<tr><td>إشعار دائن ${e.ref.credit_no||''}</td><td>${dd}</td><td>− ${fmt(e.out)}</td><td>${fmt(e.run)}</td></tr>`;
  }).join('');
