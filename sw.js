@@ -1,5 +1,5 @@
-const CACHE='mobidat-v202';
-const ASSETS=['./','./index.html','./app.js?v=202','./features.js?v=202','./v2.css?v=157','./manifest.webmanifest','./icon-192.png','./icon-512.png','./fa-tajawal.css'];
+const CACHE='mobidat-v203';
+const ASSETS=['./','./index.html','./app.js?v=203','./features.js?v=203','./v2.css?v=157','./manifest.webmanifest','./icon-192.png','./icon-512.png','./fa-tajawal.css'];
 const CDN=['cdn.jsdelivr.net','cdnjs.cloudflare.com'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)).then(()=>self.skipWaiting()));});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));});
