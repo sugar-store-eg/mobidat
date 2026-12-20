@@ -71,7 +71,7 @@ async function lowRows(){
 }
 async function restockList(back){
  const rows=await lowRows();
- const trs=rows.length?rows.map(r=>`<tr><td><b>${esc(r.name)}</b>${r.set?'':'<div class="cph">حد افتراضي</div>'}</td><td style="color:${r.qty<=0?'var(--red)':'var(--accInk)'}"><b>${fmt(r.qty)}</b></td><td class="small">${fmt(r.th)}</td><td><b>${fmt(r.need)}</b> <span class="small">${esc(r.unit)}</span></td></tr>`).join(''):'<tr><td colspan="4">كل الأصناف فوق الحد الأدنى 👌</td></tr>';
+ const trs=rows.length?rows.map(r=>`<tr><td><b>${esc(r.name)}</b>${r.set?'':'<div class="cph">حد افتراضي</div>'}</td><td style="color:${r.qty<=0?'var(--red)':'var(--accInk)'}"><b>${qtyS(r.qty)}</b></td><td class="small">${fmt(r.th)}</td><td><b>${fmt(r.need)}</b> <span class="small">${esc(r.unit)}</span></td></tr>`).join(''):'<tr><td colspan="4">كل الأصناف فوق الحد الأدنى 👌</td></tr>';
  shell('قايمة الشراء',`<button class="back" id="bk">→ رجوع</button>
  <div class="card"><h2>📉 قايمة الشراء (${rows.length} صنف)</h2>
  <p class="small" style="margin-bottom:8px">أي صنف رصيد المخزن بتاعه وصل للحد الأدنى أو أقل بيظهر هنا. الكمية المطلوبة بتوصّله لضعف الحد الأدنى. لو الصنف ما اتحددش له حد، بنستخدم 10.</p>
@@ -81,7 +81,7 @@ async function restockList(back){
  <div id="rs-m"></div>
  </div>`);
  document.getElementById('bk').onclick=back;
- const txt=()=>'قايمة الشراء - '+COMPANY+'\n'+rows.map(r=>`${r.name}: المتاح ${fmt(r.qty)} / اشتري ${fmt(r.need)} ${r.unit}`).join('\n');
+ const txt=()=>'قايمة الشراء - '+COMPANY+'\n'+rows.map(r=>`${r.name}: المتاح ${qtyW(r.qty,r.unit)} / اشتري ${fmt(r.need)} ${r.unit}`).join('\n');
  const cp=document.getElementById('rs-cp');
  if(cp)cp.onclick=async()=>{try{await navigator.clipboard.writeText(txt());document.getElementById('rs-m').innerHTML='<div class="msg ok">اتنسخت ✔</div>';}catch(e){document.getElementById('rs-m').innerHTML='<div class="msg err">النسخ ما نفعش على الجهاز ده.</div>';}};
  const wa=document.getElementById('rs-wa');
@@ -103,7 +103,7 @@ async function minStockScreen(back){
  const draw=()=>{
   const t=norm(document.getElementById('mn-q').value.trim());
   const hits=(t?(ps||[]).filter(p=>norm(p.name).includes(t)):(ps||[])).slice(0,40);
-  document.getElementById('mn-l').innerHTML=hits.length?hits.map(p=>`<div class="item" style="text-align:right"><b>${esc(p.name)}</b><div class="small">المتاح: ${fmt(stock[p.id]||0)} ${esc(p.unit||'')}</div>
+  document.getElementById('mn-l').innerHTML=hits.length?hits.map(p=>`<div class="item" style="text-align:right"><b>${esc(p.name)}</b><div class="small">المتاح: ${qtyW(stock[p.id]||0,p.unit)}</div>
    <div style="display:flex;gap:8px;margin-top:6px"><input type="number" inputmode="decimal" min="0" step="0.5" data-p="${p.id}" class="mn-i" value="${p.low_stock_at!=null?p.low_stock_at:''}" placeholder="10" style="flex:1"><button type="button" class="mn-s" data-p="${p.id}" style="padding:0 16px;border-radius:12px;border:0;background:var(--g);color:#fff;font-family:inherit;font-weight:800">حفظ</button></div></div>`).join(''):'<p class="small">مفيش نتايج.</p>';
   document.querySelectorAll('.mn-s').forEach(b=>b.onclick=async()=>{
    const i=document.querySelector('.mn-i[data-p="'+b.dataset.p+'"]');const v=i.value.trim();
@@ -242,7 +242,7 @@ async function expirySoon2(back){
  const soon=rows.filter(r=>+r.days_left<=90).sort((a,b)=>a.days_left-b.days_left);
  const groups=[['منتهية الصلاحية ⛔',r=>r.days_left<0],['أقل من 30 يوم 🔴',r=>r.days_left>=0&&r.days_left<=30],['من 31 لـ 60 يوم 🟠',r=>r.days_left>30&&r.days_left<=60],['من 61 لـ 90 يوم 🟡',r=>r.days_left>60&&r.days_left<=90]];
  const body=groups.map(([t,f])=>{const L=soon.filter(f);if(!L.length)return '';
-  return `<h2 style="margin-top:12px">${t}</h2><table><tr><th>الصنف</th><th>الانتهاء</th><th>الباقي</th><th>الكمية</th></tr>${L.map(r=>`<tr><td><b>${esc(r.name)}</b><div class="cph">${esc(r.truck_name||'')}</div></td><td class="small">${dmy(r.expiry+'T12:00:00')}</td><td>${expTag(+r.days_left)}</td><td>${fmt(r.qty_left)} ${esc(r.unit||'')}</td></tr>`).join('')}</table>`;}).join('');
+  return `<h2 style="margin-top:12px">${t}</h2><table><tr><th>الصنف</th><th>الانتهاء</th><th>الباقي</th><th>الكمية</th></tr>${L.map(r=>`<tr><td><b>${esc(r.name)}</b><div class="cph">${esc(r.truck_name||'')}</div></td><td class="small">${dmy(r.expiry+'T12:00:00')}</td><td>${expTag(+r.days_left)}</td><td>${qtyW(r.qty_left,r.unit)}</td></tr>`).join('')}</table>`;}).join('');
  shell('الصلاحية',`<button class="back" id="bk">→ رجوع</button>
  <div class="card"><h2>⏳ الصلاحية (90 يوم)</h2>
  <p class="small">بيتحسب من تاريخ الانتهاء اللي بيتكتب وقت تحميل العربية. السيستم بيعتبر إن المبيعات بتخرج من الدفعة الأقرب انتهاءً الأول (FEFO)، فلازم المندوب يبيع منها الأول. تنبيه الشاشة الرئيسية بيظهر لما الصلاحية تبقى ${EXP_ALERT} يوم أو أقل.</p>
@@ -263,7 +263,7 @@ async function expHint(){
  try{const rows=(await expRows(profile.truck_id)).filter(r=>+r.days_left<=90).sort((a,b)=>a.days_left-b.days_left).slice(0,8);
   if(!rows.length)return;
   const lab=document.querySelector('.card label');if(!lab)return;
-  lab.insertAdjacentHTML('beforebegin',`<details style="margin-bottom:10px;border:1.5px solid var(--red);border-radius:12px;padding:8px 10px;background:#fdecec"><summary style="font-weight:800;color:var(--redInk);cursor:pointer">⏳ بيع الأقرب انتهاءً الأول (${rows.length} دفعة)</summary>${rows.map(r=>`<div style="display:flex;justify-content:space-between;margin-top:6px"><span><b>${esc(r.name)}</b> · ${fmt(r.qty_left)}</span><span>${expTag(+r.days_left)}</span></div>`).join('')}<div class="small" style="margin-top:6px">الدفعة المنتهية متتباعش.</div></details>`);
+  lab.insertAdjacentHTML('beforebegin',`<details style="margin-bottom:10px;border:1.5px solid var(--red);border-radius:12px;padding:8px 10px;background:#fdecec"><summary style="font-weight:800;color:var(--redInk);cursor:pointer">⏳ بيع الأقرب انتهاءً الأول (${rows.length} دفعة)</summary>${rows.map(r=>`<div style="display:flex;justify-content:space-between;margin-top:6px"><span><b>${esc(r.name)}</b> · ${qtyS(r.qty_left)}</span><span>${expTag(+r.days_left)}</span></div>`).join('')}<div class="small" style="margin-top:6px">الدفعة المنتهية متتباعش.</div></details>`);
  }catch(e){}
 }
 const _so=window.storeHome, _oh=window.ownerHome, _sh=window.salesHome, _sn=window.saleNew;
