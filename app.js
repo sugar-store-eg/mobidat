@@ -5530,20 +5530,29 @@ async function ownerCredit(back){ if(!can('customers.view')){permDeny();return;}
  </div>
  ${creds.length?`<p class="small" style="margin:-6px 0 10px">فيه ${fmt(creds.length)} عميل رصيده دائن (ليه عندنا) بإجمالي ${money(Math.abs(credSum))} — متشالين من الإجمالي فوق.</p>`:''}
  <input id="dc-q" placeholder="🔍 ابحث عن عميل بالاسم..." style="margin-bottom:8px">
+ <button type="button" class="back" id="dc-all" style="width:100%;margin:0 0 10px">اعرض الكل</button>
  <div id="dc-l"></div>
  </div>`);
  const norm=s=>String(s||'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي');
  const q=document.getElementById('dc-q');
+ let ALL=false;
  const draw=()=>{
  const t=norm(q.value.trim());
- const list=(cb||[]).filter(c=>!t||norm(c.name).includes(t)||norm(c.phone).includes(t));
+ const src=ALL?(cbAll||[]):(cb||[]);
+ const list=src.filter(c=>!t||norm(c.name).includes(t)||norm(String(c.phone||'')).includes(t));
  const el=document.getElementById('dc-l');
- el.innerHTML=list.length?list.map(c=>`<button class="crow" data-i="${cb.indexOf(c)}">
+ const tag=c=>{const b=+c.balance||0;return b>0.001?['عليه','#c00']:(b<-0.001?['ليه عندنا','#0a7a4a']:['مسدد','#667']);};
+ el.innerHTML=list.length?list.map(c=>{const b=+c.balance||0;const tg=tag(c);
+  return `<button class="crow" data-i="${src.indexOf(c)}">
  <span>${esc(c.name)}<div class="cph">${c.phone?'📞 '+esc(c.phone):'بدون موبايل'}${c.area?' · 📍 '+esc(c.area):''}</div></span>
- <span class="camt">${money(c.balance)}</span></button>`).join(''):'<p class="small" style="text-align:center;padding:12px">مفيش مديونية 🎉</p>';
- el.querySelectorAll('.crow').forEach(b=>b.onclick=()=>custDetail(cb[+b.dataset.i],back));
+ <span style="text-align:left;white-space:nowrap"><span class="camt" style="color:${tg[1]}">${money(b)}</span><div class="cph" style="color:${tg[1]};font-weight:800">${tg[0]}</div></span></button>`;}).join(''):'<p class="small" style="text-align:center;padding:12px">مفيش عملاء بالحروف دي</p>';
+ el.querySelectorAll('.crow').forEach(b=>b.onclick=()=>custDetail(src[+b.dataset.i],back));
+ const btn=document.getElementById('dc-all');
+ if(btn){btn.textContent=ALL?'اعرض اللي عليهم فلوس بس':('اعرض الكل ('+fmt((cbAll||[]).length)+')');btn.style.background=ALL?'var(--gl)':'';}
  };
  q.oninput=draw; draw();
+ const ab=document.getElementById('dc-all');
+ if(ab)ab.onclick=()=>{ALL=!ALL;draw();};
  document.getElementById('bk').onclick=navBack;
 }
 
