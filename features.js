@@ -151,11 +151,12 @@ async function debtData(){
 const ageTag=a=>a>AGE_LATE?`<b style="color:var(--redInk)">متأخر ${a} يوم</b>`:(a>=AGE_SOON?`<b style="color:var(--accInk)">قرّب (${a} يوم)</b>`:`<span class="small">${a} يوم</span>`);
 const dmy=d=>{const q=cairoDay(new Date(d)).split('-');return (+q[2])+' '+(AR_MONTHS[+q[1]-1]||'')+' '+q[0];};
 async function customerStatement(cid,back){
- const [{data:c},{data:inv},{data:pays},{data:cns}]=await Promise.all([
+ const [{data:c},{data:inv},{data:pays},{data:cns},{data:ops}]=await Promise.all([
   sb.from('pest_v_customer_balance').select('customer_id,name,phone,area,balance').eq('customer_id',cid).maybeSingle(),
   sb.from('pest_invoices').select('id,invoice_no,total,created_at,payment_type,delivered,canceled,due_date').eq('customer_id',cid).order('created_at',{ascending:true}),
   sb.from('pest_payments').select('amount,method,created_at').eq('customer_id',cid).eq('canceled',false).order('created_at',{ascending:true}),
-  sb.from('pest_credit_notes').select('credit_no,total,created_at').eq('customer_id',cid)]);
+  sb.from('pest_credit_notes').select('credit_no,total,created_at').eq('customer_id',cid),
+  (async()=>{try{return await sb.from('pest_customer_openings').select('amount,created_at,note').eq('customer_id',cid).order('created_at',{ascending:true});}catch(e){return {data:[]};}})()]);
  if(!c){shell('كشف حساب',`<button class="back" id="bk">→ رجوع</button><div class="card">العميل مش موجود.</div>`);document.getElementById('bk').onclick=back;return;}
  const dd=(await debtData()).find(x=>x.customer_id===cid);
  const open=dd?dd.open:[];
@@ -163,10 +164,12 @@ async function customerStatement(cid,back){
  (inv||[]).filter(i=>i.delivered&&!i.canceled).forEach(i=>ev.push({t:i.created_at,l:'فاتورة '+i.invoice_no+(i.payment_type==='credit'?' (آجل)':' (كاش)'),d:i.payment_type==='credit'?+i.total:0,k:0}));
  (pays||[]).forEach(p=>ev.push({t:p.created_at,l:'دفعة '+({cash:'كاش',wallet:'محفظة',instapay:'انستاباي'}[p.method]||''),c:+p.amount,k:1}));
  (cns||[]).forEach(n=>ev.push({t:n.created_at,l:'إشعار دائن '+n.credit_no,c:+n.total,k:2}));
+ (ops||[]).forEach(o=>ev.push({t:o.created_at,l:'رصيد افتتاحي '+(o.note||''),d:+o.amount||0,k:3}));
  ev.sort((a,b)=>new Date(a.t)-new Date(b.t));
  let run=0;const mv=ev.map(e=>{run+=(e.d||0)-(e.c||0);return `<tr><td class="small">${dmy(e.t)}</td><td>${esc(e.l)}</td><td>${e.d?money(e.d):''}</td><td>${e.c?money(e.c):''}</td><td><b>${money(run)}</b></td></tr>`;}).join('');
  const dm=await dueMap();
- const ot=open.length?open.map(o=>{const du=dueOf(o.inv,dm);const od=odDays(du);return `<tr><td>${esc(String(o.inv.invoice_no))}</td><td class="small">${dmy(o.inv.created_at)}</td><td class="small">${du||''}</td><td>${money(o.rem)}</td><td>${od>0?'<b style="color:var(--redInk)">متأخر '+od+' يوم</b>':ageTag(o.age)}</td></tr>`;}).join(''):'<tr><td colspan="5">مفيش فواتير مفتوحة 👌</td></tr>';
+ const openSum=(ops||[]).reduce((t,o)=>t+(+o.amount||0),0);
+ const ot=(openSum?`<tr><td>رصيد افتتاحي</td><td class="small">17 ديسمبر 2026</td><td class="small">—</td><td>${money(openSum)}</td><td><span class="small">قبل النظام</span></td></tr>`:'')+(open.length?open.map(o=>{const du=dueOf(o.inv,dm);const od=odDays(du);return `<tr><td>${esc(String(o.inv.invoice_no))}</td><td class="small">${dmy(o.inv.created_at)}</td><td class="small">${du||''}</td><td>${money(o.rem)}</td><td>${od>0?'<b style="color:var(--redInk)">متأخر '+od+' يوم</b>':ageTag(o.age)}</td></tr>`;}).join(''):(openSum?'':'<tr><td colspan="5">مفيش فواتير مفتوحة 👌</td></tr>'));
  shell('كشف حساب',`<button class="back" id="bk">→ رجوع</button>
  <div class="card"><h2>${esc(c.name)}</h2>
  <p class="small">${esc(c.area||'')} ${c.phone?'· <a href="tel:'+esc(c.phone)+'">'+esc(c.phone)+'</a>':''}</p>
