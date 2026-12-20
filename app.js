@@ -4882,6 +4882,196 @@ async function reportsPage(back){
  loadTop();
 }
 
+/* ================= v208: شاشة التحليلات (بالكمية أساسًا) ================= */
+const AN_CACHE={};
+function anISO(day){return new Date(day+'T00:00:00+02:00').toISOString();}
+function anPeriod(kind,from,to){
+ const today=cairoDay(new Date());
+ const base=new Date(today+'T00:00:00+02:00').getTime();
+ if(kind==='today')return{from:anISO(today),to:new Date(base+864e5-1).toISOString(),lbl:'النهاردة'};
+ if(kind==='week')return{from:new Date(base-6*864e5).toISOString(),to:new Date(base+864e5-1).toISOString(),lbl:'آخر 7 أيام'};
+ if(kind==='month')return{from:new Date(base-29*864e5).toISOString(),to:new Date(base+864e5-1).toISOString(),lbl:'آخر 30 يوم'};
+ const f=from||cairoDay(new Date(base-29*864e5)), t=to||today;
+ return{from:anISO(f),to:new Date(t+'T23:59:59+02:00').toISOString(),lbl:'من '+fmtDate(new Date(f))+' لـ '+fmtDate(new Date(t))};
+}
+async function anLoad(fromISO,toISO){
+ const key=fromISO+'|'+toISO;
+ if(AN_CACHE[key])return AN_CACHE[key];
+ const out=[];const PAGE=1000;
+ for(let i=0;i<25;i++){
+  const {data,error}=await sb.from('pest_invoice_items')
+   .select('qty,unit_price,product_id,pest_invoices!inner(id,invoice_no,created_at,customer_id)')
+   .eq('pest_invoices.delivered',true).eq('pest_invoices.canceled',false)
+   .gte('pest_invoices.created_at',fromISO).lte('pest_invoices.created_at',toISO)
+   .range(i*PAGE,i*PAGE+PAGE-1);
+  if(error)throw error;
+  if(!data||!data.length)break;
+  for(const r of data)out.push(r);
+  if(data.length<PAGE)break;
+ }
+ AN_CACHE[key]=out;return out;
+}
+function anNames(){
+ const P={},PU={},C={};
+ (products||[]).forEach(p=>{P[p.id]=p.name;PU[p.id]=p.unit||'عبوة';});
+ (customers||[]).forEach(c=>{C[c.id]=c.name;});
+ return {P,PU,C};
+}
+function anAgg(rows){
+ const {P,PU,C}=anNames();
+ const byP={},byC={};
+ rows.forEach(r=>{
+  const inv=r.pest_invoices||{};
+  const q=+r.qty||0, up=+r.unit_price||0, v=q*up;
+  const p=byP[r.product_id]||(byP[r.product_id]={pid:r.product_id,name:P[r.product_id]||'صنف',unit:PU[r.product_id]||'عبوة',qty:0,val:0,has:false});
+  p.qty+=q;p.val+=v;if(up>0)p.has=true;
+  const c=byC[inv.customer_id]||(byC[inv.customer_id]={cid:inv.customer_id,name:C[inv.customer_id]||'عميل',qty:0,val:0,has:false,invs:{}});
+  c.qty+=q;c.val+=v;if(up>0)c.has=true;c.invs[inv.id]=1;
+ });
+ return {byP,byC};
+}
+const anVal=(v,has)=>has&&v>0?money(v):'<span class="cph">من غير سعر</span>';
+
+async function analyticsPage(back,tab){
+ if(!can('reports.view')){permDeny();return;}
+ navEnter('analyticsPage',()=>analyticsPage(back,tab));
+ const st=window.__an||(window.__an={per:'month',from:'',to:'',sort:'qty',pid:'',cid:'',gkind:'prod'});
+ tab=tab||'prod';st.tab=tab;
+ const TABS=[['prod','مبيعات صنف'],['cust','أفضل عميل'],['top','أعلى الأصناف'],['grow','النمو أسبوع بأسبوع']];
+ shell('التحليلات',`<button class="back" id="bk">→ رجوع</button>
+ <div class="card"><h2>📊 التحليلات</h2>
+ <p class="small" style="margin-bottom:8px">كل الأرقام بالكمية أساسًا، والقيمة بتظهر لوحدها أول ما أسعار البيع تتسجل.</p>
+ <div class="rchips" id="an-tabs">${TABS.map(([k,l])=>`<button data-k="${k}" class="${k===tab?'on':''}">${l}</button>`).join('')}</div>
+ <div id="an-body"><p class="small">بيتحمّل…</p></div></div>`);
+ document.getElementById('bk').onclick=navBack;
+ document.querySelectorAll('#an-tabs button').forEach(b=>b.onclick=()=>analyticsPage(back,b.dataset.k));
+ const body=document.getElementById('an-body');
+ const bar=()=>`<div class="rchips" id="an-per">${[['today','النهاردة'],['week','الأسبوع'],['month','الشهر'],['custom','فترة']].map(([k,l])=>`<button data-k="${k}" class="${k===st.per?'on':''}">${l}</button>`).join('')}</div>
+  <div id="an-custom" style="display:${st.per==='custom'?'flex':'none'};gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0">${dateField('an-f',st.from||cairoDay(new Date()),null,false)}${dateField('an-t',st.to||cairoDay(new Date()),null,false)}<button class="mini" id="an-go">عرض</button></div>`;
+ const wire=(redraw)=>{
+  document.querySelectorAll('#an-per button').forEach(b=>b.onclick=()=>{st.per=b.dataset.k;redraw();});
+  const g=document.getElementById('an-go');
+  if(g)g.onclick=()=>{const f=document.getElementById('an-f').value,t=document.getElementById('an-t').value;if(!f||!t){alert('اختار التاريخين.');return;}if(f>t){alert('تاريخ البداية بعد النهاية.');return;}st.from=f;st.to=t;st.per='custom';redraw();};
+ };
+ const sortBar=()=>`<div class="rchips" id="an-sort" style="margin:8px 0">${[['qty','بالكمية'],['val','بالقيمة']].map(([k,l])=>`<button data-k="${k}" class="${k===st.sort?'on':''}">${l}</button>`).join('')}</div>`;
+ const wireSort=(redraw)=>{document.querySelectorAll('#an-sort button').forEach(b=>b.onclick=()=>{st.sort=b.dataset.k;redraw();});};
+ const rowCard=(rank,name,main,sub,right)=>`<div class="item" style="text-align:right"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><b>${rank?rank+'. ':''}${esc(name)}</b><b style="white-space:nowrap">${right}</b></div><div class="cph">${sub}</div>${main?'<div class="cph">'+main+'</div>':''}</div>`;
+
+ /* ---------- 1) مبيعات صنف ---------- */
+ const drawProd=async()=>{
+  body.innerHTML=bar()+`<div id="an-pk" style="margin:10px 0"></div><div id="an-out"></div>`;
+  wire(drawProd);
+  const hidden=document.createElement('input');hidden.type='hidden';hidden.value=st.pid||'';
+  const opts=(products||[]).map(p=>({v:p.id,label:p.name,sub:p.unit||''}));
+  const pk=picker(hidden,opts,o=>{st.pid=o.v;drawProd();},'اختار الصنف','product');
+  document.getElementById('an-pk').appendChild(pk);
+  const out=document.getElementById('an-out');
+  if(!st.pid){out.innerHTML='<p class="small">اختار صنف تشوف مبيعاته في الفترة.</p>';return;}
+  out.innerHTML='<p class="small">بيتحمّل…</p>';
+  const p=anPeriod(st.per,st.from,st.to);
+  let rows;
+  try{rows=await anLoad(p.from,p.to);}catch(e){out.innerHTML='<div class="msg err">ما اتحمّلش: '+esc(e.message||'')+'</div>';return;}
+  const mine=rows.filter(r=>r.product_id===st.pid);
+  const {P,PU,C}=anNames();
+  let q=0,v=0,has=false;
+  mine.forEach(r=>{const x=+r.qty||0,u=+r.unit_price||0;q+=x;v+=x*u;if(u>0)has=true;});
+  const lines=mine.map(r=>({name:C[(r.pest_invoices||{}).customer_id]||'عميل',qty:+r.qty||0,date:(r.pest_invoices||{}).created_at,no:(r.pest_invoices||{}).invoice_no,val:(+r.qty||0)*(+r.unit_price||0),has:(+r.unit_price||0)>0}))
+   .sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+  out.innerHTML=`<div class="kpis2">
+   <div class="kpi hero"><div class="kh">${esc(P[st.pid]||'الصنف')}</div><div class="kv">${qtyW(q,PU[st.pid])}</div><div class="ks">${p.lbl} · ${fmt(lines.length)} سطر بيع</div></div>
+   <div class="kpi"><div class="kh">القيمة</div><div class="kv" style="font-size:${has&&v>0?'':'15px'}">${anVal(v,has)}</div><div class="ks">${has?'كمية × سعر البيع':'أسعار البيع لسه مش متسجلة'}</div></div>
+  </div>
+  ${lines.length?`<h2 style="margin-top:14px;font-size:15px">مين اشتراه (${fmt(lines.length)})</h2>`+lines.map(x=>rowCard('',x.name,'الكمية: <b>'+qtyW(x.qty,PU[st.pid])+'</b>'+(x.has?' · القيمة '+money(x.val):''),esc(fmtDate(new Date(x.date)))+' · فاتورة '+esc(String(x.no||'')))).join(''):'<p class="small">مفيش مبيعات للصنف ده في الفترة دي.</p>'}`;
+ };
+
+ /* ---------- 2) أفضل عميل ---------- */
+ const drawCust=async()=>{
+  body.innerHTML=bar()+sortBar()+'<div id="an-out"><p class="small">بيتحمّل…</p></div>';
+  wire(drawCust);wireSort(drawCust);
+  const out=document.getElementById('an-out');
+  const p=anPeriod(st.per,st.from,st.to);
+  let rows;
+  try{rows=await anLoad(p.from,p.to);}catch(e){out.innerHTML='<div class="msg err">ما اتحمّلش: '+esc(e.message||'')+'</div>';return;}
+  const {byC}=anAgg(rows);
+  const list=Object.values(byC).sort((a,b)=>st.sort==='val'?(b.val-a.val)||(b.qty-a.qty):(b.qty-a.qty)||(b.val-a.val)).slice(0,30);
+  if(!list.length){out.innerHTML='<p class="small">مفيش مبيعات في الفترة دي.</p>';return;}
+  out.innerHTML=`<p class="small">${p.lbl} · ${fmt(Object.keys(byC).length)} عميل اشترى</p>`+
+   list.map((c,i)=>rowCard(i+1,c.name,'عدد الفواتير: <b>'+fmt(Object.keys(c.invs).length)+'</b>','','<span style="color:var(--accInk)">'+qtyS(c.qty)+'</span><div class="cph">'+(c.has&&c.val>0?money(c.val):'من غير سعر')+'</div>')).join('');
+ };
+
+ /* ---------- 3) أعلى الأصناف ---------- */
+ const drawTop=async()=>{
+  body.innerHTML=bar()+sortBar()+'<div id="an-out"><p class="small">بيتحمّل…</p></div>';
+  wire(drawTop);wireSort(drawTop);
+  const out=document.getElementById('an-out');
+  const p=anPeriod(st.per,st.from,st.to);
+  let rows;
+  try{rows=await anLoad(p.from,p.to);}catch(e){out.innerHTML='<div class="msg err">ما اتحمّلش: '+esc(e.message||'')+'</div>';return;}
+  const {byP}=anAgg(rows);
+  const list=Object.values(byP).sort((a,b)=>st.sort==='val'?(b.val-a.val)||(b.qty-a.qty):(b.qty-a.qty)||(b.val-a.val)).slice(0,30);
+  if(!list.length){out.innerHTML='<p class="small">مفيش مبيعات في الفترة دي.</p>';return;}
+  const max=Math.max(...list.map(x=>st.sort==='val'?x.val:x.qty),1);
+  out.innerHTML=`<p class="small">${p.lbl} · ${fmt(Object.keys(byP).length)} صنف اتباع</p>`+
+   list.map((x,i)=>{const w=Math.max(4,Math.round((st.sort==='val'?x.val:x.qty)/max*100));return `<div class="ritem"><div class="rn">${i+1}. ${esc(x.name)}</div><div class="rv">${qtyW(x.qty,x.unit)}</div><div class="rbarw"><i style="width:${w}%"></i></div><div class="rs">${x.has&&x.val>0?money(x.val):'من غير سعر'}</div></div>`;}).join('');
+ };
+
+ /* ---------- 4) النمو أسبوع بأسبوع ---------- */
+ const drawGrow=async()=>{
+  body.innerHTML=`<div class="rchips" id="an-gk" style="margin:4px 0 8px">${[['prod','لكل صنف'],['cust','لكل عميل']].map(([k,l])=>`<button data-k="${k}" class="${k===st.gkind?'on':''}">${l}</button>`).join('')}</div>
+   <div id="an-pk" style="margin:8px 0"></div><div id="an-out"><p class="small">بيتحمّل…</p></div>`;
+  document.querySelectorAll('#an-gk button').forEach(b=>b.onclick=()=>{st.gkind=b.dataset.k;drawGrow();});
+  const hidden=document.createElement('input');hidden.type='hidden';hidden.value=st.gkind==='prod'?(st.pid||''):(st.cid||'');
+  const opts=st.gkind==='prod'?(products||[]).map(p=>({v:p.id,label:p.name,sub:p.unit||''})):(customers||[]).map(c=>({v:c.id,label:c.name,sub:c.area||''}));
+  const pk=picker(hidden,opts,o=>{if(st.gkind==='prod')st.pid=o.v;else st.cid=o.v;drawGrow();},st.gkind==='prod'?'اختار الصنف':'اختار العميل',st.gkind==='prod'?'product':'customer');
+  document.getElementById('an-pk').appendChild(pk);
+  const out=document.getElementById('an-out');
+  const sel=st.gkind==='prod'?st.pid:st.cid;
+  if(!sel){out.innerHTML='<p class="small">اختار '+(st.gkind==='prod'?'صنف':'عميل')+' تشوف نموه أسبوع بأسبوع.</p>';return;}
+  const WEEKS=8;
+  const base=new Date(cairoDay(new Date())+'T00:00:00+02:00').getTime();
+  const fromISO=new Date(base-(WEEKS*7-1)*864e5).toISOString();
+  const toISO=new Date(base+864e5-1).toISOString();
+  let rows;
+  try{rows=await anLoad(fromISO,toISO);}catch(e){out.innerHTML='<div class="msg err">ما اتحمّلش: '+esc(e.message||'')+'</div>';return;}
+  const {P,PU,C}=anNames();
+  const buckets=new Array(WEEKS).fill(0).map(()=>({q:0,v:0,has:false}));
+  rows.forEach(r=>{
+   const inv=r.pest_invoices||{};
+   const match=st.gkind==='prod'?r.product_id===st.pid:inv.customer_id===st.cid;
+   if(!match)return;
+   const days=Math.floor((base-new Date(inv.created_at).getTime())/864e5);
+   if(days<0)return;
+   const w=Math.floor(days/7);
+   if(w<0||w>=WEEKS)return;
+   const q=+r.qty||0,u=+r.unit_price||0;
+   buckets[w].q+=q;buckets[w].v+=q*u;if(u>0)buckets[w].has=true;
+  });
+  const label=w=>w===0?'الأسبوع ده':(w===1?'الأسبوع اللي فات':(w*7)+' لـ '+((w+1)*7-1)+' يوم');
+  const cur=buckets[0].q,prev=buckets[1].q;
+  const diff=cur-prev;
+  const pct=prev>0?Math.round(diff/prev*1000)/10:null;
+  const name=st.gkind==='prod'?(P[st.pid]||'الصنف'):(C[st.cid]||'العميل');
+  const unit=st.gkind==='prod'?(PU[st.pid]||'عبوة'):'عبوة';
+  const totV=buckets.reduce((s,b)=>s+b.v,0), anyHas=buckets.some(b=>b.has);
+  const max=Math.max(...buckets.map(b=>b.q),1);
+  out.innerHTML=`<div class="kpis2">
+   <div class="kpi hero"><div class="kh">${esc(name)} — الأسبوع ده</div><div class="kv">${qtyW(cur,unit)}</div><div class="ks">الأسبوع اللي فات ${qtyW(prev,unit)}</div></div>
+   <div class="kpi"><div class="kh">التغيير</div><div class="kv" style="color:${diff>0?'#0a7a4a':(diff<0?'var(--redInk)':'inherit')}">${pct==null?(diff>0?'جديد':'—'):((pct>0?'+':'')+fmt(pct)+'%')}</div><div class="ks">${diff>0?'+':''}${qtyS(diff)} ${unit}</div></div>
+  </div>
+  <h2 style="margin-top:14px;font-size:15px">آخر ٨ أسابيع</h2>
+  <table><tr><th>الأسبوع</th><th>الكمية</th><th>التغيير</th><th>القيمة</th></tr>
+  ${buckets.map((b,w)=>{const nb=buckets[w+1];const d=nb?(b.q-nb.q):null;const pc=nb&&nb.q>0?Math.round(d/nb.q*1000)/10:null;return `<tr${w===0?' style="background:var(--gl);font-weight:800"':''}><td>${label(w)}</td><td>${qtyS(b.q)}</td><td style="color:${d>0?'#0a7a4a':(d<0?'var(--redInk)':'var(--gray)')}">${d==null?'—':((d>0?'+':'')+qtyS(d))}${pc!=null?' ('+(pc>0?'+':'')+fmt(pc)+'%)':''}</td><td>${b.has&&b.v>0?money(b.v):'—'}</td></tr>`;}).join('')}
+  </table>
+  <p class="small" style="margin-top:8px">إجمالي الـ٨ أسابيع: ${qtyW(buckets.reduce((s,b)=>s+b.q,0),unit)}${anyHas?' · '+money(totV):' · القيمة لسه صفر (أسعار البيع مش متسجلة)'}</p>`;
+ };
+
+ if(tab==='cust')await drawCust();
+ else if(tab==='top')await drawTop();
+ else if(tab==='grow')await drawGrow();
+ else await drawProd();
+}
+window.analyticsPage=analyticsPage;
+
 const PERMMAT=[
  ['بيع جديد (فاتورة)','مسموح','مسموح','مسموح (من عربيته)'],
  ['تحصيل من عميل','مسموح','مسموح','مسموح (على فواتيره)'],
@@ -5279,11 +5469,13 @@ async function ownerHome(){
  hm.appendChild(homeBtn('🏭','الموردين','فواتير المشتريات والدفعات وكشف الحساب',()=>suppliersPage(ownerHome),true));
  sect('إدارة');
  gbtn('📊','التقارير','ملخص اليوم والتقارير والفواتير',[
+  {ic:'📊',label:'التحليلات',fn:()=>analyticsPage(ownerHome)},
   {ic:'📈',label:'التقارير بالرسم',fn:()=>reportsPage(ownerHome)},
   {ic:'📊',label:'ملخص اليوم',fn:()=>eodSummary(ownerHome)},
   {ic:'🗓️',label:'تقرير يوم تاني',fn:()=>ownerReport(ownerHome)},
   {ic:'💹',label:'أرباح الأصناف',fn:()=>profitReport(ownerHome)},
   {ic:'📁',label:'الفواتير',fn:()=>invoicesByDay(ownerHome)}]);
+ hm.appendChild(homeBtn('📊','التحليلات','مبيعات صنف · أفضل عميل · أعلى صنف · النمو أسبوع بأسبوع',()=>analyticsPage(ownerHome),true));
  gbtn('👥','الفريق','المهام والمرتبات والملاحظات',[
   {ic:'📋',label:'مهام للفريق',fn:()=>tasksPage(ownerHome)},
   {ic:'👥',label:'الموظفين والمرتبات',fn:()=>payrollHome(ownerHome)},
