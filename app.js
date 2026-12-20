@@ -4981,7 +4981,7 @@ async function analyticsPage(back,tab){
    <div class="kpi hero"><div class="kh">${esc(P[st.pid]||'الصنف')}</div><div class="kv">${qtyW(q,PU[st.pid])}</div><div class="ks">${p.lbl} · ${fmt(lines.length)} سطر بيع</div></div>
    <div class="kpi"><div class="kh">القيمة</div><div class="kv" style="font-size:${has&&v>0?'':'15px'}">${anVal(v,has)}</div><div class="ks">${has?'كمية × سعر البيع':'أسعار البيع لسه مش متسجلة'}</div></div>
   </div>
-  ${lines.length?`<h2 style="margin-top:14px;font-size:15px">مين اشتراه (${fmt(lines.length)})</h2>`+lines.map(x=>rowCard('',x.name,'الكمية: <b>'+qtyW(x.qty,PU[st.pid])+'</b>'+(x.has?' · القيمة '+money(x.val):''),esc(fmtDate(new Date(x.date)))+' · فاتورة '+esc(String(x.no||'')))).join(''):'<p class="small">مفيش مبيعات للصنف ده في الفترة دي.</p>'}`;
+  ${lines.length?`<h2 style="margin-top:14px;font-size:15px">مين اشتراه (${fmt(lines.length)})</h2>`+lines.map(x=>rowCard('',x.name,'','الكمية: <b>'+qtyW(x.qty,PU[st.pid])+'</b>'+(x.has?' · القيمة '+money(x.val):''),esc(fmtDate(new Date(x.date)))+' · فاتورة '+esc(String(x.no||'')))).join(''):'<p class="small">مفيش مبيعات للصنف ده في الفترة دي.</p>'}`;
  };
 
  /* ---------- 2) أفضل عميل ---------- */
