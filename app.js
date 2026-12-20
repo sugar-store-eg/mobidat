@@ -5264,6 +5264,7 @@ async function ownerHome(){
   {ic:'💰',label:'تحصيل النهاردة',fn:()=>collectToday(ownerHome)},
   {ic:'🏦',label:'خزينة اليوم',fn:()=>cashBox(ownerHome)},
   {ic:'💰',label:'المديونية',fn:()=>ownerCredit(ownerHome)},
+  {ic:'📥',label:'رفع أرصدة افتتاحية',fn:()=>openingBalances(ownerHome)},
   {ic:'📒',label:'كشف حساب عميل',fn:()=>customerPick(ownerHome)},
   {ic:'⏰',label:'عملاء متأخرين',fn:()=>overdueCustomers(ownerHome)},
   {ic:'🧾',label:'المصروفات',fn:()=>expensesPage(ownerHome)}],true);
@@ -5387,6 +5388,130 @@ async function customersPage(back){ if(!(can('customers.view')||can('sale.create
   setTimeout(()=>{if(m.parentNode)m.remove();},4000);
  }});
  draw();
+}
+
+async function openingBalances(back){
+ if(profile.role!=='owner'){permDeny('الشاشة دي للمالك بس.');return;}
+ navEnter('openingBalances',()=>openingBalances(back));
+ let custs=[];
+ try{const {data}=await sb.from('pest_customers').select('id,name,phone');custs=data||[];}catch(e){}
+ const norm=s=>String(s||'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/\s+/g,' ').trim();
+ const byName={};(custs||[]).forEach(c=>{byName[norm(c.name)]=c;});
+ shell('رفع أرصدة',`<button class="back" id="bk">→ رجوع</button>
+ <div class="card"><h2>رفع أرصدة افتتاحية</h2>
+ <p class="small" style="line-height:1.7">الصق صفوف «اسم العميل» و«المبلغ» — كل سطر: الاسم ثم فاصلة (أو تاب) ثم المبلغ. أو اختار ملف CSV.</p>
+ <textarea id="ob-txt" rows="7" style="width:100%;font-family:inherit;font-size:15px;padding:10px;border:1.5px solid var(--line);border-radius:12px" placeholder="احمد مجدى, 279292"></textarea>
+ <input type="file" id="ob-file" accept=".csv,.txt" style="margin-top:8px;width:100%">
+ <button class="big go" id="ob-go" style="margin-top:10px">راجع الأسماء</button>
+ <div id="ob-msg"></div></div>
+ <div id="ob-prev"></div>
+ <div class="card" id="ob-batches"><h2>الدفعات المرفوعة</h2><div id="ob-blist"><p class="small">بيتحمّل…</p></div></div>`);
+ document.getElementById('bk').onclick=navBack;
+
+ const msg=m=>{document.getElementById('ob-msg').innerHTML=m;};
+ document.getElementById('ob-file').onchange=e=>{
+  const f=e.target.files&&e.target.files[0]; if(!f)return;
+  const rd=new FileReader();
+  rd.onload=()=>{document.getElementById('ob-txt').value=String(rd.result||'');};
+  rd.readAsText(f,'utf-8');
+ };
+ let PREV=[];
+ const parse=()=>{
+  const txt=document.getElementById('ob-txt').value||'';
+  const out=[];
+  txt.split(/\r?\n/).forEach(line=>{
+   const l=line.trim(); if(!l)return;
+   const m=l.match(/^(.*?)[\t,;|]\s*(-?[\d,٠-٩]+)\s*$/);
+   let nm,amt;
+   if(m){nm=m[1];amt=m[2];}
+   else{const m2=l.match(/^(.*\S)\s+(-?[\d,٠-٩]+)$/);if(!m2)return;nm=m2[1];amt=m2[2];}
+   const digits=a=>String(a).replace(/[٠-٩]/g,d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/,/g,'');
+   const v=+digits(amt); if(isNaN(v))return;
+   const name=String(nm).replace(/^["']|["']$/g,'').trim();
+   if(!name)return;
+   out.push({name:name,amount:v});
+  });
+  return out;
+ };
+ document.getElementById('ob-go').onclick=()=>{
+  const rows=parse();
+  if(!rows.length){msg('<div class="msg err">مفيش صفوف مفهومة. كل سطر لازم يكون: الاسم, المبلغ</div>');return;}
+  const seen={};
+  rows.forEach(r=>{
+   const k=norm(r.name);
+   if(byName[k]){r.status='match';r.customer_id=byName[k].id;}
+   else{
+    const cand=(custs||[]).find(c=>norm(c.name).includes(k)||k.includes(norm(c.name)));
+    if(cand){r.status='like';r.candidate=cand;}
+    else r.status='new';
+   }
+   if(seen[k]){r.status='dup';}
+   seen[k]=1;
+  });
+  PREV=rows;
+  const nMatch=rows.filter(r=>r.status==='match').length, nNew=rows.filter(r=>r.status==='new').length,
+        nLike=rows.filter(r=>r.status==='like').length, nDup=rows.filter(r=>r.status==='dup').length;
+  const tot=rows.reduce((t,r)=>t+(+r.amount||0),0);
+  const lbl={match:'موجود',new:'جديد',like:'متشابه',dup:'مكرر'};
+  const col={match:'#0a7a4a',new:'#0b5cad',like:'#b26a00',dup:'#c00'};
+  document.getElementById('ob-prev').innerHTML=`<div class="card"><h2>معاينة (${rows.length} صف)</h2>
+   <div class="stats" style="margin-bottom:10px">
+    <div class="stat"><div class="v">${fmt(rows.length)}</div><div class="l">صفوف</div></div>
+    <div class="stat"><div class="v">${money(tot)}</div><div class="l">الإجمالي</div></div>
+   </div>
+   <p class="small">موجود ${fmt(nMatch)} · جديد ${fmt(nNew)} · متشابه ${fmt(nLike)} · مكرر ${fmt(nDup)}</p>
+   <div style="max-height:340px;overflow:auto;margin-top:8px">
+   ${rows.map((r,i)=>`<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--line)"><span style="font-weight:700">${esc(r.name)}</span><span class="cph" style="font-size:12px;color:${col[r.status]}">${lbl[r.status]}${r.candidate?' · '+esc(r.candidate.name):''} · ${fmt(r.amount)}</span></div>`).join('')}
+   </div>
+   ${nDup?'<div class="msg err" style="margin-top:10px">فيه أسماء مكررة في اللي لصقته — اتأكد إنها مش صف واحد اتعاد.</div>':''}
+   ${nLike?'<div class="msg err" style="margin-top:8px">فيه أسماء «متشابهة» مش مطابقة بالحرف — هتتسجل كعملاء جدد. لو المقصود عميل موجود، عدّل الاسم في اللصق.</div>':''}
+   <button class="big go" id="ob-save" style="margin-top:12px">أكد وارفع ${fmt(rows.length)} عميل بإجمالي ${money(tot)}</button>
+   <div id="ob-smsg" style="margin-top:8px"></div></div>`;
+  document.getElementById('ob-save').onclick=async()=>{
+   if(!confirm('هيتم تسجيل '+rows.length+' رصيد افتتاحي بإجمالي '+money(tot)+'.\n\nمتأكد؟'))return;
+   const btn=document.getElementById('ob-save'); btn.disabled=true; btn.textContent='بيتحفظ…';
+   const batch=(crypto&&crypto.randomUUID)?crypto.randomUUID():('b-'+Date.now());
+   const sm=document.getElementById('ob-smsg');
+   let ok=0,fail=0,totOk=0;
+   for(const r of rows){
+    try{
+     let cid=r.customer_id;
+     if(!cid){
+      const {data:nc,error:e1}=await sb.from('pest_customers').insert({name:r.name,phone:'',created_by:me.id}).select('id').single();
+      if(e1)throw e1; cid=nc.id;
+     }
+     const {error:e2}=await sb.from('pest_customer_openings').insert({customer_id:cid,amount:r.amount,note:'رصيد افتتاحي 17-12-2026',batch_id:batch,created_by:me.id,created_at:'2026-12-17T12:00:00+02:00'});
+     if(e2)throw e2;
+     ok++; totOk+=+r.amount||0;
+    }catch(e){fail++;}
+   }
+   try{await auditLog('opening_balance_import',null,{batch:batch,customers:ok,failed:fail,total:totOk,source:'screen'});}catch(e){}
+   sm.innerHTML='<div class="msg ok">اترفع '+fmt(ok)+' رصيد بإجمالي '+money(totOk)+(fail?' · فشل '+fmt(fail):'')+'.</div>';
+   btn.disabled=false; btn.textContent='تم';
+   loadBatches();
+  };
+ };
+ const loadBatches=async()=>{
+  const host=document.getElementById('ob-blist'); if(!host)return;
+  let rows=[];
+  try{const {data}=await sb.from('pest_customer_openings').select('batch_id,amount,created_at,customer_id').order('created_at',{ascending:false});rows=data||[];}catch(e){}
+  const agg={};
+  rows.forEach(r=>{const k=r.batch_id||'بدون دفعة';const x=agg[k]=agg[k]||{n:0,t:0,d:r.created_at};x.n++;x.t+=+r.amount||0;if(!x.d||String(r.created_at)<String(x.d))x.d=r.created_at;});
+  const list=Object.keys(agg);
+  const totAll=rows.reduce((t,r)=>t+(+r.amount||0),0);
+  host.innerHTML=`<p class="small" style="margin-bottom:8px">${fmt(rows.length)} رصيد · إجمالي ${money(totAll)}</p>`+
+   (list.length?list.map(k=>`<div class="prw"><div class="pn">دفعة ${esc(String(k).slice(0,8))} <span class="cph">${fmt(agg[k].n)} عميل</span></div><div class="cph">${money(agg[k].t)} · ${agg[k].d?esc(fmtDate(agg[k].d)):''}</div><button class="back" data-del="${esc(k)}" style="margin-top:6px">إلغاء الدفعة</button></div>`).join(''):'<p class="small">مفيش أرصدة مرفوعة.</p>');
+  host.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{
+   const k=b.dataset.del;
+   if(!confirm('هيتم مسح '+agg[k].n+' رصيد افتتاحي بإجمالي '+money(agg[k].t)+'.\n\nالعميل نفسه مش هيتمسح. متأكد؟'))return;
+   b.disabled=true;
+   const {error}=await sb.from('pest_customer_openings').delete().eq('batch_id',k);
+   if(error){alert('ما اتمسحتش: '+error.message);b.disabled=false;return;}
+   try{await auditLog('opening_balance_undo',null,{batch:k,customers:agg[k].n,total:agg[k].t});}catch(e){}
+   loadBatches();
+  });
+ };
+ loadBatches();
 }
 
 async function ownerCredit(back){ if(!can('customers.view')){permDeny();return;}
