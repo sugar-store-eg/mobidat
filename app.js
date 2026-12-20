@@ -5259,6 +5259,7 @@ async function ownerHome(){
   {ic:'🆕',label:'صنف جديد',fn:()=>openNewProduct({from:'owner',onSaved:()=>{}})},
   {ic:'📥',label:'استيراد أصناف من ملف',fn:()=>importProducts(ownerHome)}]);
  sect('فلوس');
+ hm.appendChild(homeBtn('💰','المديونية','مديونية العملاء وكشف الحساب',()=>ownerCredit(ownerHome),true));
  gbtn('💰','الفلوس والتحصيل','التحصيل والمديونية وكشف الحساب',[
   {ic:'💰',label:'تحصيل النهاردة',fn:()=>collectToday(ownerHome)},
   {ic:'🏦',label:'خزينة اليوم',fn:()=>cashBox(ownerHome)},
