@@ -5517,14 +5517,18 @@ async function openingBalances(back){
 async function ownerCredit(back){ if(!can('customers.view')){permDeny();return;}
  navEnter('ownerCredit',()=>ownerCredit(back));
 
- const {data:cb}=await sb.from('pest_v_customer_balance').select('*').gt('balance',0).order('balance',{ascending:false});
- const tot=(cb||[]).reduce((t,c)=>t+ +c.balance,0);
+ const {data:cbAll}=await sb.from('pest_v_customer_balance').select('*').order('balance',{ascending:false});
+ const cb=(cbAll||[]).filter(c=>+c.balance>0);
+ const creds=(cbAll||[]).filter(c=>+c.balance<0);
+ const credSum=creds.reduce((t,c)=>t+ +c.balance,0);
+ const tot=(cbAll||[]).reduce((t,c)=>t+ +c.balance,0);
  shell('المالك',`<button class="back" id="bk">→ رجوع</button>
  <div class="card"><h2>مديونية العملاء</h2>
  <div class="stats" style="margin-bottom:12px">
  <div class="stat"><div class="v">${money(tot)}</div><div class="l">إجمالي المديونية</div></div>
  <div class="stat"><div class="v">${(cb||[]).length}</div><div class="l">عميل عليه فلوس</div></div>
  </div>
+ ${creds.length?`<p class="small" style="margin:-6px 0 10px">فيه ${fmt(creds.length)} عميل رصيده دائن (ليه عندنا) بإجمالي ${money(Math.abs(credSum))} — متشالين من الإجمالي فوق.</p>`:''}
  <input id="dc-q" placeholder="🔍 ابحث عن عميل بالاسم..." style="margin-bottom:8px">
  <div id="dc-l"></div>
  </div>`);
