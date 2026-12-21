@@ -1636,7 +1636,7 @@ async function saleNew(preset,src){ if(!can('sale.create')){permDeny();return;}
  }
  const prevBal=await custBal(cid);
  const __duev=(()=>{try{const __d=document.getElementById('f-due');return (ptype==='credit'&&__d&&__d.value)?__d.value:null;}catch(e){return null;}})();
- const {data:inv,error:e1}=await sb.from('pest_invoices').insert({truck_id:SRC,customer_id:cid,payment_type:ptype,pay_method:pmethod,paid_amount:paid,total,created_by:me.id,delivered:false,prev_balance:prevBal,due_date:__duev}).select().single();
+ const {data:inv,error:e1}=await sb.from('pest_invoices').insert({truck_id:SRC,customer_id:cid,payment_type:ptype,pay_method:pmethod,paid_amount:paid,total,created_by:me.id,delivered:false,prev_balance:prevBal,due_date:__duev,note:(window.__excessPay?('زيادة مدفوعة: '+window.__excessPay.amount):'')}).select().single();
  if(e1){document.getElementById('fm').innerHTML='<div class="msg err">الفاتورة ما اتسجلتش: '+esc(e1.message)+'</div>';document.getElementById('save').disabled=false;return;}
  const {data:__its2,error:e2}=await sb.from('pest_invoice_items').insert(rows.map(r=>({...r,invoice_id:inv.id}))).select('id,product_id,qty');
  if(!e2&&__its2){try{for(const __i of __its2){const {data:__c}=await sb.rpc('pest_batch_sell',{p_truck:inv.truck_id,p_product:__i.product_id,p_qty:__i.qty,p_ref:__i.id,p_by:me.id});}}catch(e){}}
@@ -1785,31 +1785,52 @@ async function shareInvoice(inv,its){
  }
  };
 }
+function invExcess(inv){const m=String((inv&&inv.note)||'').match(/زيادة مدفوعة:\s*([0-9.]+)/);return m?+m[1]:0;}
+function invTotals(inv){
+ const sales=+inv.total||0;
+ const prev=(inv.prev_balance==null?0:+inv.prev_balance);
+ const paid=(inv.payment_type==='cash')?((+inv.paid_amount||0)>0?+inv.paid_amount:sales):(+inv.paid_amount||0);
+ const ex=invExcess(inv);
+ const grand=prev+sales;
+ const invLeft=Math.max(0,sales-paid);
+ const after=grand-paid-ex;
+ return {sales:sales,prev:prev,paid:paid,ex:ex,grand:grand,invLeft:invLeft,after:after};
+}
+window.invTotals=invTotals;
 function renderPrint(inv,its){
  const isF=it=>((it.pest_products&&it.pest_products.card)==='fertilizer');
- let n=0,sp=0,sf=0;
- const line=it=>{n++;const v=(+it.qty||0)*(+it.unit_price||0);if(isF(it))sf+=v;else sp+=v;
-  return `<tr><td>${n}</td><td>${esc(it.pest_products.name)}</td><td>${qtyW(it.qty,it.pest_products.unit)}</td><td>${fmt(it.unit_price)}</td><td>${fmt(v)}</td></tr>`;};
- const head=`<tr><th>م</th><th>الصنف</th><th>الكمية</th><th>السعر</th><th>القيمة</th></tr>`;
- const secHead=t=>`<tr><td colspan="5" style="background:#0b0b0b;color:#e8c458;font-weight:800;text-align:right">${t}</td></tr>`;
- const secSum=(t,v)=>`<tr><td colspan="4" style="font-weight:800;text-align:right">مجموع ${t}</td><td style="font-weight:800">${fmt(v)}</td></tr>`;
+ const T=invTotals(inv);
+ const line=it=>{const v=(+it.qty||0)*(+it.unit_price||0);
+  return `<tr><td>${esc(it.pest_products.name)}</td><td class="c">${qtyW(it.qty,it.pest_products.unit)}</td><td class="c">${fmt(it.unit_price)}</td><td class="c">${fmt(v)}</td></tr>`;};
+ const head=`<tr><th>الصنف/الوحدة</th><th class="c">الكمية</th><th class="c">السعر</th><th class="c">الإجمالي</th></tr>`;
+ const secHead=t=>`<tr class="sec"><td colspan="4">${t}</td></tr>`;
+ const secSum=(t,v)=>`<tr class="sub"><td colspan="3">مجموع ${t}</td><td class="c">${fmt(v)}</td></tr>`;
  const pIt=its.filter(x=>!isF(x)),fIt=its.filter(isF);
- const rows=(pIt.length?secHead('🧪 مبيدات')+pIt.map(line).join('')+secSum('المبيدات',sp):'')
-  +(fIt.length?secHead('🌱 مخصبات')+fIt.map(line).join('')+secSum('المخصبات',sf):'');
+ const sumOf=a=>a.reduce((t,x)=>t+(+x.qty||0)*(+x.unit_price||0),0);
+ const both=pIt.length>0&&fIt.length>0;
+ const rows=(pIt.length?secHead('مبيدات')+pIt.map(line).join('')+(both?secSum('المبيدات',sumOf(pIt)):''):'')
+  +(fIt.length?secHead('مخصبات')+fIt.map(line).join('')+(both?secSum('المخصبات',sumOf(fIt)):''):'')
+  +`<tr class="sub"><td colspan="3">${both?'الإجمالي الكلي':'إجمالي المبيعات'}</td><td class="c">${fmt(T.sales)}</td></tr>`;
+ const tr=(l,v,k)=>`<tr${k?' class="'+k+'"':''}><td>${l}</td><td class="v">${fmt(v)}</td></tr>`;
+ const box=tr('إجمالي المبيعات',T.sales)
+  +tr('السابق (مديونية قديمة)',T.prev)
+  +tr('إجمالي',T.grand,'sum')
+  +tr('المدفوع',T.paid)
+  +(T.ex>0.001?tr('زيادة مدفوعة نزلت من المديونية',T.ex,'ex'):'')
+  +tr('المتبقي على الفاتورة',T.invLeft)
+  +tr('رصيد الحساب بعد الدفع',T.after,'bal');
+ const wasNow=(T.prev>0.001||T.ex>0.001)?`<div class="pwas"><span>كانت مديونيته: <b>${fmt(T.prev)}</b></span><span>←</span><span>بقت: <b>${fmt(T.after)}</b> بعد الدفع</span></div>`:'';
  document.getElementById('print-root').innerHTML=`
- <div class="ph2"><div><div class="cname">${COMPANY}</div><div class="csub">فاتورة مبيعات</div></div><div class="invno">فاتورة رقم ${inv.invoice_no}</div></div>
- <p style="font-size:12px;color:var(--ink)">التاريخ: ${fmtDT(inv.created_at)} &nbsp;·&nbsp; ${esc((inv.pest_trucks&&inv.pest_trucks.name)||'-')} &nbsp;·&nbsp; الدفع: ${PAY[inv.pay_method]||'كاش'}</p>
- <p style="font-size:13px;margin-top:6px">العميل: <b>${esc(inv.pest_customers.name)}</b>${inv.pest_customers.phone?' &nbsp;·&nbsp; '+esc(inv.pest_customers.phone):''}${inv.pest_customers.area?' &nbsp;·&nbsp; '+esc(inv.pest_customers.area):''}</p>
- <table style="margin-top:10px">${head}${rows}</table>
- <div class="tot"><span>الإجمالي</span><span>${money(inv.total)}</span></div>
- ${inv.payment_type==='credit'?`<p style="font-size:13px;margin-top:6px">اتدفع: ${money(inv.paid_amount)} (${PAY[inv.pay_method]||'كاش'}) &nbsp;·&nbsp; <b>الباقي آجل: ${money(inv.total-inv.paid_amount)}</b></p>`:''}
- ${(inv.prev_balance!==null&&inv.prev_balance!==undefined)?(()=>{const pn=inv.payment_type==='cash'?+inv.total:+(inv.paid_amount||0);const nb=+inv.prev_balance+ +inv.total-pn;return `<div style="margin-top:10px;border-top:1px dashed #888;padding-top:6px;font-size:13px">
- <div style="display:flex;justify-content:space-between"><span>الرصيد السابق</span><span>${money(inv.prev_balance)}</span></div>
- <div style="display:flex;justify-content:space-between"><span>قيمة الفاتورة</span><span>${money(inv.total)}</span></div>
- <div style="display:flex;justify-content:space-between"><span>المدفوع الآن</span><span>${money(pn)}</span></div>
- <div style="display:flex;justify-content:space-between;font-weight:800"><span>الرصيد بعد الفاتورة</span><span>${money(nb)}</span></div>
- </div>`;})():''}
- <div class="sig"><span>توقيع البائع: ＿＿＿＿＿＿</span><span>توقيع العميل: ＿＿＿＿＿＿</span></div>
+ <div class="phead3">
+  <div><div class="cname">${COMPANY}</div><div class="csub">فاتورة مبيعات</div></div>
+  <div class="ptitle">فاتورة</div>
+  <div style="text-align:left;font-size:12px;line-height:1.9"><div><span class="invno">رقم: ${inv.invoice_no}</span></div><div style="margin-top:4px">التاريخ: ${fmtDT(inv.created_at)}</div></div>
+ </div>
+ <div class="pcust">المطلوب من السيد: <b>${esc(inv.pest_customers?inv.pest_customers.name:'')}</b>${(inv.pest_customers&&inv.pest_customers.phone)?' &nbsp;·&nbsp; '+esc(inv.pest_customers.phone):''}</div>
+ <table class="it">${head}${rows}</table>
+ <table class="pttot">${box}</table>
+ ${wasNow}
+ <div class="sig"><span>المستلم: ＿＿＿＿＿＿＿＿＿＿</span><span>يعتمد: ＿＿＿＿＿＿＿＿＿＿</span></div>
  <div class="foot">شكراً لتعاملكم معنا &nbsp;—&nbsp; ${COMPANY}</div>`;
 }
 async function saleDone(invId,back){
@@ -3633,6 +3654,18 @@ async function invoiceDetail(invId,back){
  })()}
  </table>
  <p style="font-weight:800;margin-top:8px">الإجمالي: ${money(inv.total)} · اتدفع: ${money(pd)} (${PAY[inv.pay_method]||'كاش'})${rm>0.001?' · الباقي: <b style="color:#c00">'+money(rm)+'</b>':''}</p>
+ ${(()=>{const T=invTotals(inv);return `<div style="margin-top:10px;border:1.5px solid var(--line);border-radius:12px;padding:8px 12px;background:var(--card2)">
+ <table style="width:100%;font-size:13px">
+ <tr><td>إجمالي المبيعات</td><td style="text-align:left;font-weight:800">${money(T.sales)}</td></tr>
+ <tr><td>السابق (مديونية قديمة)</td><td style="text-align:left;font-weight:800">${money(T.prev)}</td></tr>
+ <tr><td>إجمالي</td><td style="text-align:left;font-weight:800">${money(T.grand)}</td></tr>
+ <tr><td>المدفوع</td><td style="text-align:left;font-weight:800">${money(T.paid)}</td></tr>
+ ${T.ex>0.001?`<tr><td style="color:var(--accInk);font-weight:800">زيادة مدفوعة نزلت من المديونية</td><td style="text-align:left;font-weight:800;color:var(--accInk)">${money(T.ex)}</td></tr>`:''}
+ <tr><td>المتبقي على الفاتورة</td><td style="text-align:left;font-weight:800">${money(T.invLeft)}</td></tr>
+ <tr><td style="font-weight:800">رصيد الحساب بعد الدفع</td><td style="text-align:left;font-weight:900">${money(T.after)}</td></tr>
+ </table>
+ ${(T.prev>0.001||T.ex>0.001)?`<p class="small" style="margin-top:6px;font-weight:800">كانت مديونيته: ${money(T.prev)} ← بقت: ${money(T.after)} بعد الدفع</p>`:''}
+ </div>`;})()}
  ${cred>0?`<p class="small" style="color:var(--redInk);font-weight:700">↩️ إشعارات دائن عليها: ${money(cred)} (${crs.map(c=>'رقم '+c.credit_no).join('، ')})</p>`:''}
  ${inv.edited_at?`<p class="cph">اتعدلت آخر مرة: ${fmtDT(inv.edited_at)}</p>`:''}
  ${inv.canceled?`<p class="cph" style="color:var(--redInk)">اتلغت: ${fmtDT(inv.canceled_at)}</p>`:''}
@@ -5303,8 +5336,9 @@ async function cashBox(back){
  const cashInvs=(invs||[]).filter(i=>i.pay_method==='cash');
  const cashSales=cashInvs.reduce((s,i)=>s+cashOf(i),0);
  const cashSalesN=cashInvs.filter(i=>cashOf(i)>0).length;
- const collCash=(pays||[]).filter(p=>p.method==='cash').reduce((s,p)=>s+ +p.amount,0);
- const collOther=(pays||[]).filter(p=>p.method!=='cash').reduce((s,p)=>s+ +p.amount,0);
+ const __unlinked=(pays||[]).filter(p=>!p.invoice_id);
+ const collCash=__unlinked.filter(p=>p.method==='cash').reduce((s,p)=>s+ +p.amount,0);
+ const collOther=__unlinked.filter(p=>p.method!=='cash').reduce((s,p)=>s+ +p.amount,0);
  const recvCash=(recs||[]).filter(r=>r.channel==='cash').reduce((s,r)=>s+ +r.amount,0);
  const recvOther=(recs||[]).filter(r=>r.channel!=='cash').reduce((s,r)=>s+ +r.amount,0);
  const exp=(exps||[]).reduce((s,e)=>s+ +e.amount,0);
@@ -5314,7 +5348,7 @@ async function cashBox(back){
  const rows=[
   ['🧾 بيع كاش','المدفوع فعلًا في فواتير الكاش والآجلة',cashSales,'in'],
   ['🚚 استلام كاش من العربيات','اللي أمين المخزن استلمه كاش',recvCash,'in'],
-  ['💰 تحصيلات المناديب (لسه في إيديهم)','مش داخل الدرج لحد ما تتسلّم',pendingRep,'mut'],
+  ['💰 تحصيلات لسه ما دخلتش الدرج','مش محسوبة في الدرج لحد ما تتسلّم',pendingRep,'mut'],
   ['🧾 مصروفات','مصروفات النهاردة',exp,'out']
  ];
  shell('خزينة اليوم',`<button class="back" id="bk">→ رجوع</button>
@@ -5417,7 +5451,11 @@ async function ownerHome(){
  const agg={};days.forEach(d=>agg[d]={total:0,invs:0,credit:0,pc:0,pw:0,pi:0});
  (ds||[]).forEach(r=>{const a=agg[r.day];if(!a)return;a.total+=+r.total||0;a.invs+=+r.invoices||0;a.credit+=+r.credit_total||0;a.pc+=+(r.paid_cash||0);a.pw+=+(r.paid_wallet||0);a.pi+=+(r.paid_instapay||0);});
  const T=agg[today]||{total:0,invs:0,credit:0,pc:0,pw:0,pi:0}, Y=agg[days[1]]||{total:0};
- const coll=(T.pc||0)+(T.pw||0)+(T.pi||0);
+ let __pk={cash:0,wallet:0,instapay:0};
+ try{const {data:__tp}=await sb.from('pest_payments').select('amount,method,created_at,invoice_id').eq('canceled',false).gte('created_at',new Date(today+'T00:00:00+02:00').toISOString());
+  (__tp||[]).forEach(p=>{if(p.invoice_id)return;const k=(p.method==='wallet')?'wallet':((p.method==='instapay')?'instapay':'cash');__pk[k]+=+p.amount||0;});}catch(e){}
+ const __pc=(T.pc||0)+__pk.cash, __pw=(T.pw||0)+__pk.wallet, __pi=(T.pi||0)+__pk.instapay;
+ const coll=__pc+__pw+__pi;
  const {data:__cb}=await sb.from('pest_v_customer_balance').select('balance');
  const debt=(__cb||[]).reduce((t,c)=>t+ +c.balance,0);
  const mx=Math.max(...days.map(d=>agg[d].total),1);
@@ -5432,7 +5470,7 @@ async function ownerHome(){
  <div class="hdate"><span class="dot"></span>${__WD[__wdn]||''} ${fmtDate(new Date())}</div>
  <div class="kpis2">
  <div class="kpi hero"><div class="kh"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg> مبيعات النهاردة <span class="up">${dlt===null?'جديد':(dlt>=0?'▲ '+dlt+'%':'▼ '+Math.abs(dlt)+'%')}</span></div><div class="kv">${money(T.total)}</div><div class="ks">${T.invs} فاتورة</div></div>
- <div class="kpi"><div class="kh"><svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9v6M18 9v6"/></svg> المحصل النهاردة</div><div class="kv">${money(coll)}</div><div class="ks">كاش ${fmt(T.pc)} · محفظة ${fmt(T.pw)}</div></div>
+ <div class="kpi"><div class="kh"><svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9v6M18 9v6"/></svg> المحصل النهاردة</div><div class="kv">${money(coll)}</div><div class="ks">كاش ${fmt(__pc)} · محفظة ${fmt(__pw)}</div></div>
  </div>
  <div class="kstrip"><span>مديونية العملاء <b>${money(debt)}</b></span><span>آجل النهاردة <b>${money(T.credit)}</b></span></div>
  <div class="quick3">
@@ -5807,7 +5845,7 @@ async function custDetail(c,back){
  const trs=lines.map(e=>{
  if(e.kind==='inv')return `<tr><td>فاتورة #${e.ref.invoice_no}<div class="cph">${PAY[e.ref.pay_method]||'كاش'}${e.cash?' · مدفوعة كاش':' + آجل'}</div></td><td class="small">${cairoDay(new Date(e.ts))}</td><td>${e.cash?'<span class="small">مدفوعة</span>':'<b>'+fmt(e.in)+'</b>'}</td><td style="color:var(--red)"><b>${fmt(e.run)}</b></td></tr>`;
  if(e.kind==='open')return `<tr><td>رصيد افتتاحي<div class="cph">${esc(e.ref.note||'')}</div></td><td class="small">${cairoDay(new Date(e.ts))}</td><td><b>${fmt(e.in)}</b></td><td style="color:var(--red)"><b>${fmt(e.run)}</b></td></tr>`;
- if(e.kind==='pay')return `<tr><td>تحصيل ✔<div class="cph">${PAY[e.ref.method]||'كاش'}</div>${''/* زرار إلغاء الدفعة متوقف لحد ما تتوافق صلاحية التعديل على pest_payments */}</td><td class="small">${cairoDay(new Date(e.ts))}</td><td style="color:var(--gd)"><b>− ${fmt(e.out)}</b></td><td style="color:var(--red)"><b>${fmt(e.run)}</b></td></tr>`;
+ if(e.kind==='pay')return `<tr><td>تحصيل ✔<div class="cph">${PAY[e.ref.method]||'كاش'}</div>${profile.role==='owner'?'<button class="back cp-del" data-dpay="'+esc(e.ref.id)+'" style="font-size:12px;padding:4px 10px;margin-top:6px">حذف الدفعة</button>':''}</td><td class="small">${cairoDay(new Date(e.ts))}</td><td style="color:var(--gd)"><b>− ${fmt(e.out)}</b></td><td style="color:var(--red)"><b>${fmt(e.run)}</b></td></tr>`;
  return `<tr><td>إشعار دائن #${e.ref.credit_no||''}<div class="cph">${esc(e.ref.reason||'')}</div></td><td class="small">${cairoDay(new Date(e.ts))}</td><td style="color:var(--gd)"><b>− ${fmt(e.out)}</b></td><td style="color:var(--red)"><b>${fmt(e.run)}</b></td></tr>`;
  }).join('');
  shell('بطاقة عميل',`<button class="back" id="bk">→ رجوع</button>
@@ -5835,14 +5873,14 @@ async function custDetail(c,back){
  ${lines.length?`<table><tr><th>الحركة</th><th>التاريخ</th><th>عليه</th><th>الرصيد</th></tr>`+trs+`</table>`:'<p class="small">مفيش حركة لسه.</p>'}
  </div>`);
  document.getElementById('bk').onclick=()=>ownerCredit(back);
- document.querySelectorAll('[data-cpay]').forEach(__b=>__b.onclick=async()=>{
-  const pid=__b.dataset.cpay;
-  if(!confirm('هتلغي الدفعة دي؟\nهتفضل ظاهرة في السجل كملغية، ومش بتتمسح.'))return;
-  const reason=(prompt('سبب إلغاء الدفعة:')||'').trim();
-  if(!reason){alert('لازم تكتب سبب الإلغاء.');return;}
-  const {error}=await sb.from('pest_payments').update({canceled:true,canceled_at:new Date().toISOString(),canceled_by:me.id}).eq('id',pid);
-  if(error){alert('ما اتلغتش: '+error.message);return;}
-  try{await auditLog('payment_cancel',null,{payment:pid,customer:c.customer_id,customer_name:c.name||'',reason:reason,by:(profile.display_name||'')});}catch(e){}
+ document.querySelectorAll('[data-dpay]').forEach(__b=>__b.onclick=async()=>{
+  const pid=__b.dataset.dpay;
+  if(!confirm('هتحذف الدفعة دي نهائي؟\nهتتشال من حساب العميل ومن السجل، ومش هينفع ترجعها.'))return;
+  const reason=(prompt('سبب حذف الدفعة:')||'').trim();
+  if(!reason){alert('لازم تكتب سبب الحذف.');return;}
+  const {error}=await sb.from('pest_payments').delete().eq('id',pid);
+  if(error){alert('ما اتحذفتش: '+error.message);return;}
+  try{await auditLog('payment_delete',null,{payment:pid,customer:c.customer_id,customer_name:c.name||'',reason:reason,by:(profile.display_name||'')});}catch(e){}
   custDetail(c,back);
  });
  (async()=>{try{const r=await sb.from('pest_customers').select('credit_limit').eq('id',c.customer_id).maybeSingle();if(r.data&&r.data.credit_limit!=null)document.getElementById('lim-v').value=r.data.credit_limit;}catch(e){}})();
