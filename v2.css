@@ -32,6 +32,12 @@ html[data-theme="gold"]{
   --sh1:0 1px 2px rgba(20,35,42,.04);
   --sh2:0 12px 32px rgba(20,35,42,.10);
 }
+html[data-theme="gold"] .lggo{background:linear-gradient(135deg,#C9971B,#A8770A);box-shadow:0 10px 22px rgba(184,134,11,.28)}
+html[data-theme="gold"] .opn2.pri{background:#B8860B;border-color:#B8860B}
+html[data-theme="gold"] .opn2.pri:hover{background:#8A6508;border-color:#8A6508}
+html[data-theme="gold"] #lbar{background:linear-gradient(90deg,#B8860B,#E0B84A)}
+html[data-theme="gold"] input[type=checkbox],html[data-theme="gold"] input[type=radio]{accent-color:#B8860B}
+html[data-theme="gold"] .tgt input{accent-color:#B8860B}
 html[data-theme="warm"]{
   --g:#8A6A3A; --gd:#6E5228; --gl:#F3ECE0;
   --acc:#3F7F6B; --accInk:#2E6353; --accBg:#E7F1EC;
