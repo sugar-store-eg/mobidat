@@ -783,7 +783,9 @@ function defaultTabs(){
  {ic:'🚪',label:'خروج',fn:signOutNow}];
 }
 function addTabs(items,hl){
- items=(items||[]).filter(t=>{const k=PERM_BY_LABEL[String(t.label||'').trim()];return !k||can(k);});
+ items=(items||[]).slice();
+ try{ if(!items.some(t=>String(t.label||'').trim()==='الفواتير')){ const __i=items.findIndex(t=>String(t.label||'').trim()==='خروج'); const __t={ic:'🧾',label:'الفواتير',fn:()=>invoicesList({})}; if(__i<0)items.push(__t); else items.splice(__i,0,__t); } }catch(e){}
+ items=items.filter(t=>{const k=PERM_BY_LABEL[String(t.label||'').trim()];return !k||can(k);});
  const old=document.querySelector('.tabbar'); if(old)old.remove();
  window.__TABS=items;
  const bar=document.createElement('div'); bar.className='tabbar';
