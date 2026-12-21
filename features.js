@@ -154,7 +154,7 @@ async function customerStatement(cid,back){
  const [{data:c},{data:inv},{data:pays},{data:cns},{data:ops}]=await Promise.all([
   sb.from('pest_v_customer_balance').select('customer_id,name,phone,area,balance').eq('customer_id',cid).maybeSingle(),
   sb.from('pest_invoices').select('id,invoice_no,total,created_at,payment_type,delivered,canceled,due_date').eq('customer_id',cid).order('created_at',{ascending:true}),
-  sb.from('pest_payments').select('amount,method,created_at').eq('customer_id',cid).eq('canceled',false).order('created_at',{ascending:true}),
+  sb.from('pest_payments').select('amount,method,created_at,note').eq('customer_id',cid).eq('canceled',false).order('created_at',{ascending:true}),
   sb.from('pest_credit_notes').select('credit_no,total,created_at').eq('customer_id',cid),
   (async()=>{try{return await sb.from('pest_customer_openings').select('amount,created_at,note').eq('customer_id',cid).order('created_at',{ascending:true});}catch(e){return {data:[]};}})()]);
  if(!c){shell('كشف حساب',`<button class="back" id="bk">→ رجوع</button><div class="card">العميل مش موجود.</div>`);document.getElementById('bk').onclick=back;return;}
@@ -162,7 +162,7 @@ async function customerStatement(cid,back){
  const open=dd?dd.open:[];
  const ev=[];
  (inv||[]).filter(i=>i.delivered&&!i.canceled).forEach(i=>ev.push({t:i.created_at,l:'فاتورة '+i.invoice_no+(i.payment_type==='credit'?' (آجل)':' (كاش)'),d:i.payment_type==='credit'?+i.total:0,k:0}));
- (pays||[]).forEach(p=>ev.push({t:p.created_at,l:'دفعة '+({cash:'كاش',wallet:'محفظة',instapay:'انستاباي'}[p.method]||''),c:+p.amount,k:1}));
+ (pays||[]).forEach(p=>ev.push({t:p.created_at,l:(typeof payLine==='function'?payLine(p):'دفعة '+({cash:'كاش',wallet:'محفظة',instapay:'انستاباي'}[p.method]||'')),c:+p.amount,k:1}));
  (cns||[]).forEach(n=>ev.push({t:n.created_at,l:'إشعار دائن '+n.credit_no,c:+n.total,k:2}));
  (ops||[]).forEach(o=>ev.push({t:o.created_at,l:'رصيد افتتاحي '+(o.note||''),d:+o.amount||0,k:3}));
  ev.sort((a,b)=>new Date(a.t)-new Date(b.t));
