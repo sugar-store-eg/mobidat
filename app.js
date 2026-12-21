@@ -5807,7 +5807,7 @@ async function custDetail(c,back){
  const trs=lines.map(e=>{
  if(e.kind==='inv')return `<tr><td>فاتورة #${e.ref.invoice_no}<div class="cph">${PAY[e.ref.pay_method]||'كاش'}${e.cash?' · مدفوعة كاش':' + آجل'}</div></td><td class="small">${cairoDay(new Date(e.ts))}</td><td>${e.cash?'<span class="small">مدفوعة</span>':'<b>'+fmt(e.in)+'</b>'}</td><td style="color:var(--red)"><b>${fmt(e.run)}</b></td></tr>`;
  if(e.kind==='open')return `<tr><td>رصيد افتتاحي<div class="cph">${esc(e.ref.note||'')}</div></td><td class="small">${cairoDay(new Date(e.ts))}</td><td><b>${fmt(e.in)}</b></td><td style="color:var(--red)"><b>${fmt(e.run)}</b></td></tr>`;
- if(e.kind==='pay')return `<tr><td>تحصيل ✔<div class="cph">${PAY[e.ref.method]||'كاش'}</div></td><td class="small">${cairoDay(new Date(e.ts))}</td><td style="color:var(--gd)"><b>− ${fmt(e.out)}</b></td><td style="color:var(--red)"><b>${fmt(e.run)}</b></td></tr>`;
+ if(e.kind==='pay')return `<tr><td>تحصيل ✔<div class="cph">${PAY[e.ref.method]||'كاش'}</div>${profile.role==='owner'?'<button class="back cp-del" data-cpay="'+esc(e.ref.id)+'" style="font-size:12px;padding:4px 10px;margin-top:6px">إلغاء الدفعة</button>':''}</td><td class="small">${cairoDay(new Date(e.ts))}</td><td style="color:var(--gd)"><b>− ${fmt(e.out)}</b></td><td style="color:var(--red)"><b>${fmt(e.run)}</b></td></tr>`;
  return `<tr><td>إشعار دائن #${e.ref.credit_no||''}<div class="cph">${esc(e.ref.reason||'')}</div></td><td class="small">${cairoDay(new Date(e.ts))}</td><td style="color:var(--gd)"><b>− ${fmt(e.out)}</b></td><td style="color:var(--red)"><b>${fmt(e.run)}</b></td></tr>`;
  }).join('');
  shell('بطاقة عميل',`<button class="back" id="bk">→ رجوع</button>
@@ -5835,6 +5835,16 @@ async function custDetail(c,back){
  ${lines.length?`<table><tr><th>الحركة</th><th>التاريخ</th><th>عليه</th><th>الرصيد</th></tr>`+trs+`</table>`:'<p class="small">مفيش حركة لسه.</p>'}
  </div>`);
  document.getElementById('bk').onclick=()=>ownerCredit(back);
+ document.querySelectorAll('[data-cpay]').forEach(__b=>__b.onclick=async()=>{
+  const pid=__b.dataset.cpay;
+  if(!confirm('هتلغي الدفعة دي؟\nهتفضل ظاهرة في السجل كملغية، ومش بتتمسح.'))return;
+  const reason=(prompt('سبب إلغاء الدفعة:')||'').trim();
+  if(!reason){alert('لازم تكتب سبب الإلغاء.');return;}
+  const {error}=await sb.from('pest_payments').update({canceled:true,canceled_at:new Date().toISOString(),canceled_by:me.id}).eq('id',pid);
+  if(error){alert('ما اتلغتش: '+error.message);return;}
+  try{await auditLog('payment_cancel',null,{payment:pid,customer:c.customer_id,customer_name:c.name||'',reason:reason,by:(profile.display_name||'')});}catch(e){}
+  custDetail(c,back);
+ });
  (async()=>{try{const r=await sb.from('pest_customers').select('credit_limit').eq('id',c.customer_id).maybeSingle();if(r.data&&r.data.credit_limit!=null)document.getElementById('lim-v').value=r.data.credit_limit;}catch(e){}})();
  document.getElementById('lim-s').onclick=async()=>{
  const v=document.getElementById('lim-v').value;
