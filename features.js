@@ -308,7 +308,7 @@ window.shareInvoiceImg=async function(inv,its){
  invBar('⏳ بيجهز صورة الفاتورة…');
  try{
  renderPrint(inv,its);
- const b=await capPng();const f=new File([b],'فاتورة-لايق-'+inv.invoice_no+'.png',{type:'image/png'});
+ const b=await capPng();const f=new File([b],'فاتورة-أسراب-'+inv.invoice_no+'.png',{type:'image/png'});
  if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:'فاتورة '+COMPANY+' رقم '+inv.invoice_no});invBar(null);return;}catch(e){if(e&&e.name==='AbortError'){invBar(null);return;}}}
  const u=URL.createObjectURL(f);
  invBar('✅ الصورة جاهزة<div style="display:flex;gap:8px;margin-top:8px"><a href="'+u+'" download="'+f.name+'" style="flex:1;background:#c9a227;color:#000;border-radius:10px;padding:13px;font-weight:800;text-decoration:none">⬇️ تحميل الصورة</a><button id="ib-x" style="background:#334155;border:0;color:#fff;border-radius:10px;padding:12px 14px;font-size:15px">✖</button></div>');
