@@ -1582,8 +1582,21 @@ async function saleNew(preset,src){ if(!can('sale.create')){permDeny();return;}
  }
  let paid=+document.getElementById('f-paid').value||0;
  if(paid<0)paid=0;
- if(paid>total){document.getElementById('fm').innerHTML='<div class="msg err">المدفوع أكتر من الإجمالي.</div>';return;}
+ window.__excessPay=null;
  const pmethod=document.querySelector('.pays .sel').dataset.v;
+ if(paid>total+0.001){
+  const __prev=await custBal(cid);
+  const __excess=Math.round((paid-total)*100)/100;
+  const __after=Math.round((__prev-__excess)*100)/100;
+  const __tail=__after>=-0.001
+   ?'(من '+money(__prev)+' لـ '+money(__after)+')'
+   :'(من '+money(__prev)+' لـ صفر)، وهيبقى ليه عندنا '+money(-__after);
+  if(!confirm('العميل دفع زيادة '+money(__excess)+' — هتتسجل على حسابه وتتخصم من مديونيته '+__tail+'.\n\nالفاتورة '+money(total)+' كاش، والزيادة '+money(__excess)+' دفعة على الحساب.\n\nنحفظ كده؟')){
+   document.getElementById('fm').innerHTML='<div class="msg err">الفاتورة ما اتحفظتش — عدّل المبلغ المدفوع.</div>';return;
+  }
+  window.__excessPay={amount:__excess,prev:__prev,after:__after};
+  paid=total;
+ }
  const ptype=paid>=total?'cash':'credit';
  try{
   const pids=[...new Set(rows.map(r=>r.product_id))];
@@ -1631,6 +1644,12 @@ async function saleNew(preset,src){ if(!can('sale.create')){permDeny();return;}
  const {error:edlv}=await sb.from('pest_invoices').update({delivered:true}).eq('id',inv.id);
  if(edlv){document.getElementById('save').disabled=false;document.getElementById('fm').innerHTML='<div class="msg err">الفاتورة اتسجلت معلقة، التسليم ما اتسجلش: '+esc(edlv.message)+'</div>';return;}
  if(ptype==='credit'&&paid>0)await sb.from('pest_payments').insert({customer_id:cid,amount:paid,method:pmethod,created_by:me.id,invoice_id:inv.id});
+ if(window.__excessPay){
+  const __x=window.__excessPay;window.__excessPay=null;
+  const {error:__xe}=await sb.from('pest_payments').insert({customer_id:cid,amount:__x.amount,method:pmethod,created_by:me.id,invoice_id:null,note:'زيادة على فاتورة '+inv.invoice_no});
+  if(__xe){document.getElementById('fm').innerHTML='<div class="msg err">الفاتورة اتسجلت، بس دفعة الزيادة ما اتسجلتش: '+esc(__xe.message)+' — سجّلها من كارت العميل.</div>';}
+  else{try{await auditLog('excess_payment',inv.id,{customer:cid,customer_name:((customers||[]).find(c=>c.id===cid)||{}).name||'',invoice_no:inv.invoice_no,amount:__x.amount,balance_before:__x.prev,balance_after:__x.after,by:(profile.display_name||'')});}catch(e){}}
+ }
  if(window.__creditOverride){const __o=window.__creditOverride;window.__creditOverride=null;try{await auditLog('credit_override',inv.id,{customer:cid,customer_name:((customers||[]).find(c=>c.id===cid)||{}).name||'',limit:__o.lim,balance_before:__o.bal,extra:__o.extra,after:__o.after,invoice_no:inv.invoice_no,by:(profile.display_name||'')});}catch(e){}}
  document.getElementById('save').disabled=false;
  if(e2){document.getElementById('fm').innerHTML='<div class="msg err">اتسجلت بدون أصناف، كلم الإدارة.</div>';return;}
@@ -1657,6 +1676,14 @@ function waOpen(inv,its){
  window.open('https://wa.me/'+ph+'?text='+encodeURIComponent(txt),'_blank');
 }
 async function custBal(cid){try{const {data,error}=await sb.rpc('pest_cust_balance',{p_cid:cid});return error||data==null?0:+data;}catch(e){return 0;}}
+function payLine(p){
+ const m=({cash:'كاش',wallet:'محفظة',instapay:'انستاباي'}[p&&p.method]||'');
+ const n=String((p&&p.note)||'').trim();
+ if(n.indexOf('زيادة على')===0){const ref=n.replace(/^زيادة على\s*/,'');return 'دفعة زيادة على '+ref+' — اتخصمت من المديونية';}
+ if(n==='advance')return 'دفعة مقدمة ('+m+')';
+ return 'دفعة '+m;
+}
+window.payLine=payLine;
 async function captureRootToPdf(fname,title){
  await loadPdfLibs();
  if(typeof html2canvas!=='function'||!window.jspdf||!window.jspdf.jsPDF)throw new Error('مكتبات الملفات محملتش، ممكن النت ضعيف');
@@ -5824,8 +5851,14 @@ async function custDetail(c,back){
    const amt=+document.getElementById('cp-a').value||0;
    const m=document.getElementById('cp-m');
    if(amt<=0){m.innerHTML='<div class="msg err">اكتب المبلغ.</div>';return;}
+   let __ex=0;
+   if(amt>lastBal+0.001){
+    __ex=Math.round((amt-lastBal)*100)/100;
+    if(!confirm('المبلغ '+money(amt)+' أكبر من اللي عليه ('+money(lastBal)+').\nهيتسجل زيادة '+money(__ex)+' على حسابه، ويبقى ليه عندنا '+money(__ex)+'.\n\nمتأكد؟')){m.innerHTML='<div class="msg err">الدفعة ما اتسجلتش — عدّل المبلغ.</div>';return;}
+   }
    const btn=document.getElementById('cp-s'); btn.disabled=true; btn.textContent='بيسجل…';
-   const {error}=await sb.from('pest_payments').insert({customer_id:c.customer_id,amount:amt,method:box.querySelector('#cp-pays .sel').dataset.v,created_by:me.id});
+   const {error}=await sb.from('pest_payments').insert({customer_id:c.customer_id,amount:amt,method:box.querySelector('#cp-pays .sel').dataset.v,created_by:me.id,note:__ex>0?'دفعة مقدمة':null});
+   if(!error&&__ex>0){try{await auditLog('advance_payment',null,{customer:c.customer_id,customer_name:c.name||'',amount:__ex,balance:lastBal,by:(profile.display_name||'')});}catch(e){}}
    if(error){btn.disabled=false;btn.textContent='سجل الدفعة';m.innerHTML='<div class="msg err">ما اتسجلش: '+esc(error.message)+'</div>';return;}
    try{const to=(await roleUids('owner')).concat(await roleUids('storekeeper'));await notify(to,'payment','دفعة من عميل 💰','من '+c.name+' · '+money(amt)+' · '+(PAY[box.querySelector('#cp-pays .sel').dataset.v]||'كاش')+' · '+(profile.display_name||''),null,null);}catch(e2){}
    custDetail(c,back);
@@ -5836,7 +5869,7 @@ async function custDetail(c,back){
  const dd=cairoDay(new Date(e.ts));
  if(e.kind==='inv')return `<tr><td>فاتورة #${e.ref.invoice_no}${e.cash?' (كاش)':''}</td><td>${dd}</td><td>${e.cash?'مدفوعة':fmt(e.in)}</td><td>${fmt(e.run)}</td></tr>`;
  if(e.kind==='open')return `<tr><td>رصيد افتتاحي ${esc(e.ref.note||'')}</td><td>${dd}</td><td>${fmt(e.in)}</td><td>${fmt(e.run)}</td></tr>`;
- if(e.kind==='pay')return `<tr><td>تحصيل (${PAY[e.ref.method]||'كاش'})</td><td>${dd}</td><td>− ${fmt(e.out)}</td><td>${fmt(e.run)}</td></tr>`;
+ if(e.kind==='pay')return `<tr><td>${esc(payLine(e.ref))}</td><td>${dd}</td><td>− ${fmt(e.out)}</td><td>${fmt(e.run)}</td></tr>`;
  return `<tr><td>إشعار دائن ${e.ref.credit_no||''}</td><td>${dd}</td><td>− ${fmt(e.out)}</td><td>${fmt(e.run)}</td></tr>`;
  }).join('');
  document.getElementById('print-root').innerHTML=`
