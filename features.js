@@ -311,7 +311,7 @@ window.shareInvoiceImg=async function(inv,its){
  const b=await capPng();const __mb=(typeof invMultiSameDay==='function')?await invMultiSameDay(inv):false;const f=new File([b],(typeof invBaseName==='function'?invBaseName(Object.assign({},inv,{__multi:__mb})):'فاتورة '+inv.invoice_no)+'.png',{type:'image/png'});
  if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:'فاتورة '+COMPANY+' رقم '+inv.invoice_no});invBar(null);return;}catch(e){if(e&&e.name==='AbortError'){invBar(null);return;}}}
  const u=URL.createObjectURL(f);
- invBar('✅ الصورة جاهزة<div style="display:flex;gap:8px;margin-top:8px"><a href="'+u+'" download="'+f.name+'" style="flex:1;background:#c9a227;color:#000;border-radius:10px;padding:13px;font-weight:800;text-decoration:none">⬇️ تحميل الصورة</a><button id="ib-x" style="background:#334155;border:0;color:#fff;border-radius:10px;padding:12px 14px;font-size:15px">✖</button></div>');
+ invBar('✅ الصورة جاهزة<div style="display:flex;gap:8px;margin-top:8px"><a href="'+u+'" download="'+f.name+'" style="flex:1;background:var(--g);color:#fff;border-radius:10px;padding:13px;font-weight:800;text-decoration:none">⬇️ تحميل الصورة</a><button id="ib-x" style="background:#0B4A44;border:0;color:#fff;border-radius:10px;padding:12px 14px;font-size:15px">✖</button></div>');
  document.getElementById('ib-x').onclick=()=>invBar(null);
  }catch(e){invBar(null);alert('مشكلة في تجهيز الصورة: '+(e&&e.message||e));}
 };
