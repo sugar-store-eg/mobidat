@@ -1792,9 +1792,10 @@ function invTotals(inv){
  const paid=(inv.payment_type==='cash')?((+inv.paid_amount||0)>0?+inv.paid_amount:sales):(+inv.paid_amount||0);
  const ex=invExcess(inv);
  const grand=prev+sales;
+ const paidTotal=paid+ex;
  const invLeft=Math.max(0,sales-paid);
- const after=grand-paid-ex;
- return {sales:sales,prev:prev,paid:paid,ex:ex,grand:grand,invLeft:invLeft,after:after};
+ const after=grand-paidTotal;
+ return {sales:sales,prev:prev,paid:paidTotal,ex:ex,grand:grand,invLeft:invLeft,after:after};
 }
 window.invTotals=invTotals;
 function renderPrint(inv,its){
