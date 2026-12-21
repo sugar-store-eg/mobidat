@@ -1,8 +1,8 @@
 
 const SUPA_URL='https://yomiwucdhbnkktafijpo.supabase.co';
 const SUPA_KEY='sb_publishable_k7Z5ugAwF0YVybO9xYjkTQ_JnlfWLf2';
-const COMPANY='شركة لايق للمبيدات الحشرية';
-const COMPANY_SHORT='شركة لايق';
+const COMPANY='أسراب أجرو';
+const COMPANY_SHORT='أسراب أجرو';
 const COMPANY_SUB='للمبيدات الحشرية';
 const ICO={
 '🏠':'<path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5h4v5"/>',
@@ -370,7 +370,7 @@ function pwCheck(pw,hints){
 function pwHints(){
  const acc=ACCOUNTS.find(a=>a.email===(me&&me.email))||{};
  const mail=(me&&me.email)||'';
- return [acc.user||'',mail.split('@')[0],'لايق','layeq','laiq','mobidat','مبيدات','pesticide'];
+ return [acc.user||'',mail.split('@')[0],'أسراب','asrab','asrabagro','mobidat','مبيدات','pesticide'];
 }
 async function passwordScreen(back){
  navEnter('passwordScreen',()=>passwordScreen(back));
@@ -728,23 +728,22 @@ function signOutNow(){sb.auth.signOut().then(()=>location.reload());}
 
 /* ---------------- THEME ---------------- */
 const THEMES={
- navy:{name:'فاتح هادي',desc:'أخضر مائي ورمادي دافئ',top:['#16736B','#0F5B54'],bg:'#F2F5F5',card:'#FFFFFF',acc:'#16736B'},
- warm:{name:'دافئ',desc:'كريمي ورملي',top:['#8A6A3A','#6E5228'],bg:'#F6F2EA',card:'#FFFDFA',acc:'#8A6A3A'},
- dark:{name:'داكن',desc:'فحمي وأخضر فاتح',top:['#141C1C','#1D2A29'],bg:'#0D1414',card:'#141C1C',acc:'#4FBFAE'}
+ gold:{name:'أخضر وذهبي',desc:'أخضر أساسي وذهبي للأزرار والتمييز',top:['#16736B','#0F5B54'],bg:'#F2F5F5',card:'#FFFFFF',acc:'#B8860B'},
+ navy:{name:'أخضر وأبيض',desc:'الأخضر والأبيض الهادي',top:['#16736B','#0F5B54'],bg:'#F2F5F5',card:'#FFFFFF',acc:'#16736B'}
 };
-const THEME_ORDER=['navy','warm','dark'];
-function themeName(){try{const t=localStorage.getItem('layeq_theme');return THEMES[t]?t:'navy';}catch(e){return 'navy';}}
-const THEME_FONTS={navy:['fa-tajawal.css'],warm:['fa-tajawal.css'],dark:['fa-tajawal.css']};
+const THEME_ORDER=['gold','navy'];
+function themeName(){try{const t=localStorage.getItem('layeq_theme');return THEMES[t]?t:'gold';}catch(e){return 'gold';}}
+const THEME_FONTS={gold:['fa-tajawal.css'],navy:['fa-tajawal.css']};
 function ensureThemeFont(n){(THEME_FONTS[n]||[]).forEach(h=>{if(!document.querySelector('link[href="./'+h+'"]')){const l=document.createElement('link');l.rel='stylesheet';l.href='./'+h;document.head.appendChild(l);}});}
 function applyTheme(n){
- if(!THEMES[n])n='navy';
+ if(!THEMES[n])n='gold';
  ensureThemeFont(n);
  document.documentElement.setAttribute('data-theme',n);
  const mc=document.querySelector('meta[name="theme-color"]');
- if(mc)mc.setAttribute('content',n==='dark'?'#0D1414':(n==='warm'?'#F6F2EA':'#F2F5F5'));
+ if(mc)mc.setAttribute('content','#F2F5F5');
 }
 function pickTheme(n){
- if(!THEMES[n])n='navy';
+ if(!THEMES[n])n='gold';
  applyTheme(n);
  try{localStorage.setItem('layeq_theme',n);}catch(e){}
 }
@@ -1762,13 +1761,13 @@ function invBar(html){
 }
 async function shareInvoice(inv,its){
  invBar('⏳ بيجهز الفاتورة ملف… استنى ثواني');
- const fname='فاتورة-لايق-'+inv.invoice_no+'.pdf';
+ const fname='فاتورة-أسراب-'+inv.invoice_no+'.pdf';
  const ph=waPhone(inv.pest_customers&&inv.pest_customers.phone);
  const waUrl=ph?('https://wa.me/'+ph+'?text='+encodeURIComponent('الفاتورة الرسمية اتنزلت عندك. ارفقها هنا من علامة المشبك.')):'';
  let file=null,blobUrl=null;
  try{
  renderPrint(inv,its);
- file=await captureRootToPdf(fname,'فاتورة شركة لايق رقم '+inv.invoice_no);
+ file=await captureRootToPdf(fname,'فاتورة أسراب أجرو رقم '+inv.invoice_no);
  blobUrl=URL.createObjectURL(file);
  }catch(e){
  invBar(null);
@@ -1777,7 +1776,7 @@ async function shareInvoice(inv,its){
  return;
  }
  if(navigator.canShare&&navigator.canShare({files:[file]})){
- try{await navigator.share({files:[file],title:'فاتورة شركة لايق رقم '+inv.invoice_no});invBar(null);return;}
+ try{await navigator.share({files:[file],title:'فاتورة أسراب أجرو رقم '+inv.invoice_no});invBar(null);return;}
  catch(e){if(e&&e.name==='AbortError'){invBar(null);return;}}
  }
  const canFiles=!!(navigator.canShare&&navigator.canShare({files:[file]}));
@@ -1790,7 +1789,7 @@ async function shareInvoice(inv,its){
  if(!canFiles){try{const a=document.createElement('a');a.href=blobUrl;a.download=fname;document.body.appendChild(a);a.click();a.remove();}catch(e){}}
  document.getElementById('ib-x').onclick=()=>invBar(null);
  document.getElementById('ib-share').onclick=async()=>{
- try{await navigator.share({files:[file],title:'فاتورة شركة لايق رقم '+inv.invoice_no});invBar(null);}
+ try{await navigator.share({files:[file],title:'فاتورة أسراب أجرو رقم '+inv.invoice_no});invBar(null);}
  catch(e){
  if(e&&e.name==='AbortError')return;
  alert('المشاركة المباشرة مش شغالة على المتصفح ده. دوس ⬇️ تحميل، وبعدين ابعت الملف من واتساب بعلامة المشبك.');
@@ -4796,7 +4795,7 @@ async function backupAll(back){
  const blob=new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
  const a=document.createElement('a');
  a.href=URL.createObjectURL(blob);
- a.download='لايق-نسخة-'+(window.__bkDay||cairoDay(new Date()))+'.xlsx';
+ a.download='أسراب-نسخة-'+(window.__bkDay||cairoDay(new Date()))+'.xlsx';
  document.body.appendChild(a); a.click();
  setTimeout(()=>{try{URL.revokeObjectURL(a.href);a.remove();}catch(e){}},3000);
  st.innerHTML='<b style="color:var(--g)">✔ الملف نزل ('+sheets.length+' صفحة). افتحه في إكسل أو ارفعه على جوجل درايف وهيفتح في شيتس.</b>';
@@ -5311,7 +5310,7 @@ async function companySettings(back){
  const g=k=>m[k]==null?'':String(m[k]);
  shell('إعدادات الشركة',`<button class="back" id="bk">→ رجوع</button>
  <div class="card">
-  <div class="fld"><label for="cs-name">اسم الشركة</label><input id="cs-name" value="${esc(g('company_name')||'شركة لايق للمبيدات الحشرية')}"></div>
+  <div class="fld"><label for="cs-name">اسم الشركة</label><input id="cs-name" value="${esc(g('company_name')||'أسراب أجرو')}"></div>
   <div class="fld"><label for="cs-phone">تليفون الشركة</label><input id="cs-phone" inputmode="tel" value="${esc(g('company_phone'))}" placeholder="01xxxxxxxxx"></div>
   <div class="fld"><label for="cs-addr">العنوان</label><input id="cs-addr" value="${esc(g('company_address'))}" placeholder="المعادي، القاهرة"></div>
   <div class="fld"><label for="cs-foot">كلام تحت الفاتورة</label><input id="cs-foot" value="${esc(g('company_footer'))}" placeholder="شكرًا لتعاملكم معنا"></div>
