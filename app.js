@@ -6570,8 +6570,9 @@ async function runArchive(from,to){
     prog('جاري تجهيز '+done+' من '+total, '<div class="small" style="margin-top:6px;opacity:.85">'+esc(c.name)+'</div>');
     await new Promise(r=>setTimeout(r,0));
    };
-   for(const inv of c.live)await push(inv,'');
-   for(const inv of c.cancelled)await push(inv,'ملغية/');
+   const dir=k+'/';
+   for(const inv of c.live)await push(inv,dir);
+   for(const inv of c.cancelled)await push(inv,dir+'ملغية/');
    let tot=0,paid=0;
    c.live.forEach(inv=>{const pd=inv.payment_type==='cash'?+inv.total:+(inv.paid_amount||0);tot+=+inv.total||0;paid+=pd;});
    if(c.live.length)csv.push([c.name,String(c.live.length),String(Math.round(tot*100)/100),String(Math.round(paid*100)/100),String(Math.round((tot-paid)*100)/100)]);
