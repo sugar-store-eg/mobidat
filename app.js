@@ -5886,6 +5886,7 @@ async function custDetail(c,back){
  <button class="big go" id="cpay" style="width:100%;margin-bottom:10px">💰 تسجيل دفعة</button>
  <div id="cpaybox"></div>
  <button class="big go" id="cstmt">🧾 كشف حساب ملف</button>
+ <button class="big" id="cinv" style="width:100%;margin-bottom:10px">📁 فواتير العميل</button>
  </div>
  <div class="card"><h2>حد الائتمان</h2>
  <p class="small" style="margin-bottom:8px">لو الفاتورة الآجلة هتخلي اللي عليه أكتر من الحد، البيع بيتوقف. سيب الخانة فاضية يعني مفيش حد.</p>
@@ -5897,6 +5898,7 @@ async function custDetail(c,back){
  ${lines.length?`<table><tr><th>الحركة</th><th>التاريخ</th><th>عليه</th><th>الرصيد</th></tr>`+trs+`</table>`:'<p class="small">مفيش حركة لسه.</p>'}
  </div>`);
  document.getElementById('bk').onclick=()=>ownerCredit(back);
+ try{document.getElementById('cinv').onclick=()=>invoicesList({customerId:c.customer_id,customerName:c.name,back:()=>custDetail(c,back)});}catch(e){}
  document.querySelectorAll('[data-dpay]').forEach(__b=>__b.onclick=async()=>{
   const pid=__b.dataset.dpay;
   if(!confirm('هتحذف الدفعة دي نهائي؟\nهتتشال من حساب العميل ومن السجل، ومش هينفع ترجعها.'))return;
@@ -6314,3 +6316,123 @@ async function imSave(){
   ${rep.failed.length?`<div style="margin-top:6px">${rep.failed.slice(0,20).map(f=>'• '+esc(f.name)+' — '+esc(f.why)).join('<br>')}</div>`:''}
  </div>`;
 }
+
+/* ---------------- v221: شاشة الفواتير المستقلة ---------------- */
+(function(){
+const INV_PAGE=30;
+let __custCache=null,__custAt=0;
+function normT(s){return String(s||'').replace(/[أإآٱ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[\u064B-\u0652\u0640]/g,'').replace(/\s+/g,' ').trim().toLowerCase();}
+async function invCustList(){
+ if(__custCache&&Date.now()-__custAt<300000)return __custCache;
+ try{const {data}=await sb.from('pest_customers').select('id,name');__custCache=data||[];__custAt=Date.now();}catch(e){__custCache=__custCache||[];}
+ return __custCache;
+}
+function invDayRange(kind,day){
+ const t=new Date(); const d0=cairoDay(t);
+ if(kind==='day'&&day)return {from:day,to:day};
+ if(kind==='week'){const back=(t.getDay()+1)%7;const s=new Date(t.getTime()-back*864e5);return {from:cairoDay(s),to:d0};}
+ if(kind==='month'){const s=new Date(t.getFullYear(),t.getMonth(),1);return {from:cairoDay(s),to:d0};}
+ if(kind==='today')return {from:d0,to:d0};
+ return null;
+}
+async function invFull(id){
+ const {data:inv}=await sb.from('pest_invoices').select('*, pest_customers(name,phone,area), pest_trucks(name)').eq('id',id).single();
+ const {data:its}=await sb.from('pest_invoice_items').select('*, pest_products(name,unit,pack_qty,card)').eq('invoice_id',id);
+ return {inv:inv,its:its||[]};
+}
+async function invoicesList(opts){
+ opts=opts||{};
+ if(!can('invoices.view')){permDeny();return;}
+ navEnter('invoicesList',()=>invoicesList(opts));
+ const st={q:'',kind:opts.customerId?'all':'all',day:'',cust:opts.customerId||null,off:0,busy:false,done:false,last:0};
+ const back=opts.back||null;
+ const title=opts.customerName?('فواتير '+opts.customerName):'الفواتير';
+ shell(title,`<button class="back" id="bk">→ رجوع</button>
+ <div class="card">
+  <input id="inv-q" type="search" autocomplete="off" placeholder="ابحث باسم العميل أو رقم الفاتورة..." style="width:100%;padding:11px 12px;border-radius:12px;border:1.5px solid var(--line);font-family:inherit;font-size:15px;margin-bottom:10px">
+  <div id="inv-f" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
+   <button class="ivf on" data-k="all" style="padding:8px 12px;border-radius:99px;border:1.5px solid var(--line);background:var(--card);font-family:inherit;font-size:13.5px">الكل</button>
+   <button class="ivf" data-k="today" style="padding:8px 12px;border-radius:99px;border:1.5px solid var(--line);background:var(--card);font-family:inherit;font-size:13.5px">النهاردة</button>
+   <button class="ivf" data-k="week" style="padding:8px 12px;border-radius:99px;border:1.5px solid var(--line);background:var(--card);font-family:inherit;font-size:13.5px">الأسبوع</button>
+   <button class="ivf" data-k="month" style="padding:8px 12px;border-radius:99px;border:1.5px solid var(--line);background:var(--card);font-family:inherit;font-size:13.5px">الشهر</button>
+   <input id="inv-d" type="date" style="padding:8px 10px;border-radius:99px;border:1.5px solid var(--line);font-family:inherit;font-size:13.5px;background:var(--card)">
+  </div>
+  <div id="inv-c" class="cph" style="margin-bottom:6px"></div>
+  <div id="inv-l"></div>
+  <div id="inv-more" style="margin-top:10px"></div>
+ </div>`);
+ const $=id=>document.getElementById(id);
+ const paintFilters=()=>{document.querySelectorAll('.ivf').forEach(b=>{const on=b.dataset.k===st.kind;b.classList.toggle('on',on);b.style.background=on?'var(--g)':'var(--card)';b.style.color=on?'#fff':'inherit';b.style.fontWeight=on?'800':'400';});};
+ paintFilters();
+
+ async function load(more){
+  if(st.busy)return; st.busy=true;
+  const L=$('inv-l'), MB=$('inv-more'), C=$('inv-c');
+  if(!more){st.off=0;st.done=false;if(L)L.innerHTML='<p class="small" style="text-align:center;padding:14px">بيحمّل…</p>';}
+  let qy=sb.from('pest_invoices').select('id,invoice_no,customer_id,total,paid_amount,payment_type,pay_method,created_at,truck_id,delivered,canceled,pest_customers(name,phone),pest_trucks(name)').order('created_at',{ascending:false});
+  if(profile.role==='sales'&&profile.truck_id)qy=qy.eq('truck_id',profile.truck_id);
+  if(st.cust)qy=qy.eq('customer_id',st.cust);
+  const rg=invDayRange(st.kind,st.day);
+  if(rg)qy=qy.gte('created_at',rg.from+'T00:00:00+02:00').lte('created_at',rg.to+'T23:59:59+02:00');
+  const q=st.q.trim();
+  if(q){
+   const parts=[];
+   if(/^[0-9]+$/.test(q))parts.push('invoice_no.eq.'+Number(q));
+   const ids=(await invCustList()).filter(c=>normT(c.name).indexOf(normT(q))>=0).map(c=>c.id).slice(0,80);
+   if(ids.length)parts.push('customer_id.in.('+ids.join(',')+')');
+   if(!parts.length){st.busy=false;if(L)L.innerHTML='<p class="small" style="text-align:center;padding:16px">مفيش نتائج للبحث ده.</p>';if(MB)MB.innerHTML='';if(C)C.textContent='';return;}
+   qy=qy.or(parts.join(','));
+  }
+  const {data,error}=await qy.range(st.off,st.off+INV_PAGE-1);
+  st.busy=false;
+  if(error){if(L)L.innerHTML='<div class="msg err">الفواتير ما نزلتش: '+esc(error.message)+'</div>';return;}
+  const rows=data||[];
+  st.off+=rows.length;
+  st.done=rows.length<INV_PAGE;
+  if(!more&&C)C.textContent=rows.length?(rows.length+' فاتورة'+(st.done?'':' · في المزيد تحت')):'';
+  const html=rows.map(i=>{
+   const pd=i.payment_type==='cash'?+i.total:+(i.paid_amount||0);
+   const rm=+i.total-pd;
+   const nm=esc((i.pest_customers&&i.pest_customers.name)||'');
+   return `<div class="card" style="padding:10px;margin:8px 0;border:1.5px solid ${i.canceled?'var(--redInk)':'var(--line)'}">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+     <div><b style="font-size:15px">فاتورة #${i.invoice_no}</b>${i.canceled?' <span style="background:var(--redInk);color:#fff;border-radius:8px;padding:2px 7px;font-size:11.5px;font-weight:800">ملغية</span>':(i.delivered?'':' <span style="background:var(--accBg);color:var(--accInk);border-radius:8px;padding:2px 7px;font-size:11.5px;font-weight:800">مستنية تسليم</span>')}
+      <div class="small" style="margin-top:3px">${nm}</div>
+      <div class="cph">${cairoDay(new Date(i.created_at))}${profile.role!=='sales'?' · '+esc((i.pest_trucks&&i.pest_trucks.name)||''):''}</div>
+     </div>
+     <div style="text-align:left;white-space:nowrap"><b style="font-size:15px">${money(i.total)}</b>
+      <div class="cph">مدفوع ${fmt(pd)}</div>
+      <div class="cph" style="color:${rm>0.001?'var(--redInk)':'var(--gd)'};font-weight:700">${rm>0.001?('باقي '+fmt(rm)):'خالص ✔'}</div>
+     </div>
+    </div>
+    <div style="display:flex;gap:6px;margin-top:9px">
+     <button class="ivpdf" data-id="${i.id}" style="flex:1;padding:10px;border-radius:11px;border:1.5px solid var(--line);background:var(--card);font-family:inherit;font-size:13.5px;font-weight:700">${PDF_SVG} PDF</button>
+     <button class="ivpng" data-id="${i.id}" style="flex:1;padding:10px;border-radius:11px;border:1.5px solid var(--line);background:var(--card);font-family:inherit;font-size:13.5px;font-weight:700">🖼️ صورة</button>
+     <button class="ivopn" data-id="${i.id}" style="flex:1.2;padding:10px;border-radius:11px;border:0;background:var(--g);color:#fff;font-family:inherit;font-size:13.5px;font-weight:800">فتح</button>
+    </div>
+   </div>`;}).join('');
+  if(!more&&L)L.innerHTML=html||'<p class="small" style="text-align:center;padding:16px">مفيش فواتير في الفلتر ده.</p>';
+  else if(L&&html)L.insertAdjacentHTML('beforeend',html);
+  if(MB)MB.innerHTML=st.done?'':'<button id="inv-mb" style="width:100%;padding:12px;border-radius:12px;border:1.5px dashed var(--line);background:var(--card);font-family:inherit;font-size:14px;font-weight:700">شوف اللي قبل كده</button>';
+  if(MB&&!st.done){const mb=$('inv-mb');if(mb)mb.onclick=()=>load(true);}
+  document.querySelectorAll('.ivpdf').forEach(b=>{if(b.__w)return;b.__w=1;b.onclick=async()=>{b.disabled=true;const o=await invFull(b.dataset.id);b.disabled=false;if(!o.inv){alert('الفاتورة ما نزلتش.');return;}shareInvoice(o.inv,o.its);};});
+  document.querySelectorAll('.ivpng').forEach(b=>{if(b.__w)return;b.__w=1;b.onclick=async()=>{b.disabled=true;const o=await invFull(b.dataset.id);b.disabled=false;if(!o.inv){alert('الفاتورة ما نزلتش.');return;}shareInvoiceImg(o.inv,o.its);};});
+  document.querySelectorAll('.ivopn').forEach(b=>{if(b.__w)return;b.__w=1;b.onclick=()=>invoiceDetail(b.dataset.id,()=>invoicesList(opts));});
+ }
+ $('bk').onclick=()=>{if(back)back();else if(opts.customerId&&window.custDetailBack)opts.customerId=opts.customerId;navBack();};
+ let __t=null;
+ $('inv-q').oninput=e=>{st.q=e.target.value;clearTimeout(__t);__t=setTimeout(()=>load(false),350);};
+ document.querySelectorAll('.ivf').forEach(b=>b.onclick=()=>{st.kind=b.dataset.k;st.day='';$('inv-d').value='';paintFilters();load(false);});
+ $('inv-d').onchange=e=>{if(e.target.value){st.kind='day';st.day=e.target.value;paintFilters();load(false);}};
+ load(false);
+}
+window.invoicesList=invoicesList;
+const _dt=defaultTabs;
+defaultTabs=function(){
+ const t=_dt();
+ const i=t.findIndex(x=>String(x.label||'').trim()==='خروج');
+ const tab={ic:'🧾',label:'الفواتير',fn:()=>invoicesList({})};
+ if(!t.some(x=>String(x.label||'').trim()==='الفواتير')){ if(i<0)t.push(tab); else t.splice(i,0,tab); }
+ return t;
+};
+})();
