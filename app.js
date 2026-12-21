@@ -1348,6 +1348,8 @@ async function saleNew(preset,src){ if(!can('sale.create')){permDeny();return;}
  </div>
  <div class="sale-items">
  <label style="margin-top:14px">الأصناف</label>
+ <input id="pick-q" type="search" autocomplete="off" placeholder="ابحث باسم الصنف..." style="width:100%;padding:11px 12px;border-radius:12px;border:1.5px solid var(--line);font-family:inherit;font-size:15px;margin-bottom:6px">
+ <div id="pick-none" class="small" style="display:none;padding:8px 2px;font-weight:800">مفيش نتائج — جرّب حروف تانية.</div>
  <div id="items">
  <div class="isec"><div class="isech" style="display:flex;justify-content:space-between;align-items:center;background:var(--gl);border-radius:12px;padding:9px 12px;margin-bottom:8px;font-weight:800"><span>🧪 مبيدات</span><span id="sum-pest" style="font-size:14px">0 ج.م</span></div><div class="pgrid" id="pick-pest"></div><div id="items-pest"></div></div>
  <div class="isec"><div class="isech" style="display:flex;justify-content:space-between;align-items:center;background:var(--gl);border-radius:12px;padding:9px 12px;margin:14px 0 8px;font-weight:800"><span>🌱 مخصبات</span><span id="sum-fert" style="font-size:14px">0 ج.م</span></div><div class="pgrid" id="pick-fert"></div><div id="items-fert"></div></div>
@@ -1370,6 +1372,7 @@ async function saleNew(preset,src){ if(!can('sale.create')){permDeny();return;}
  document.getElementById('bk').onclick=()=>{ if(profile.role==='owner'||profile.role==='storekeeper')navBack(); else salesHome(); };
  document.querySelectorAll('[data-src]').forEach(b=>b.onclick=()=>{const v=b.dataset.src;if(v==='direct')saleNew(null,{direct:true});else saleNew(null,{truck_id:v});});
  ['pick-pest','pick-fert'].forEach(id=>{const h=document.getElementById(id);if(h)h.onclick=e=>{const b=e.target.closest('[data-pid]');if(b)addFromGrid(b.dataset.pid);};});
+ const __pq=document.getElementById('pick-q'); if(__pq)__pq.oninput=()=>{try{refreshPicks();}catch(e){}};
  const items=document.getElementById('items');
  const copts=customers.map(c=>({v:c.id,label:c.name,sub:c.phone||''}));
  const custHidden=document.getElementById('f-cust');
@@ -1422,7 +1425,15 @@ async function saleNew(preset,src){ if(!can('sale.create')){permDeny();return;}
  if(!document.getElementById('pgrid-css')){const st=document.createElement('style');st.id='pgrid-css';st.textContent='.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(114px,1fr));gap:8px;max-height:265px;overflow:auto;padding:4px 2px 10px}.pico{display:flex;flex-direction:column;justify-content:space-between;gap:6px;border:1.5px solid #d7e3e0;background:#fff;border-radius:14px;padding:9px 8px;min-height:76px;font-family:inherit;cursor:pointer;text-align:right}.pico.pest{background:#f2fbf8;border-color:#c7e5dd}.pico.fert{background:#fdf8ee;border-color:#ecdcbd}.pico:active{transform:scale(.97)}.pico-n{font-size:12.5px;font-weight:800;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:32px}.pico-m{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:11.5px;font-weight:800}.pico-q{color:#0a7a4a}.pico-p{color:#8a5a00}.pico.flash{box-shadow:0 0 0 3px #0b7a5a}';document.head.appendChild(st);}
  const usedMap=()=>{const m={};items.querySelectorAll('.item').forEach(x=>{const p=x.querySelector('.pd').value;if(p)m[p]=(m[p]||0)+(+x.querySelector('.q').value||0);});return m;};
  let picksBuilt=false;
- const refreshPicks=()=>{const m=usedMap();document.querySelectorAll('.pico[data-pid]').forEach(b=>{const pid=b.dataset.pid;const av=(HAVE[pid]||0)-(m[pid]||0);const q=b.querySelector('.pico-q');if(q)q.textContent=qtyS(av>0?av:0);b.style.display=av>0.0001?'':'none';});};
+ const normPick=s=>String(s||'').replace(/[أإآٱ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[\u064B-\u0652\u0640]/g,'').replace(/\s+/g,' ').trim().toLowerCase();
+ const pickQuery=()=>{const el=document.getElementById('pick-q');return normPick(el?el.value:'');};
+ const refreshPicks=()=>{const m=usedMap();const q=pickQuery();let shown=0;
+  document.querySelectorAll('.pico[data-pid]').forEach(b=>{const pid=b.dataset.pid;const av=(HAVE[pid]||0)-(m[pid]||0);const qe=b.querySelector('.pico-q');if(qe)qe.textContent=qtyS(av>0?av:0);
+   const nm=normPick(((PMAP.get(pid)||{}).name)||'');
+   const ok=(av>0.0001)&&(!q||nm.indexOf(q)>=0);
+   b.style.display=ok?'':'none'; if(ok)shown++;});
+  const nr=document.getElementById('pick-none'); if(nr)nr.style.display=(shown===0&&q)?'block':'none';
+ };
  const drawPicks=()=>{
   if(picksBuilt){refreshPicks();return;}
   const mk=(hostId,list)=>{
@@ -1440,6 +1451,7 @@ async function saleNew(preset,src){ if(!can('sale.create')){permDeny();return;}
   const f=document.getElementById('fm');if(f)f.innerHTML='<div class="msg ok">'+msg+'</div>';};
  const addFromGrid=pid=>{
   const pname=((PMAP.get(pid)||{}).name)||'الصنف';
+  const __q=document.getElementById('pick-q'); if(__q&&__q.value){__q.value='';try{refreshPicks();}catch(e){}}
   const all=[...items.querySelectorAll('.item')];
   const ex=all.find(d=>d.querySelector('.pd').value===pid&&(+d.querySelector('.q').value||0)>0);
   if(ex){const u=ex.querySelector('.un');u.value=Math.max(0,+u.value||0)+1;u.dispatchEvent(new Event('input',{bubbles:true}));flashItem(ex,'اتضاف ✓ '+esc(pname));return;}
