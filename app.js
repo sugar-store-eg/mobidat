@@ -6360,6 +6360,7 @@ async function invoicesList(opts){
    <button id="inv-dbtn" style="padding:8px 12px;border-radius:99px;border:1.5px solid var(--line);background:var(--card);font-family:inherit;font-size:13.5px">📅 تاريخ</button>
    <input id="inv-d" type="date" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none">
   </div>
+  ${profile.role==='owner'?'<button id="inv-zip" style="width:100%;padding:11px;border-radius:12px;border:1.5px solid var(--g);background:var(--gl);color:var(--gd);font-family:inherit;font-size:14px;font-weight:800;margin-bottom:10px">🗄️ حفظ الكل (أرشيف ZIP)</button>':''}
   <div id="inv-c" class="cph" style="margin-bottom:6px"></div>
   <div id="inv-l"></div>
   <div id="inv-more" style="margin-top:10px"></div>
@@ -6426,6 +6427,7 @@ async function invoicesList(opts){
  let __t=null;
  $('inv-q').oninput=e=>{st.q=e.target.value;clearTimeout(__t);__t=setTimeout(()=>load(false),350);};
  document.querySelectorAll('.ivf').forEach(b=>b.onclick=()=>{st.kind=b.dataset.k;st.day='';$('inv-d').value='';$('inv-dbtn').textContent='📅 تاريخ';$('inv-dbtn').style.background='var(--card)';$('inv-dbtn').style.color='inherit';paintFilters();load(false);});
+ const __zb=$('inv-zip'); if(__zb)__zb.onclick=()=>window.archiveAll&&window.archiveAll();
  $('inv-dbtn').onclick=()=>{const d=$('inv-d');if(d.showPicker){try{d.showPicker();return;}catch(e){}}d.click();};
  $('inv-d').onchange=e=>{if(e.target.value){st.kind='day';st.day=e.target.value;const lb=new Intl.DateTimeFormat('ar-EG',{timeZone:'Africa/Cairo',day:'numeric',month:'long',year:'numeric',numberingSystem:'latn'}).format(new Date(e.target.value+'T12:00:00Z'));$('inv-dbtn').textContent='📅 '+lb;$('inv-dbtn').style.background='var(--g)';$('inv-dbtn').style.color='#fff';paintFilters();load(false);}};
  load(false);
@@ -6439,4 +6441,163 @@ defaultTabs=function(){
  if(!t.some(x=>String(x.label||'').trim()==='الفواتير')){ if(i<0)t.push(tab); else t.splice(i,0,tab); }
  return t;
 };
+})();
+
+/* ---------------- v224: حفظ الكل (أرشيف ZIP) ---------------- */
+(function(){
+let AZ={run:false,cancel:false};
+function crc32(u8){
+ if(!crc32.t){const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}crc32.t=t;}
+ const t=crc32.t;let c=0xFFFFFFFF;
+ for(let i=0;i<u8.length;i++)c=t[(c^u8[i])&0xFF]^(c>>>8);
+ return (c^0xFFFFFFFF)>>>0;
+}
+function zipStore(files){
+ const enc=new TextEncoder(),chunks=[],central=[];let offset=0;const DOSDATE=((2026-1980)<<9)|(1<<5)|1;
+ files.forEach(f=>{
+  const nb=enc.encode(f.name),crc=crc32(f.data),len=f.data.length;
+  const lh=new DataView(new ArrayBuffer(30));
+  lh.setUint32(0,0x04034b50,true);lh.setUint16(4,20,true);lh.setUint16(6,0x0800,true);lh.setUint16(8,0,true);
+  lh.setUint16(10,0,true);lh.setUint16(12,DOSDATE,true);lh.setUint32(14,crc,true);
+  lh.setUint32(18,len,true);lh.setUint32(22,len,true);lh.setUint16(26,nb.length,true);lh.setUint16(28,0,true);
+  chunks.push(new Uint8Array(lh.buffer),nb,f.data);
+  const cd=new DataView(new ArrayBuffer(46));
+  cd.setUint32(0,0x02014b50,true);cd.setUint16(4,20,true);cd.setUint16(6,20,true);cd.setUint16(8,0x0800,true);
+  cd.setUint16(10,0,true);cd.setUint16(12,0,true);cd.setUint16(14,DOSDATE,true);cd.setUint32(16,crc,true);
+  cd.setUint32(20,len,true);cd.setUint32(24,len,true);cd.setUint16(28,nb.length,true);cd.setUint16(30,0,true);
+  cd.setUint16(32,0,true);cd.setUint16(34,0,true);cd.setUint16(36,0,true);cd.setUint32(38,0,true);cd.setUint32(42,offset,true);
+  central.push(new Uint8Array(cd.buffer),nb);
+  offset+=30+nb.length+len;
+ });
+ let cs=0;central.forEach(c=>cs+=c.length);
+ const end=new DataView(new ArrayBuffer(22));
+ end.setUint32(0,0x06054b50,true);end.setUint16(4,0,true);end.setUint16(6,0,true);
+ end.setUint16(8,files.length,true);end.setUint16(10,files.length,true);
+ end.setUint32(12,cs,true);end.setUint32(16,offset,true);end.setUint16(20,0,true);
+ return new Blob([...chunks,...central,new Uint8Array(end.buffer)],{type:'application/zip'});
+}
+function azName(s){return String(s||'').replace(/[\\/:*?"<>|\u0000-\u001f]/g,' ').replace(/\s+/g,' ').trim()||'عميل';}
+function azBar(html){invBar(html);}
+
+function archivePick(){
+ if(!profile||profile.role!=='owner'){alert('حفظ الكل للمالك بس.');return;}
+ navEnter('archivePick',archivePick);
+ const t=new Date();
+ const m0=cairoDay(new Date(t.getFullYear(),t.getMonth(),1));
+ const today=cairoDay(t);
+ shell('حفظ الكل',`<button class="back" id="bk">→ رجوع</button>
+ <div class="card">
+  <h2>🗄️ حفظ كل الفواتير في ملف واحد</h2>
+  <p class="small" style="margin-bottom:12px">هيتعمل ملف ZIP فيه فولدر لكل عميل، وجواه فواتيره PDF، وملف إجمالي العملاء. الفواتير الملغية بتتحفظ في فولدر «ملغية» جوه فولدر العميل.</p>
+  <div id="az-r" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">
+   <button class="azf on" data-k="month" style="padding:9px 13px;border-radius:99px;border:1.5px solid var(--line);background:var(--g);color:#fff;font-weight:800;font-family:inherit;font-size:13.5px">الشهر ده</button>
+   <button class="azf" data-k="3m" style="padding:9px 13px;border-radius:99px;border:1.5px solid var(--line);background:var(--card);font-family:inherit;font-size:13.5px">آخر ٣ شهور</button>
+   <button class="azf" data-k="all" style="padding:9px 13px;border-radius:99px;border:1.5px solid var(--line);background:var(--card);font-family:inherit;font-size:13.5px">الكل</button>
+   <button class="azf" data-k="range" style="padding:9px 13px;border-radius:99px;border:1.5px solid var(--line);background:var(--card);font-family:inherit;font-size:13.5px">تاريخ من–إلى</button>
+  </div>
+  <div id="az-rg" style="display:none;gap:8px;margin-bottom:12px">
+   <label class="small" style="display:block;margin-bottom:4px">من</label>
+   <input id="az-from" type="date" value="${m0}" style="width:100%;margin-bottom:8px">
+   <label class="small" style="display:block;margin-bottom:4px">إلى</label>
+   <input id="az-to" type="date" value="${today}" style="width:100%">
+  </div>
+  <div id="az-msg"></div>
+  <button class="big go" id="az-go" style="width:100%;justify-content:center">ابدأ التجهيز</button>
+ </div>`);
+ document.getElementById('bk').onclick=navBack;
+ let kind='month';
+ document.querySelectorAll('.azf').forEach(b=>b.onclick=()=>{
+  kind=b.dataset.k;
+  document.querySelectorAll('.azf').forEach(x=>{const on=x.dataset.k===kind;x.style.background=on?'var(--g)':'var(--card)';x.style.color=on?'#fff':'inherit';x.style.fontWeight=on?'800':'400';});
+  document.getElementById('az-rg').style.display=kind==='range'?'block':'none';
+ });
+ document.getElementById('az-go').onclick=()=>{
+  let from=null,to=null;
+  if(kind==='month'){from=m0;to=today;}
+  else if(kind==='3m'){from=cairoDay(new Date(t.getFullYear(),t.getMonth()-3,t.getDate()));to=today;}
+  else if(kind==='all'){from=null;to=null;}
+  else{from=document.getElementById('az-from').value||null;to=document.getElementById('az-to').value||null;
+   if(!from||!to){document.getElementById('az-msg').innerHTML='<div class="msg err">اختار التاريخين.</div>';return;}}
+  runArchive(from,to);
+ };
+}
+
+async function runArchive(from,to){
+ if(AZ.run)return;
+ AZ={run:true,cancel:false};
+ const prog=(txt,extra)=>{azBar('<div style="font-size:15px;font-weight:800">'+txt+'</div>'+(extra||'')+'<div style="display:flex;gap:8px;margin-top:9px"><button id="az-cancel" style="flex:1;background:#7a2f28;border:0;color:#fff;border-radius:10px;padding:12px;font-size:14.5px;font-weight:800;font-family:inherit">إلغاء</button></div>');
+  const c=document.getElementById('az-cancel'); if(c)c.onclick=()=>{AZ.cancel=true;c.disabled=true;c.textContent='بيوقف…';};};
+ try{
+  prog('⏳ بجيب الفواتير…');
+  let all=[],off=0;
+  while(true){
+   let qy=sb.from('pest_invoices').select('*,pest_customers(name),pest_trucks(name)').order('created_at',{ascending:true}).range(off,off+999);
+   if(from)qy=qy.gte('created_at',from+'T00:00:00+02:00');
+   if(to)qy=qy.lte('created_at',to+'T23:59:59+02:00');
+   const {data,error}=await qy;
+   if(error)throw new Error(error.message);
+   const rows=data||[];all=all.concat(rows);off+=rows.length;
+   if(rows.length<1000)break;
+   if(AZ.cancel)throw new Error('cancel');
+  }
+  if(!all.length){invBar(null);alert('مفيش فواتير في المدة دي.');AZ.run=false;return;}
+  const ids=all.map(i=>i.id),itemsBy={};
+  for(let i=0;i<ids.length;i+=40){
+   const part=ids.slice(i,i+40);
+   const {data:its}=await sb.from('pest_invoice_items').select('*, pest_products(name,unit,pack_qty,card)').in('invoice_id',part);
+   (its||[]).forEach(it=>{(itemsBy[it.invoice_id]=itemsBy[it.invoice_id]||[]).push(it);});
+   if(AZ.cancel)throw new Error('cancel');
+  }
+  const byCust={};
+  all.forEach(i=>{
+   const nm=(i.pest_customers&&i.pest_customers.name)||'بدون اسم';
+   const k=azName(nm);
+   const c=byCust[k]||(byCust[k]={name:nm,live:[],cancelled:[]});
+   (i.canceled?c.cancelled:c.live).push(i);
+  });
+  const folders=Object.keys(byCust).sort((a,b)=>a.localeCompare(b,'ar'));
+  const total=all.length;let done=0;
+  const files=[];const csv=[['العميل','عدد الفواتير','الإجمالي','المدفوع','الباقي']];
+  for(const k of folders){
+   const c=byCust[k];
+   const push=async(inv,prefix)=>{
+    if(AZ.cancel)throw new Error('cancel');
+    renderPrint(inv,itemsBy[inv.id]||[]);
+    const fname=azName(c.name)+' - '+cairoDay(new Date(inv.created_at))+' - '+inv.invoice_no+'.pdf';
+    const file=await captureRootToPdf(fname,'فاتورة '+COMPANY+' رقم '+inv.invoice_no);
+    files.push({name:prefix+fname,data:new Uint8Array(await file.arrayBuffer())});
+    done++;
+    prog('جاري تجهيز '+done+' من '+total, '<div class="small" style="margin-top:6px;opacity:.85">'+esc(c.name)+'</div>');
+    await new Promise(r=>setTimeout(r,0));
+   };
+   for(const inv of c.live)await push(inv,'');
+   for(const inv of c.cancelled)await push(inv,'ملغية/');
+   let tot=0,paid=0;
+   c.live.forEach(inv=>{const pd=inv.payment_type==='cash'?+inv.total:+(inv.paid_amount||0);tot+=+inv.total||0;paid+=pd;});
+   if(c.live.length)csv.push([c.name,String(c.live.length),String(Math.round(tot*100)/100),String(Math.round(paid*100)/100),String(Math.round((tot-paid)*100)/100)]);
+  }
+  if(AZ.cancel)throw new Error('cancel');
+  prog('⏳ بضغط الملف…');
+  const csvTxt='\uFEFF'+csv.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\r\n');
+  files.push({name:'إجمالي العملاء.csv',data:new TextEncoder().encode(csvTxt)});
+  const blob=zipStore(files);
+  const zipName='أرشيف الفواتير - '+cairoDay(new Date())+'.zip';
+  const f=new File([blob],zipName,{type:'application/zip'});
+  const u=URL.createObjectURL(f);
+  invBar('✅ الأرشيف جاهز<div style="font-size:13px;opacity:.9;margin-top:4px">'+folders.length+' عميل · '+total+' فاتورة · '+zipName+'</div>'
+   +'<div style="display:flex;gap:8px;margin-top:9px">'
+   +'<a href="'+u+'" download="'+zipName+'" style="flex:1.5;background:var(--g);color:#fff;border-radius:10px;padding:13px;font-size:15px;font-weight:800;text-decoration:none;font-family:inherit">⬇️ تحميل الأرشيف</a>'
+   +(navigator.canShare&&navigator.canShare({files:[f]})?'<button id="az-sh" style="flex:1;background:var(--accInk);border:0;color:#fff;border-radius:10px;padding:13px;font-size:14.5px;font-weight:700;font-family:inherit">📤 ابعت</button>':'')
+   +'<button id="az-x" style="background:#0B4A44;border:0;color:#fff;border-radius:10px;padding:12px 14px;font-size:15px;font-family:inherit">✖</button></div>');
+  const xs=document.getElementById('az-x');if(xs)xs.onclick=()=>invBar(null);
+  const sh=document.getElementById('az-sh');if(sh)sh.onclick=async()=>{try{await navigator.share({files:[f],title:zipName});invBar(null);}catch(e){}};
+  window.__lastArchive={zipName:zipName,files:files.map(x=>x.name),blobUrl:u};
+ }catch(e){
+  if(e&&e.message==='cancel'){invBar(null);alert('اتلغى، مفيش ملف اتحفظ.');}
+  else{invBar(null);alert('حصلت مشكلة: '+(e&&e.message?e.message:e));}
+ }
+ AZ.run=false;
+}
+window.archiveAll=archivePick;
+window.__zipStore=zipStore;
 })();
