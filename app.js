@@ -1761,7 +1761,7 @@ function invBar(html){
 }
 async function shareInvoice(inv,its){
  invBar('⏳ بيجهز الفاتورة ملف… استنى ثواني');
- const fname='فاتورة-أسراب-'+inv.invoice_no+'.pdf';
+ const fname=invBaseName(Object.assign({},inv,{__multi:await invMultiSameDay(inv)}))+'.pdf';
  const ph=waPhone(inv.pest_customers&&inv.pest_customers.phone);
  const waUrl=ph?('https://wa.me/'+ph+'?text='+encodeURIComponent('الفاتورة الرسمية اتنزلت عندك. ارفقها هنا من علامة المشبك.')):'';
  let file=null,blobUrl=null;
@@ -1796,6 +1796,18 @@ async function shareInvoice(inv,its){
  }
  };
 }
+function fileSafe(s){return String(s||'').replace(/[\\/:*?"<>|]/g,' ').replace(/\s+/g,' ').trim()||'عميل';}
+function invBaseName(inv){
+ const nm=fileSafe((inv.pest_customers&&inv.pest_customers.name)||'عميل');
+ const d=cairoDay(new Date(inv.created_at));
+ return nm+' - '+d+(inv.__multi?' - '+inv.invoice_no:'');
+}
+async function invMultiSameDay(inv){
+ try{const d=cairoDay(new Date(inv.created_at));
+  const {data:rr}=await sb.from('pest_invoices').select('id').eq('customer_id',inv.customer_id).gte('created_at',d+'T00:00:00+02:00').lte('created_at',d+'T23:59:59+02:00');
+  return (rr||[]).length>1;}catch(e){return false;}
+}
+window.invBaseName=invBaseName;
 function invExcess(inv){const m=String((inv&&inv.note)||'').match(/زيادة مدفوعة:\s*([0-9.]+)/);return m?+m[1]:0;}
 function invTotals(inv){
  const sales=+inv.total||0;
@@ -1916,7 +1928,7 @@ async function collect(back){ if(!can('collect.payment')){permDeny();return;}
  const cc=(bals||[]).find(x=>x.customer_id===cid)||{name:'عميل',phone:''};
  const bal2=await custBal(cid);
  renderReceipt(cc,{amount:amt,method:document.querySelector('#c-pays .sel').dataset.v,created_at:new Date().toISOString()},bal2);
- sharePrintRoot('ايصال-تحصيل.pdf','إيصال تحصيل');
+ sharePrintRoot(fileSafe(cc.name)+' - '+cairoDay(new Date())+'.pdf','إيصال تحصيل');
  };}
  if(!error){try{const __cid=document.getElementById('c-c').value;const __c=(bals||[]).find(c=>c.customer_id===__cid);const __to=(await roleUids('owner')).concat(await roleUids('storekeeper'));
  await notify(__to,'payment','تحصيل '+money(amt)+' 💰','من '+(__c?__c.name:'عميل')+' · '+money(amt)+' · '+(PAY[document.querySelector('#c-pays .sel').dataset.v]||'كاش')+' · '+(profile.display_name||'مندوب'),null,null);
