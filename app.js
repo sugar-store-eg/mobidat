@@ -1739,7 +1739,7 @@ async function sharePrintRoot(fname,title){
  if(navigator.canShare&&navigator.canShare({files:[file]})){
  try{await navigator.share({files:[file],title});invBar(null);return;}catch(e){if(e&&e.name==='AbortError'){invBar(null);return;}}
  }
- invBar('✅ جاهز<div style="display:flex;gap:8px;margin-top:8px"><a href="'+blobUrl+'" download="'+fname+'" style="flex:1;background:#2563eb;color:#fff;border-radius:10px;padding:13px 12px;font-size:15px;font-weight:700;text-decoration:none;font-family:inherit">⬇️ تحميل</a><button id="ib-x" style="background:#334155;border:0;color:#fff;border-radius:10px;padding:12px 14px;font-size:15px;font-family:inherit">✖</button></div>');
+ invBar('✅ جاهز<div style="display:flex;gap:8px;margin-top:8px"><a href="'+blobUrl+'" download="'+fname+'" style="flex:1;background:var(--g);color:#fff;border-radius:10px;padding:13px 12px;font-size:15px;font-weight:700;text-decoration:none;font-family:inherit">⬇️ تحميل</a><button id="ib-x" style="background:#0B4A44;border:0;color:#fff;border-radius:10px;padding:12px 14px;font-size:15px;font-family:inherit">✖</button></div>');
  const x=document.getElementById('ib-x'); if(x)x.onclick=()=>invBar(null);
 }
 function renderReceipt(cust,pay,bal){
@@ -1756,7 +1756,7 @@ function renderReceipt(cust,pay,bal){
 function invBar(html){
  let bar=document.getElementById('inv-bar');
  if(!bar){bar=document.createElement('div');bar.id='inv-bar';
- bar.style.cssText='position:fixed;left:12px;right:12px;bottom:14px;z-index:9999;background:#0f172a;color:#fff;padding:14px;border-radius:16px;text-align:center;font-size:15px;box-shadow:0 10px 34px rgba(0,0,0,.45);line-height:1.9;font-family:inherit';
+ bar.style.cssText='position:fixed;left:12px;right:12px;bottom:14px;z-index:9999;background:#0F2A27;color:#fff;padding:14px;border-radius:16px;text-align:center;font-size:15px;box-shadow:0 10px 34px rgba(0,0,0,.45);line-height:1.9;font-family:inherit';
  document.body.appendChild(bar);}
  if(html===null){bar.remove();return;}
  bar.innerHTML=html;
@@ -1784,10 +1784,10 @@ async function shareInvoice(inv,its){
  const canFiles=!!(navigator.canShare&&navigator.canShare({files:[file]}));
  invBar('✅ الفاتورة جاهزة<div style="display:flex;gap:8px;margin-top:8px">'
  +'<button id="ib-share" style="flex:1.5;background:var(--g);border:0;color:#fff;border-radius:10px;padding:13px 12px;font-size:15.5px;font-weight:800;font-family:inherit">📤 ابعت الفاتورة ملف</button>'
- +'<a href="'+blobUrl+'" download="'+fname+'" style="flex:1;background:#2563eb;color:#fff;border-radius:10px;padding:13px 12px;font-size:15px;font-weight:700;text-decoration:none;font-family:inherit">⬇️ تحميل</a>'
- +(waUrl?'<a href="'+waUrl+'" target="_blank" rel="noopener" style="flex:1;background:#0d9488;color:#fff;border-radius:10px;padding:13px 12px;font-size:15px;font-weight:700;text-decoration:none;font-family:inherit">💬 شات العميل</a>':'')
- +'<button id="ib-x" style="background:#334155;border:0;color:#fff;border-radius:10px;padding:12px 14px;font-size:15px;font-family:inherit">✖</button></div>'
- +(canFiles?'':'<div style="font-size:12.5px;color:#cbd5e1;margin-top:8px;line-height:1.7">متصفحك مابيدعمش إرسال الملفات مباشرة. الفاتورة نزلت في التنزيلات: ابعتها من واتساب بعلامة المشبك، أو افتح التطبيق من جوجل كروم وابعت بضغطة واحدة.</div>'));
+ +'<a href="'+blobUrl+'" download="'+fname+'" style="flex:1;background:var(--g);color:#fff;border-radius:10px;padding:13px 12px;font-size:15px;font-weight:700;text-decoration:none;font-family:inherit">⬇️ تحميل</a>'
+ +(waUrl?'<a href="'+waUrl+'" target="_blank" rel="noopener" style="flex:1;background:var(--accInk);color:#fff;border-radius:10px;padding:13px 12px;font-size:15px;font-weight:700;text-decoration:none;font-family:inherit">💬 شات العميل</a>':'')
+ +'<button id="ib-x" style="background:#0B4A44;border:0;color:#fff;border-radius:10px;padding:12px 14px;font-size:15px;font-family:inherit">✖</button></div>'
+ +(canFiles?'':'<div style="font-size:12.5px;color:#D5E3E0;margin-top:8px;line-height:1.7">متصفحك مابيدعمش إرسال الملفات مباشرة. الفاتورة نزلت في التنزيلات: ابعتها من واتساب بعلامة المشبك، أو افتح التطبيق من جوجل كروم وابعت بضغطة واحدة.</div>'));
  if(!canFiles){try{const a=document.createElement('a');a.href=blobUrl;a.download=fname;document.body.appendChild(a);a.click();a.remove();}catch(e){}}
  document.getElementById('ib-x').onclick=()=>invBar(null);
  document.getElementById('ib-share').onclick=async()=>{
@@ -2590,7 +2590,7 @@ async function moveStock(kind,back,fixedTruck){ if(kind==='win'&&!can('stock.in'
 
  const ft=(kind==='load'||kind==='ret')&&fixedTruck?trucks.find(t=>t.id===fixedTruck):null;
  const ftName=ft?ft.name:'';
- const ftCol=(function(){const i=trucks.findIndex(t=>t.id===fixedTruck);return ['var(--g)','var(--accInk)','#1d4ed8','#7c3aed'][(i<0?0:i)%4];})();
+ const ftCol=(function(){const i=trucks.findIndex(t=>t.id===fixedTruck);return ['var(--g)','var(--accInk)','#B8860B','#7c3aed'][(i<0?0:i)%4];})();
  const titles={load:'تحميل عربية',ret:'مرتجع من عربية',win:'توريد للمخزن'};
  let avail={};
  let __sups=[];
@@ -6357,7 +6357,8 @@ async function invoicesList(opts){
    <button class="ivf" data-k="today" style="padding:8px 12px;border-radius:99px;border:1.5px solid var(--line);background:var(--card);font-family:inherit;font-size:13.5px">النهاردة</button>
    <button class="ivf" data-k="week" style="padding:8px 12px;border-radius:99px;border:1.5px solid var(--line);background:var(--card);font-family:inherit;font-size:13.5px">الأسبوع</button>
    <button class="ivf" data-k="month" style="padding:8px 12px;border-radius:99px;border:1.5px solid var(--line);background:var(--card);font-family:inherit;font-size:13.5px">الشهر</button>
-   <input id="inv-d" type="date" style="padding:8px 10px;border-radius:99px;border:1.5px solid var(--line);font-family:inherit;font-size:13.5px;background:var(--card)">
+   <button id="inv-dbtn" style="padding:8px 12px;border-radius:99px;border:1.5px solid var(--line);background:var(--card);font-family:inherit;font-size:13.5px">📅 تاريخ</button>
+   <input id="inv-d" type="date" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none">
   </div>
   <div id="inv-c" class="cph" style="margin-bottom:6px"></div>
   <div id="inv-l"></div>
@@ -6424,8 +6425,9 @@ async function invoicesList(opts){
  $('bk').onclick=()=>{if(back)back();else if(opts.customerId&&window.custDetailBack)opts.customerId=opts.customerId;navBack();};
  let __t=null;
  $('inv-q').oninput=e=>{st.q=e.target.value;clearTimeout(__t);__t=setTimeout(()=>load(false),350);};
- document.querySelectorAll('.ivf').forEach(b=>b.onclick=()=>{st.kind=b.dataset.k;st.day='';$('inv-d').value='';paintFilters();load(false);});
- $('inv-d').onchange=e=>{if(e.target.value){st.kind='day';st.day=e.target.value;paintFilters();load(false);}};
+ document.querySelectorAll('.ivf').forEach(b=>b.onclick=()=>{st.kind=b.dataset.k;st.day='';$('inv-d').value='';$('inv-dbtn').textContent='📅 تاريخ';$('inv-dbtn').style.background='var(--card)';$('inv-dbtn').style.color='inherit';paintFilters();load(false);});
+ $('inv-dbtn').onclick=()=>{const d=$('inv-d');if(d.showPicker){try{d.showPicker();return;}catch(e){}}d.click();};
+ $('inv-d').onchange=e=>{if(e.target.value){st.kind='day';st.day=e.target.value;const lb=new Intl.DateTimeFormat('ar-EG',{timeZone:'Africa/Cairo',day:'numeric',month:'long',year:'numeric',numberingSystem:'latn'}).format(new Date(e.target.value+'T12:00:00Z'));$('inv-dbtn').textContent='📅 '+lb;$('inv-dbtn').style.background='var(--g)';$('inv-dbtn').style.color='#fff';paintFilters();load(false);}};
  load(false);
 }
 window.invoicesList=invoicesList;
