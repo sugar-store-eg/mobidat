@@ -772,7 +772,7 @@ function defaultTabs(){
  {ic:'🚪',label:'خروج',fn:signOutNow}];
  if(r==='storekeeper')return [
  {ic:'🏠',label:'الرئيسية',on:1,fn:storeHome},
- ...(trucks.length?trucks.map(t=>({ic:'🚚',label:'تحميل '+String(t.name).replace('عربية','').trim(),fn:()=>moveStock('load',storeHome,t.id)})):[{ic:'🚚',label:'تحميل',fn:()=>moveStock('load',storeHome)}]),
+ ...(trucks.length?trucks.map(t=>({ic:'🚚',label:'تحميل '+String(t.name).trim(),fn:()=>moveStock('load',storeHome,t.id)})):[{ic:'🚚',label:'تحميل',fn:()=>moveStock('load',storeHome)}]),
  {ic:'↩️',label:'المرتجع',fn:()=>expectedReturns(storeHome)},
  {ic:'🚪',label:'خروج',fn:signOutNow}];
  return [
@@ -2555,7 +2555,7 @@ async function storeHome(){
  homeBtn('🎨','المظهر','الشكل والألوان',()=>themeScreen(storeHome))
 ],[
  {ic:'🏠',label:'الرئيسية',on:1,fn:storeHome},
- ...(trucks.length?trucks.map(t=>({ic:'🚚',label:'تحميل '+String(t.name).replace('عربية','').trim(),fn:()=>moveStock('load',storeHome,t.id)})):[{ic:'🚚',label:'تحميل',fn:()=>moveStock('load',storeHome)}]),
+ ...(trucks.length?trucks.map(t=>({ic:'🚚',label:'تحميل '+String(t.name).trim(),fn:()=>moveStock('load',storeHome,t.id)})):[{ic:'🚚',label:'تحميل',fn:()=>moveStock('load',storeHome)}]),
  {ic:'↩️',label:'المرتجع',fn:()=>expectedReturns(storeHome)},
  {ic:'🚪',label:'خروج',fn:signOutNow},
  ]);
