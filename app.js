@@ -1141,16 +1141,11 @@ async function salesHome(){
  navEnter('salesHome',()=>salesHome());
  const nTasks=await openTaskCount();
  mountHome('المندوب',[
- homeBtn('🧾','بيع جديد','اعمل فاتورة لعميل',saleNew,true),
- homeBtn('💰','تحصيل فلوس','سجل دفعة من عميل',()=>collect(salesHome),true),
  homeBtn('📨','ملاحظة للإدارة','العميل مش موجود؟ حاجة ما اتسلمتش؟',()=>noteNew(salesHome)),
  homeBtn('🧾','تقفيل اليوم','سلّم كاش العربية',()=>closeDay(salesHome)),
- homeBtn('📋','مهام المالك','',()=>staffTasks(salesHome),false,nTasks),
  homeBtn('📝','طلبات العملاء','طلب قبل ما العربية تتحمل',()=>ordersPage(salesHome)),
- homeBtn('💬','طلب من واتساب','الصق رسالة العميل وحوّلها لفاتورة',()=>waOrder(salesHome)),
  homeBtn('📦','بضاعة عربيتي','الموجود معاك دلوقتي',()=>myStock(salesHome)),
  homeBtn('↩️','المرتجع المتوقع','اللي المفروض يرجع المخزن',()=>expectedReturns(salesHome)),
- homeBtn('📁','الفواتير','كل يوم في فولدر، وافتح ملف',()=>invoicesByDay(salesHome)),
  homeBtn('💵','مرتبي','مرتبك وسلفك والباقي',()=>myPayroll(salesHome)),
  homeBtn('🔑','كلمة السر','غيّر كلمة السر بتاعتك',()=>passwordScreen(salesHome)),
  homeBtn('🎨','المظهر','الشكل والألوان',()=>themeScreen(salesHome)),
@@ -1348,6 +1343,7 @@ async function saleNew(preset,src){ if(!can('sale.create')){permDeny();return;}
 
  </div>
  <div class="sale-items">
+ <button type="button" class="big" onclick="waOrder(salesHome)" style="width:100%;justify-content:center;margin-top:10px">💬 الصق طلب من واتساب</button>
  <label style="margin-top:14px">الأصناف</label>
  <input id="pick-q" type="search" autocomplete="off" placeholder="ابحث باسم الصنف..." style="width:100%;padding:11px 12px;border-radius:12px;border:1.5px solid var(--line);font-family:inherit;font-size:15px;margin-bottom:6px">
  <div id="pick-none" class="small" style="display:none;padding:8px 2px;font-weight:800">مفيش نتائج — جرّب حروف تانية.</div>
@@ -2533,22 +2529,18 @@ async function storeHome(){
  const nTasks=await openTaskCount();
  const nNotes=await openNoteCount();
  mountHome('المخزن',[
- ...(trucks.length?[homeBtn('🚚','تحميل عربية','بضاعة من المخزن لعربية',()=>moveStock('load',storeHome),true)]:[homeBtn('🚚','تحميل عربية','اطلع بضاعة من المخزن لعربية',()=>moveStock('load',storeHome),true)]),
  homeBtn('🏭','الموردين','فواتير المشتريات والدفعات وكشف الحساب',()=>suppliersPage(storeHome),true),
  homeBtn('📦','المخزن','التوريد والنواقص والصلاحية والمرتجع',()=>groupPage('المخزن','كل حاجة عن بضاعة المخزن',[
   {ic:'⬇️',label:'توريد للمخزن',fn:()=>moveStock('win',storeHome)},
   {ic:'↩️',label:'مرتجع صنف واحد',fn:()=>moveStock('ret',storeHome)},
-  {ic:'➕',label:'إضافة منتج',fn:()=>addProd(storeHome)},
   {ic:'🆕',label:'صنف جديد (فورم سريع)',fn:()=>openNewProduct({from:'store',onSaved:()=>{}})},
   {ic:'📥',label:'استيراد أصناف من ملف',fn:()=>importProducts(storeHome)},
   {ic:'📊',label:'الأرصدة',fn:()=>storeStocks(storeHome)},
   {ic:'🚚',label:'حركة العربيات',fn:()=>trucksDash(storeHome)},
   {ic:'📝',label:'طلبات العملاء',fn:()=>ordersPage(storeHome)},
-  {ic:'📁',label:'الفواتير',fn:()=>invoicesByDay(storeHome)},
   {ic:'📉',label:'نواقص المخزن',fn:()=>lowStock(storeHome)},
   {ic:'📦',label:'رصّات الصنف',fn:()=>batchList(storeHome)},
-  {ic:'⏳',label:'صلاحية قريبة',fn:()=>expirySoon(storeHome)},
-  {ic:'↩️',label:'المرتجع المتوقع',fn:()=>expectedReturns(storeHome)}],storeHome)),
+  {ic:'⏳',label:'صلاحية قريبة',fn:()=>expirySoon(storeHome)}],storeHome)),
  homeBtn('💵','الكاش','استلام كاش العربيات والمرتب',()=>groupPage('الكاش','فلوس العربيات ومرتبك',[
   {ic:'💵',label:'استلام كاش العربيات',fn:()=>cashReceiveHome(storeHome)},
   {ic:'💵',label:'مرتبي',fn:()=>myPayroll(storeHome)}],storeHome),true),
@@ -2560,7 +2552,7 @@ async function storeHome(){
   {ic:'📤',label:'مهمة للمندوبين',fn:()=>tasksPage(storeHome)}],storeHome)),
  homeBtn('🗂️','السجل','حركاتك انت بس: المخزن والعربيات',()=>ownerAudit(storeHome,'store'),true),
  homeBtn('🔑','كلمة السر','غيّر كلمة السر بتاعتك',()=>passwordScreen(storeHome)),
- homeBtn('⚙️','الإعدادات','الشكل والألوان',()=>themeScreen(storeHome))
+ homeBtn('🎨','المظهر','الشكل والألوان',()=>themeScreen(storeHome))
 ],[
  {ic:'🏠',label:'الرئيسية',on:1,fn:storeHome},
  ...(trucks.length?trucks.map(t=>({ic:'🚚',label:'تحميل '+String(t.name).replace('عربية','').trim(),fn:()=>moveStock('load',storeHome,t.id)})):[{ic:'🚚',label:'تحميل',fn:()=>moveStock('load',storeHome)}]),
@@ -5539,18 +5531,15 @@ async function ownerHome(){
   {ic:'🚚',label:'حركة العربيات',fn:()=>trucksDash(ownerHome)},
   {ic:'🧾',label:'تقفيل العربيات',fn:()=>ownerClosings(ownerHome)},
   {ic:'↩️',label:'المرتجع المتوقع',fn:()=>expectedReturns(ownerHome)},
-  {ic:'📝',label:'طلبات العملاء',fn:()=>ordersPage(ownerHome)},
   {ic:'🧭',label:'عملاء المناديب',fn:()=>ownerRoster(ownerHome)},
   {ic:'📈',label:'أداء المناديب',fn:()=>repPerf(ownerHome)}],true);
  gbtn('📦','المخزن','الأرصدة والنواقص والصلاحية',[
   {ic:'📊',label:'الأرصدة',fn:()=>storeStocks(ownerHome)},
   {ic:'📉',label:'نواقص المخزن',fn:()=>lowStock(ownerHome)},
   {ic:'⏳',label:'صلاحية قريبة',fn:()=>expirySoon(ownerHome)},
-  {ic:'💰',label:'أسعار الأصناف',fn:()=>pricesPage(ownerHome)},
   {ic:'🆕',label:'صنف جديد',fn:()=>openNewProduct({from:'owner',onSaved:()=>{}})},
   {ic:'📥',label:'استيراد أصناف من ملف',fn:()=>importProducts(ownerHome)}]);
  sect('فلوس');
- hm.appendChild(homeBtn('💰','المديونية','مديونية العملاء وكشف الحساب',()=>ownerCredit(ownerHome),true));
  gbtn('💰','الفلوس والتحصيل','التحصيل والمديونية وكشف الحساب',[
   {ic:'💰',label:'تحصيل النهاردة',fn:()=>collectToday(ownerHome)},
   {ic:'🏦',label:'خزينة اليوم',fn:()=>cashBox(ownerHome)},
@@ -5568,16 +5557,11 @@ async function ownerHome(){
  gbtn('📊','التقارير','ملخص اليوم والتقارير والفواتير',[
   {ic:'📊',label:'التحليلات',fn:()=>analyticsPage(ownerHome)},
   {ic:'📈',label:'التقارير بالرسم',fn:()=>reportsPage(ownerHome)},
-  {ic:'📊',label:'ملخص اليوم',fn:()=>eodSummary(ownerHome)},
   {ic:'🗓️',label:'تقرير يوم تاني',fn:()=>ownerReport(ownerHome)},
-  {ic:'💹',label:'أرباح الأصناف',fn:()=>profitReport(ownerHome)},
-  {ic:'📁',label:'الفواتير',fn:()=>invoicesByDay(ownerHome)}]);
- hm.appendChild(homeBtn('📊','التحليلات','مبيعات صنف · أفضل عميل · أعلى صنف · النمو أسبوع بأسبوع',()=>analyticsPage(ownerHome),true));
+  {ic:'💹',label:'أرباح الأصناف',fn:()=>profitReport(ownerHome)}]);
  gbtn('👥','الفريق','المهام والمرتبات والملاحظات',[
-  {ic:'📋',label:'مهام للفريق',fn:()=>tasksPage(ownerHome)},
   {ic:'👥',label:'الموظفين والمرتبات',fn:()=>payrollHome(ownerHome)},
   {ic:'📨',label:'الملاحظات',fn:()=>notesPage(ownerHome),badge:nNotes}]);
- hm.appendChild(homeBtn('📜','السجل','كل الحركات: مين عمل إيه وامتى',()=>ownerAudit(ownerHome),true));
  gbtn('⚙️','الإعدادات','المظهر والنسخة الاحتياطية',[
   {ic:'📥',label:'استيراد أسعار وبضاعة',fn:()=>bulkImport(ownerHome)},
   {ic:'🏢',label:'إعدادات الشركة',fn:()=>companySettings(ownerHome)},
@@ -5586,8 +5570,7 @@ async function ownerHome(){
   {ic:'🎨',label:'المظهر',fn:()=>themeScreen(ownerHome)},
   {ic:'🖨️',label:'معاينة الفاتورة',fn:()=>receiptPreview(ownerHome)},
   {ic:'💾',label:'نسخة احتياطية',fn:()=>backupAll(ownerHome)},
-  {ic:'🗄️',label:'نسخة JSON كاملة',fn:()=>backupJson(ownerHome)},
-  {ic:'📋',label:'سجل التغييرات',fn:()=>ownerAudit(ownerHome)}]);
+  {ic:'🗄️',label:'نسخة JSON كاملة',fn:()=>backupJson(ownerHome)}]);
  {const p=document.getElementById('drwpanel'),mk=document.getElementById('drwmask');
   const op=()=>{p.classList.add('open');mk.classList.add('open');};
   const cl=()=>{p.classList.remove('open');mk.classList.remove('open');};
@@ -6360,7 +6343,10 @@ async function invoicesList(opts){
    <button id="inv-dbtn" style="padding:8px 12px;border-radius:99px;border:1.5px solid var(--line);background:var(--card);font-family:inherit;font-size:13.5px">📅 تاريخ</button>
    <input id="inv-d" type="date" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none">
   </div>
-  ${profile.role==='owner'?'<button id="inv-zip" style="width:100%;padding:11px;border-radius:12px;border:1.5px solid var(--g);background:var(--gl);color:var(--gd);font-family:inherit;font-size:14px;font-weight:800;margin-bottom:10px">🗄️ حفظ الكل (أرشيف ZIP)</button>':''}
+  <div style="display:flex;gap:8px;margin-bottom:10px">
+   <button id="inv-days" style="flex:1;padding:11px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);font-family:inherit;font-size:14px;font-weight:800">📅 عرض بالأيام</button>
+   ${profile.role==='owner'?'<button id="inv-zip" style="flex:1;padding:11px;border-radius:12px;border:1.5px solid var(--g);background:var(--gl);color:var(--gd);font-family:inherit;font-size:14px;font-weight:800">🗄️ حفظ الكل (ZIP)</button>':''}
+  </div>
   <div id="inv-c" class="cph" style="margin-bottom:6px"></div>
   <div id="inv-l"></div>
   <div id="inv-more" style="margin-top:10px"></div>
@@ -6428,6 +6414,7 @@ async function invoicesList(opts){
  $('inv-q').oninput=e=>{st.q=e.target.value;clearTimeout(__t);__t=setTimeout(()=>load(false),350);};
  document.querySelectorAll('.ivf').forEach(b=>b.onclick=()=>{st.kind=b.dataset.k;st.day='';$('inv-d').value='';$('inv-dbtn').textContent='📅 تاريخ';$('inv-dbtn').style.background='var(--card)';$('inv-dbtn').style.color='inherit';paintFilters();load(false);});
  const __zb=$('inv-zip'); if(__zb)__zb.onclick=()=>window.archiveAll&&window.archiveAll();
+ $('inv-days').onclick=()=>invoicesByDay(()=>invoicesList(opts));
  $('inv-dbtn').onclick=()=>{const d=$('inv-d');if(d.showPicker){try{d.showPicker();return;}catch(e){}}d.click();};
  $('inv-d').onchange=e=>{if(e.target.value){st.kind='day';st.day=e.target.value;const lb=new Intl.DateTimeFormat('ar-EG',{timeZone:'Africa/Cairo',day:'numeric',month:'long',year:'numeric',numberingSystem:'latn'}).format(new Date(e.target.value+'T12:00:00Z'));$('inv-dbtn').textContent='📅 '+lb;$('inv-dbtn').style.background='var(--g)';$('inv-dbtn').style.color='#fff';paintFilters();load(false);}};
  load(false);
